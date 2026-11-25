@@ -132,7 +132,7 @@ begin
       create table taw30_probe.trigger_target(cancelled_at timestamptz);
       create trigger probe before insert on taw30_probe.trigger_target
       for each row execute function public.taw30_no_future_cancel();
-    end $probe$$stmt$;
+    end $probe$ $stmt$;
   elsif kind = 'sequence' then
     case privilege
       when 'SELECT' then statement := format('select last_value from %s', target);
@@ -152,7 +152,10 @@ begin
           statement := format('insert into %s (%I)%s select (null::%s).%I where false',
             target, attr, identity_override, target, attr);
         end if;
-      when 'UPDATE' then statement := format('update %s set %I = null where false', target, attr);
+      -- An identity column (pilot_events.id) accepts only DEFAULT; null would fail with
+      -- 428C9 before the privilege check.
+      when 'UPDATE' then statement := format('update %s set %I = %s where false', target, attr,
+        case when object_name = 'pilot_events' and attr = 'id' then 'default' else 'null' end);
       when 'DELETE' then statement := format('delete from %s where false', target);
       when 'TRUNCATE' then
         -- TRUNCATE with cascading FKs can require privileges on extra tables.

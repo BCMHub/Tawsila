@@ -1,0 +1,84 @@
+-- TAW-30 plan T10 steps 6 and 8 (P-F18, P-F30, P-F32, P-F44..P-F55): owner-SQL
+-- sections streamed by device-fixtures.sh with -v section=<name> and the
+-- variables each section names. Never discovered by `supabase test db` (.psql).
+\set ON_ERROR_STOP on
+select :'section' = 'checks' as s_checks, :'section' = 'z_publish' as s_z_publish,
+  :'section' = 'z_request' as s_z_request, :'section' = 'z_accept' as s_z_accept,
+  :'section' = 'call' as s_call \gset
+
+\if :s_checks
+-- Variables: t_reset, rider1, rider2, driver (emails), driver_phone (true: the driver
+-- must be phone-verified; false in the withdrawn phases, where a revoked driver is the
+-- fixture and withdrawn-prepare reports BLOCKED itself). Each failed check raises
+-- with its name; nothing is written. psql does not substitute inside $$, so the
+-- inputs pass through settings.
+select set_config('taw30d.t_reset', :'t_reset', false) is not null as t_set,
+  set_config('taw30d.rider1', :'rider1', false) is not null as r1_set,
+  set_config('taw30d.rider2', :'rider2', false) is not null as r2_set,
+  set_config('taw30d.driver', :'driver', false) is not null as d_set,
+  set_config('taw30d.driver_phone', :'driver_phone', false) is not null as dp_set;
+do $$
+declare
+  t timestamptz := current_setting('taw30d.t_reset')::timestamptz;
+  e text;
+  n int;
+  u uuid;
+begin
+  foreach e in array array[current_setting('taw30d.rider1'), current_setting('taw30d.rider2'), current_setting('taw30d.driver')] loop
+    select count(*) into n from auth.users where email = e;
+    if n <> 1 then raise exception 'check failed: auth.users row for % (found %)', e, n; end if;
+    select id into u from auth.users where email = e and created_at > t and last_sign_in_at > t;
+    if u is null then raise exception 'check failed: % was not created and signed in after t_reset', e; end if;
+    if not exists (select 1 from public.accounts where user_id = u and profile_completed_at is not null) then
+      raise exception 'check failed: % has no completed profile', e;
+    end if;
+    if (e <> current_setting('taw30d.driver') or current_setting('taw30d.driver_phone')::boolean)
+       and not exists (select 1 from public.accounts where user_id = u and phone_verified and phone_e164 is not null) then
+      raise exception 'check failed: % is not phone-verified (step 5)', e;
+    end if;
+  end loop;
+  if not exists (select 1 from auth.users au join public.vehicles v on v.user_id = au.id
+      join public.car_types ct on ct.id = v.type_id where au.email = current_setting('taw30d.driver') and ct.passenger_seats >= 3) then
+    raise exception 'check failed: the driver has no submitted car with at least 3 passenger seats';
+  end if;
+end
+$$;
+\endif
+
+\if :s_call
+-- One writer call in one transaction under an account's claims (spec 6.3, 8.1).
+-- Variables: actor (uuid), sql (the select).
+begin;
+set local role authenticated;
+select set_config('request.jwt.claims', json_build_object('sub', :'actor', 'role', 'authenticated')::text, true) is not null as claims_set;
+:sql;
+commit;
+\endif
+
+-- Z section (8b prepare, P-F49): three stages, each one transaction with exactly one writer call.
+\if :s_z_publish
+-- Variables: driver_id, kp, route_id, z_date.
+begin;
+set local role authenticated;
+select set_config('request.jwt.claims', json_build_object('sub', :'driver_id', 'role', 'authenticated')::text, true) is not null as claims_set;
+select (public.publish_ride(:'kp'::uuid, :'route_id'::uuid, 'a_to_b', :'z_date'::date, time '12:00', 0, 3, null, null, 'once'))->>'series_id' as z_series;
+commit;
+\endif
+
+\if :s_z_request
+-- Variables: rider1_id, kr, z_ride.
+begin;
+set local role authenticated;
+select set_config('request.jwt.claims', json_build_object('sub', :'rider1_id', 'role', 'authenticated')::text, true) is not null as claims_set;
+select concat_ws(' ', r->>'request_id', r->>'replayed') as z_request from public.request_seat(:'kr'::uuid, :'z_ride'::uuid, 1, null, null) r;
+commit;
+\endif
+
+\if :s_z_accept
+-- Variables: driver_id, z_request_id.
+begin;
+set local role authenticated;
+select set_config('request.jwt.claims', json_build_object('sub', :'driver_id', 'role', 'authenticated')::text, true) is not null as claims_set;
+select (public.decide_request(:'z_request_id'::uuid, 'accept'))->>'result' as z_accept;
+commit;
+\endif

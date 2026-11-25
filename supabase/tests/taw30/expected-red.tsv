@@ -1,0 +1,65 @@
+stage	file	outcome	n	detail
+red	accounts.test.sql	pass	20	-
+red	taw29_config.test.sql	pass	43	-
+red	taw29_events.test.sql	notok	54	schema:events:columns,schema:events:pilot_events:service_role:select
+red	taw29_list.test.sql	pass	50	-
+red	taw29_no_price.test.sql	pass	4	-
+red	taw29_privileges.test.sql	notok	950	schema:cell:pilot_events:service_role:SELECT,schema:grant:pilot_events:service_role:select,schema:bypass:pilot_events:service_role:select
+red	taw29_projection_links.test.sql	pass	107	-
+red	taw29_publish_auth.test.sql	pass	30	-
+red	taw29_publish_validation.test.sql	pass	248	-
+red	taw29_series.test.sql	pass	146	-
+red	taw30_auth.test.sql	abort	-	function public.can_request() does not exist
+red	taw30_cancel.test.sql	abort	-	relation "public.seat_requests" does not exist
+red	taw30_decisions.test.sql	abort	-	function public.request_seat(uuid, uuid, integer, text, text) does not exist
+red	taw30_deletion.test.sql	abort	-	function public.request_seat(uuid, uuid, integer, text, text) does not exist
+red	taw30_events.test.sql	abort	-	relation "public.seat_requests" does not exist
+red	taw30_expiry.test.sql	abort	-	relation "public.seat_requests" does not exist
+red	taw30_job.test.sql	abort	-	relation "public.seat_holds" does not exist
+red	taw30_no_price.test.sql	notok	4	ALL
+red	taw30_privileges.test.sql	abort	-	function "public.can_request()" does not exist
+red	taw30_readers.test.sql	abort	-	relation "public.seat_requests" does not exist
+red	taw30_request.test.sql	abort	-	function public.request_limits() does not exist
+red	taw30_schema.test.sql	abort	-	relation "public.seat_requests" does not exist
+red	taw30_seat_invariant.test.sql	abort	-	relation "public.seat_requests" does not exist
+red	taw4_cascade.test.sql	pass	22	-
+red	taw4_config.test.sql	pass	105	-
+red	taw4_eligibility.test.sql	pass	35	-
+red	taw4_names.test.sql	pass	3	-
+red	taw4_plate.test.sql	pass	36	-
+red	taw4_privileges.test.sql	pass	24	-
+red	taw4_profile.test.sql	pass	75	-
+red	taw4_review.test.sql	pass	48	-
+red	taw4_vehicle.test.sql	pass	57	-
+schema	accounts.test.sql	pass	20	-
+schema	taw29_config.test.sql	pass	43	-
+schema	taw29_events.test.sql	pass	54	-
+schema	taw29_list.test.sql	pass	50	-
+schema	taw29_no_price.test.sql	pass	4	-
+schema	taw29_privileges.test.sql	pass	950	-
+schema	taw29_projection_links.test.sql	pass	107	-
+schema	taw29_publish_auth.test.sql	pass	30	-
+schema	taw29_publish_validation.test.sql	pass	248	-
+schema	taw29_series.test.sql	pass	146	-
+schema	taw30_auth.test.sql	abort	-	function public.can_request() does not exist
+schema	taw30_cancel.test.sql	abort	-	function public.cancel_my_seat(uuid, text) does not exist
+schema	taw30_decisions.test.sql	abort	-	function public.request_seat(uuid, uuid, integer, text, text) does not exist
+schema	taw30_deletion.test.sql	abort	-	function public.request_seat(uuid, uuid, integer, text, text) does not exist
+schema	taw30_events.test.sql	abort	-	function public.request_seat(uuid, uuid, integer, text, text) does not exist
+schema	taw30_expiry.test.sql	abort	-	function public.decide_request(uuid, text) does not exist
+schema	taw30_job.test.sql	abort	-	function public.get_my_ride_status(uuid) does not exist
+schema	taw30_no_price.test.sql	notok	4	noprice:functions-present,noprice:arguments
+schema	taw30_privileges.test.sql	abort	-	function "public.can_request()" does not exist
+schema	taw30_readers.test.sql	abort	-	function public.get_my_ride_status(uuid) does not exist
+schema	taw30_request.test.sql	abort	-	function public.request_limits() does not exist
+schema	taw30_schema.test.sql	pass	3556	-
+schema	taw30_seat_invariant.test.sql	abort	-	function public.decide_request(uuid, text) does not exist
+schema	taw4_cascade.test.sql	pass	22	-
+schema	taw4_config.test.sql	pass	105	-
+schema	taw4_eligibility.test.sql	pass	35	-
+schema	taw4_names.test.sql	pass	3	-
+schema	taw4_plate.test.sql	pass	36	-
+schema	taw4_privileges.test.sql	pass	24	-
+schema	taw4_profile.test.sql	pass	75	-
+schema	taw4_review.test.sql	pass	48	-
+schema	taw4_vehicle.test.sql	pass	57	-

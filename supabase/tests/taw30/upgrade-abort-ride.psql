@@ -1,0 +1,5 @@
+-- TAW-30 plan section 3 (P-F34, spec 3.6): under the TAW-29 schema (no guard),
+-- one once ride of upgrade-fixture.psql gets a future cancellation time.
+\set ON_ERROR_STOP on
+update public.rides set status = 'cancelled', cancelled_at = now() + interval '1 day'
+where id = 'a30a0000-0000-4000-8000-000000000041';

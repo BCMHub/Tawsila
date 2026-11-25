@@ -60,7 +60,45 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 die() { echo "FAIL $*" >&2; exit 1; }
+# TAW-30 (spec 8.3, F113, F114): failed preconditions are harness errors, never scenario results.
+harness() { echo "HARNESS $*" >&2; exit 2; }
 scenario_fail() { echo "  $*" >&2; return 1; }
+
+# TAW-30 spec 8.3 (F66, F92): with the holder's transaction still open, one job
+# run returns within 2 seconds, is never observed waiting on a lock while it runs
+# (pg_stat_activity, polled every 20 ms), and the holder is still open afterwards.
+job_returns_without_waiting() {
+  local holder_application_name=$1 out open pid i waited=0 st
+  out="$tmp_dir/job_no_wait.out"
+  (psql_local >"$out" 2>&1 <<'SQL'
+set application_name = 'taw29_job_no_wait';
+set statement_timeout = '2s';
+select public.extend_weekday_series();
+SQL
+  ) &
+  pid=$!
+  for i in $(seq 1 150); do
+    kill -0 "$pid" 2>/dev/null || break
+    if [[ $(psql_local -c "select exists (select 1 from pg_catalog.pg_stat_activity
+        where application_name = 'taw29_job_no_wait' and wait_event_type = 'Lock');") == t ]]; then
+      waited=1; break
+    fi
+    sleep 0.02
+  done
+  if ((waited)); then
+    wait "$pid" 2>/dev/null || true
+    scenario_fail 'the job was observed waiting on a lock' || true
+    return 1
+  fi
+  if wait "$pid"; then st=0; else st=$?; fi
+  if ((st != 0)); then
+    scenario_fail "the job did not return without waiting: $(cat "$out")" || true
+    return 1
+  fi
+  open=$(psql_local -c "select exists (select 1 from pg_catalog.pg_stat_activity
+    where application_name = '$holder_application_name' and xact_start is not null);") || return 1
+  [[ "$open" == t ]] || scenario_fail 'the holder committed before the job returned' || return 1
+}
 
 run_bg() {
   local name=$1 sql=$2
@@ -167,6 +205,9 @@ objects_ok=$(psql_local -c "select
   and to_regprocedure('public.extend_weekday_series()') is not null
   and to_regprocedure('public.publish_ride(uuid,uuid,text,date,time without time zone,integer,integer,text,text,text)') is not null;") || die 'cannot query the local Tawsila database'
 [[ "$objects_ok" == t ]] || die 'TAW-29 objects missing; apply the TAW-29 schema and function migrations first'
+# TAW-30 F114: run only from a fresh reset followed by Q; an absent job counts as inactive.
+active_jobs=$(psql_local -c "select count(*) from cron.job where active and jobname in ('taw29-extend-weekday-series', 'taw30-expire-seat-requests');") || harness 'cannot read cron.job'
+[[ "$active_jobs" == 0 ]] || harness 'a writer job is active; run only after supabase db reset and quiesce.sh'
 
 # Fixed, script-owned fixtures. Cleanup first makes recovery from an interrupted run idempotent.
 cleanup
@@ -240,12 +281,14 @@ scenario_phone_revocation() {
 scenario_car_rejection() {
   local owner=${owners[1]} before pid_a pid_b after
   make_gap "$owner"; before=$(gap_count "$owner")
-  run_bg s2_reject_first "set application_name='taw29_car_reject'; begin; select public.review_item('$owner','car_owner',1,'rejected',null); select 'READY_REJECT'; select pg_sleep(2); commit;"; pid_a=$RUN_BG_PID
+  # TAW-30 spec 8.3 (F71): rejection-first, the job skips the held row without waiting.
+  run_bg s2_reject_first "set application_name='taw29_car_reject'; begin; select public.review_item('$owner','car_owner',1,'rejected',null); select 'READY_REJECT'; select pg_sleep(4); commit;"; pid_a=$RUN_BG_PID
   wait_for_marker "$tmp_dir/s2_reject_first.out" READY_REJECT "$pid_a" || return 1
-  run_bg s2_extend_after "set application_name='taw29_car_extension'; select public.extend_weekday_series();"; pid_b=$RUN_BG_PID
-  wait_for_lock taw29_car_extension "$pid_a" "$pid_b" "$tmp_dir/s2_extend_after.out" || return 1
-  wait_ok "$pid_a" "$tmp_dir/s2_reject_first.out" || return 1; wait_ok "$pid_b" "$tmp_dir/s2_extend_after.out" || return 1
-  after=$(gap_count "$owner"); [[ "$after" == "$before" ]] || scenario_fail "reject-first created a day ($before -> $after)" || return 1
+  job_returns_without_waiting taw29_car_reject || { wait "$pid_a" 2>/dev/null || true; return 1; }
+  after=$(gap_count "$owner"); [[ "$after" == "$before" ]] || scenario_fail "reject-first created a day while the review was open ($before -> $after)" || return 1
+  wait_ok "$pid_a" "$tmp_dir/s2_reject_first.out" || return 1
+  psql_local -c 'select public.extend_weekday_series();' >/dev/null || return 1
+  after=$(gap_count "$owner"); [[ "$after" == "$before" ]] || scenario_fail "a run after the rejection created a day ($before -> $after)" || return 1
 
   reset_gap "$owner"; before=$(gap_count "$owner")
   run_bg s2_extend_first "set application_name='taw29_car_extension'; begin; select public.extend_weekday_series(); select 'READY_EXTENSION'; select pg_sleep(2); commit;"; pid_a=$RUN_BG_PID
@@ -260,11 +303,16 @@ scenario_car_rejection() {
 scenario_cancellation() {
   local owner=${owners[2]} series pid_a pid_b
   series=$(psql_local -c "select id from public.ride_series where owner_id='$owner';"); make_gap "$owner"
-  run_bg s3_cancel_first "set application_name='taw29_cancel_cancel'; begin; select 1 from public.ride_series where id='$series' for update; update public.ride_series set status='cancelled',cancelled_at=now() where id='$series'; update public.rides set status='cancelled',cancelled_at=now() where series_id='$series' and departs_at>now(); select 'READY_CANCEL'; select pg_sleep(2); commit;"; pid_a=$RUN_BG_PID
+  # TAW-30 spec 8.3 (F71): cancellation-first, the job skips the held series without waiting.
+  local before3 after3
+  before3=$(gap_count "$owner")
+  run_bg s3_cancel_first "set application_name='taw29_cancel_cancel'; begin; select 1 from public.ride_series where id='$series' for update; update public.ride_series set status='cancelled',cancelled_at=now() where id='$series'; update public.rides set status='cancelled',cancelled_at=now() where series_id='$series' and departs_at>now(); select 'READY_CANCEL'; select pg_sleep(4); commit;"; pid_a=$RUN_BG_PID
   wait_for_marker "$tmp_dir/s3_cancel_first.out" READY_CANCEL "$pid_a" || return 1
-  run_bg s3_extend_after "set application_name='taw29_cancel_extension'; select public.extend_weekday_series();"; pid_b=$RUN_BG_PID
-  wait_for_lock taw29_cancel_extension "$pid_a" "$pid_b" "$tmp_dir/s3_extend_after.out" || return 1
-  wait_ok "$pid_a" "$tmp_dir/s3_cancel_first.out" || return 1; wait_ok "$pid_b" "$tmp_dir/s3_extend_after.out" || return 1
+  job_returns_without_waiting taw29_cancel_cancel || { wait "$pid_a" 2>/dev/null || true; return 1; }
+  after3=$(gap_count "$owner"); [[ "$after3" == "$before3" ]] || scenario_fail "cancel-first created a day while the cancellation was open ($before3 -> $after3)" || return 1
+  wait_ok "$pid_a" "$tmp_dir/s3_cancel_first.out" || return 1
+  psql_local -c 'select public.extend_weekday_series();' >/dev/null || return 1
+  after3=$(gap_count "$owner"); [[ "$after3" == "$before3" ]] || scenario_fail "a run after the cancellation created a day ($before3 -> $after3)" || return 1
   [[ $(scheduled_count "$owner") == 0 ]] || scenario_fail 'cancel-first left a scheduled future ride' || return 1
 
   reset_gap "$owner"
@@ -305,12 +353,15 @@ scenario_extension_vs_publish() {
   publish_first_gap_date=$(psql_local -c "select ride_date from public.rides where owner_id='$publish_first_owner' order by ride_date desc limit 1;")
   series=$(psql_local -c "select id from public.ride_series where owner_id='$publish_first_owner';")
   make_gap "$publish_first_owner"
-  run_bg s5_publish_first "set application_name='taw29_publish_first_publish'; begin; $(jwt "$publish_first_owner") select 'RESULT|' || public.publish_ride('$publish_first_request','$route_id','a_to_b','$publish_first_gap_date',time '12:00',0,2,null,null,'once')::text; select 'READY_PUBLISH'; select pg_sleep(2); commit;"; pid_a=$RUN_BG_PID
+  # TAW-30 spec 8.3 (F95): publish-first, the publisher is not the job's first
+  # candidate account, so the job skips that owner's series without waiting.
+  run_bg s5_publish_first "set application_name='taw29_publish_first_publish'; begin; $(jwt "$publish_first_owner") select 'RESULT|' || public.publish_ride('$publish_first_request','$route_id','a_to_b','$publish_first_gap_date',time '12:00',0,2,null,null,'once')::text; select 'READY_PUBLISH'; select pg_sleep(4); commit;"; pid_a=$RUN_BG_PID
   wait_for_marker "$tmp_dir/s5_publish_first.out" READY_PUBLISH "$pid_a" || return 1
-  run_bg s5_extend_after_publish "set application_name='taw29_publish_first_extension'; select public.extend_weekday_series();"; pid_b=$RUN_BG_PID
-  wait_for_lock taw29_publish_first_extension "$pid_a" "$pid_b" "$tmp_dir/s5_extend_after_publish.out" || return 1
-  wait_ok "$pid_a" "$tmp_dir/s5_publish_first.out" || return 1; wait_ok "$pid_b" "$tmp_dir/s5_extend_after_publish.out" || return 1
-  [[ $(psql_local -c "select count(*) from public.rides where series_id='$series' and ride_date='$publish_first_gap_date';") == 0 ]] || scenario_fail 'publish-first extension did not skip the conflicting series date' || return 1
+  job_returns_without_waiting taw29_publish_first_publish || { wait "$pid_a" 2>/dev/null || true; return 1; }
+  [[ $(psql_local -c "select count(*) from public.rides where series_id='$series' and ride_date='$publish_first_gap_date';") == 0 ]] || scenario_fail 'the job created the series date while the publish was open' || return 1
+  wait_ok "$pid_a" "$tmp_dir/s5_publish_first.out" || return 1
+  psql_local -c 'select public.extend_weekday_series();' >/dev/null || return 1
+  [[ $(psql_local -c "select count(*) from public.rides where series_id='$series' and ride_date='$publish_first_gap_date';") == 0 ]] || scenario_fail 'a run after the publish did not skip the conflicting series date' || return 1
   pairs=$(psql_local -c "select count(*) from public.rides a join public.rides b on b.owner_id=a.owner_id and b.id>a.id and b.route_id=a.route_id and b.direction=a.direction and b.status='scheduled' and abs(extract(epoch from b.departs_at-a.departs_at)) <= 3600 where a.owner_id='$publish_first_owner' and a.status='scheduled';")
   [[ "$pairs" == 0 ]] || scenario_fail "publish-first found $pairs scheduled pair(s) within 60 minutes" || return 1
 }
@@ -330,6 +381,9 @@ scenario_duplicate_request() {
   [[ "$count" == '1|1' ]] || scenario_fail "expected one series and one event, got $count" || return 1
 }
 
+# TAW-30 F113: owners[0] must be the job's first candidate account.
+earlier=$(psql_local -c "select count(*) from public.ride_series where status = 'active' and repeat = 'weekdays' and owner_id < '${owners[0]}';") || harness 'cannot read ride_series'
+[[ "$earlier" == 0 ]] || harness "an active weekdays series of an earlier candidate owner exists ($earlier)"
 run_scenario 1 'Extension vs admin revocation of phone_verified, both orders' scenario_phone_revocation
 run_scenario 2 'Extension vs review_item rejecting the car, both orders' scenario_car_rejection
 run_scenario 3 'Extension vs runbook cancellation, both orders' scenario_cancellation

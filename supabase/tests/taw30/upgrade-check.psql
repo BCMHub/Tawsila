@@ -1,0 +1,159 @@
+-- TAW-30 plan section 3 upgrade path, after `supabase migration up --local`.
+-- Run with -v mode=schema (T2: <ts1> only) or -v mode=full (both migrations).
+-- Any failed check raises and psql exits nonzero.
+\set ON_ERROR_STOP on
+select :'mode' in ('schema', 'full') as mode_ok, :'mode' = 'full' as is_full \gset
+\if :mode_ok
+\else
+  \echo 'upgrade-check: mode must be schema or full'
+  select 1/0;
+\endif
+
+-- The TAW-30 objects of <ts1> exist (a missing one stops the check here).
+select 'public.seat_requests'::regclass, 'public.seat_holds'::regclass, 'public.cancellations'::regclass,
+  'public.taw30_no_future_cancel()'::regprocedure;
+
+do $$
+declare
+  bad text;
+begin
+  -- Row counts and keys of the TAW-29 data are unchanged.
+  select string_agg(f.name, ', ') into bad
+  from taw30_upgrade.fingerprint() f full join taw30_upgrade.snapshot s using (name)
+  where f.n is distinct from s.n or f.digest is distinct from s.digest;
+  if bad is not null then raise exception 'upgrade-check: rows changed in %', bad; end if;
+
+  -- Every old pilot_events row satisfies the new, validated checks.
+  if exists (select from pg_constraint where conrelid = 'public.pilot_events'::regclass
+             and contype = 'c' and not convalidated) then
+    raise exception 'upgrade-check: a pilot_events check is not validated';
+  end if;
+  if exists (select from pg_constraint where conrelid = 'public.pilot_events'::regclass
+             and conname in ('pilot_events_event_type_check', 'pilot_events_check')) then
+    raise exception 'upgrade-check: a replaced TAW-29 pilot_events check is still present';
+  end if;
+  -- The two replacements exist and are validated: one column check on event_type and
+  -- one multi-column table check (spec 3.4).
+  if (select count(*) from pg_constraint c join pg_attribute a on a.attrelid = c.conrelid and c.conkey = array[a.attnum]
+      where c.conrelid = 'public.pilot_events'::regclass and c.contype = 'c' and c.convalidated
+        and a.attname = 'event_type') <> 1 then
+    raise exception 'upgrade-check: the new event_type check is missing';
+  end if;
+  if (select count(*) from pg_constraint c where c.conrelid = 'public.pilot_events'::regclass
+      and c.contype = 'c' and c.convalidated and cardinality(c.conkey) > 1
+      and pg_get_constraintdef(c.oid) like '%request_expired%') <> 1 then
+    raise exception 'upgrade-check: the new pilot_events table check is missing';
+  end if;
+  -- Their definitions name all nine types (column check) and a branch per type (table check).
+  select string_agg(t, ', ') into bad from unnest(array['ride_posted', 'ride_viewed', 'request_created',
+      'request_accepted', 'request_declined', 'request_withdrawn', 'seat_cancelled', 'ride_cancelled',
+      'request_expired']) t
+  where not exists (select from pg_constraint c join pg_attribute a on a.attrelid = c.conrelid and c.conkey = array[a.attnum]
+    where c.conrelid = 'public.pilot_events'::regclass and c.contype = 'c' and a.attname = 'event_type'
+      and pg_get_constraintdef(c.oid) like '%''' || t || '''%')
+    or not exists (select from pg_constraint c where c.conrelid = 'public.pilot_events'::regclass
+      and c.contype = 'c' and cardinality(c.conkey) > 1 and pg_get_constraintdef(c.oid) like '%''' || t || '''%');
+  if bad is not null then raise exception 'upgrade-check: types missing from the new checks: %', bad; end if;
+  -- The null-user rule of request_expired is checked by behaviour in taw30_events (not by
+  -- definition text, which a correct migration may spell differently).
+  -- Behaviour on the upgraded data: a copy of an old event with an unknown type is refused (23514).
+  declare cols text; refused boolean := false;
+  begin
+    select string_agg(quote_ident(column_name), ', ' order by ordinal_position) into cols
+    from information_schema.columns where table_schema = 'public' and table_name = 'pilot_events'
+      and is_identity = 'NO' and is_generated = 'NEVER' and column_default is null and column_name <> 'event_type';
+    begin
+      execute format('insert into public.pilot_events(event_type, %s) select %L, %s from public.pilot_events limit 1',
+        cols, 'taw30_unknown_type', cols);
+    exception when check_violation then refused := true;
+    end;
+    if not refused then raise exception 'upgrade-check: an unknown event type was accepted'; end if;
+  end;
+  if (select count(*) from pg_constraint c join taw30_upgrade.checks k on k.conname = c.conname
+      and k.def = pg_get_constraintdef(c.oid)
+      where c.conrelid = 'public.pilot_events'::regclass
+        and c.conname in ('pilot_events_repeat_check', 'pilot_events_ride_count_check')) <> 2 then
+    raise exception 'upgrade-check: the TAW-29 column checks of pilot_events changed';
+  end if;
+  if (select is_nullable from information_schema.columns where table_schema = 'public'
+      and table_name = 'pilot_events' and column_name = 'user_id') <> 'YES' then
+    raise exception 'upgrade-check: pilot_events.user_id is not nullable';
+  end if;
+
+  -- The 3.6 trigger on both tables (before insert or update of status, cancelled_at).
+  if (select count(*) from pg_trigger t join pg_proc p on p.oid = t.tgfoid
+      where p.oid = 'public.taw30_no_future_cancel()'::regprocedure and not t.tgisinternal
+        and t.tgname = 'taw30_no_future_cancel'
+        and t.tgrelid in ('public.rides'::regclass, 'public.ride_series'::regclass)) <> 2 then
+    raise exception 'upgrade-check: taw30_no_future_cancel trigger missing on rides or ride_series';
+  end if;
+  if exists (select from public.rides where cancelled_at > clock_timestamp())
+     or exists (select from public.ride_series where cancelled_at > clock_timestamp()) then
+    raise exception 'upgrade-check: a future cancelled_at exists';
+  end if;
+
+  -- Table grants: no API-role privilege on the new tables; pilot_events
+  -- and accounts per spec 14 (O5, F25).
+  select string_agg(format('%s:%s:%s', t, r, p), ', ') into bad
+  from unnest(array['seat_requests', 'seat_holds', 'cancellations']) t,
+    unnest(array['anon', 'authenticated', 'service_role']) r,
+    unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER', 'MAINTAIN']) p
+  where has_table_privilege(r, format('public.%I', t), p);
+  if bad is not null then raise exception 'upgrade-check: new-table privilege %', bad; end if;
+  if has_table_privilege('service_role', 'public.pilot_events', 'SELECT') then
+    raise exception 'upgrade-check: service_role can still select pilot_events';
+  end if;
+  select string_agg(p, ', ') into bad
+  from unnest(array['INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER', 'MAINTAIN']) p
+  where has_table_privilege('service_role', 'public.accounts', p);
+  if bad is not null then raise exception 'upgrade-check: service_role keeps % on accounts', bad; end if;
+  if not has_table_privilege('service_role', 'public.accounts', 'SELECT') then
+    raise exception 'upgrade-check: service_role lost SELECT on accounts';
+  end if;
+  select string_agg(format('%s:%s', r, p), ', ') into bad
+  from unnest(array['anon', 'authenticated', 'service_role']) r, unnest(array['SELECT', 'USAGE', 'UPDATE']) p
+  where has_sequence_privilege(r, 'public.pilot_events_id_seq', p);
+  if bad is not null then raise exception 'upgrade-check: pilot_events_id_seq privilege %', bad; end if;
+end
+$$;
+
+\if :is_full
+do $$
+declare
+  bad text;
+  client text[] := array['public.can_request()',
+    'public.request_seat(uuid,uuid,integer,text,text)', 'public.withdraw_request(uuid)',
+    'public.decide_request(uuid,text)', 'public.cancel_my_seat(uuid,text)',
+    'public.cancel_my_ride(uuid,text,uuid[],text)', 'public.get_my_ride_status(uuid)',
+    'public.list_ride_requests(uuid)', 'public.get_seat_request(uuid)',
+    'public.get_request_by_client_id(uuid)', 'public.list_my_series()',
+    'public.list_my_trips(text,timestamptz,text,integer)'];
+  helpers text[] := array['public.request_limits()', 'public.taw30_request_state(uuid,timestamptz)',
+    'public.taw30_request_view(uuid,uuid,timestamptz)', 'public.taw30_person_view(uuid)',
+    'public.taw30_open_at(uuid,timestamptz)', 'public.taw30_test_pause()',
+    'public.taw30_ride_projection(uuid,uuid,timestamptz)', 'public.expire_seat_requests()',
+    'public.extend_weekday_series()', 'public.taw29_new_share_code()', 'public.taw30_no_future_cancel()'];
+begin
+  -- Function grants (spec 14): client functions for authenticated only.
+  select string_agg(f, ', ') into bad from unnest(client) f
+  where not has_function_privilege('authenticated', f, 'EXECUTE')
+     or has_function_privilege('anon', f, 'EXECUTE')
+     or has_function_privilege('service_role', f, 'EXECUTE');
+  if bad is not null then raise exception 'upgrade-check: client function grants wrong for %', bad; end if;
+  select string_agg(f, ', ') into bad from unnest(helpers) f
+  where has_function_privilege('anon', f, 'EXECUTE') or has_function_privilege('authenticated', f, 'EXECUTE')
+     or has_function_privilege('service_role', f, 'EXECUTE');
+  if bad is not null then raise exception 'upgrade-check: owner-only function executable by an API role: %', bad; end if;
+
+  -- Both cron.job rows (spec 8.3, 8.4).
+  if (select count(*) from cron.job where jobname = 'taw29-extend-weekday-series'
+      and regexp_replace(command, '\s+', ' ', 'g') = 'select public.extend_weekday_series()') <> 1 then
+    raise exception 'upgrade-check: taw29-extend-weekday-series job missing or changed';
+  end if;
+  if (select count(*) from cron.job where jobname = 'taw30-expire-seat-requests' and schedule = '*/5 * * * *'
+      and regexp_replace(command, '\s+', ' ', 'g') = 'select public.expire_seat_requests()') <> 1 then
+    raise exception 'upgrade-check: taw30-expire-seat-requests job missing or wrong';
+  end if;
+end
+$$;
+\endif

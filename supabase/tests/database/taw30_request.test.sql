@@ -239,7 +239,8 @@ select throws_ok(pg_temp.request_sql(903, 101, 1, repeat('ب', 80), 'Other messa
   'request:conflict:message the same key cannot change message');
 select throws_ok(pg_temp.request_sql(903, 102, 1, repeat('ب', 80), repeat('ب', 200)), 'P0001', 'request_conflict',
   'request:conflict:ride the same key cannot be used on another day of the series');
-select throws_ok(pg_temp.request_sql(904, 101, 1), 'P0001', 'already_requested',
+-- A key used nowhere else, so a mutant that lets this send succeed cannot abort later steps.
+select throws_ok(pg_temp.request_sql(950, 101, 1), 'P0001', 'already_requested',
   'request:duplicate:pending a different key cannot open another request on the same day');
 reset role;
 
@@ -335,7 +336,8 @@ reset role;
 select ok(pg_temp.seat_invariant(), 'request:duplicate:accepted-invariant the accepted day has a matching hold');
 set local role authenticated;
 set local "request.jwt.claims" = '{"sub":"a30b0000-0000-4000-8000-000000000002","role":"authenticated"}';
-select throws_ok(pg_temp.request_sql(906, 101, 1), 'P0001', 'already_requested',
+-- A key used nowhere else (see request:duplicate:pending).
+select throws_ok(pg_temp.request_sql(951, 101, 1), 'P0001', 'already_requested',
   'request:duplicate:accepted an accepted request blocks a second request on its day even with seats left');
 select lives_ok($call$select public.withdraw_request((select id from pg_temp.third_request))$call$,
   'request:duplicate:withdraw rider withdraws the third day');

@@ -73,15 +73,27 @@ scenario_11() {
 }
 
 RANDOM_DEF=''
+# Test-only random source: extensions.gen_random_bytes is a C function owned by
+# supabase_admin; only the replace and the restore run as that superuser (ruling R-11).
+admin=(docker exec -i "$container" psql -X -q -A -t -v ON_ERROR_STOP=1 -U supabase_admin -d postgres)
 install_draws() {
-  RANDOM_DEF=$(q "select pg_get_functiondef('extensions.gen_random_bytes(integer)'::regprocedure)")
-  q "create or replace function extensions.gen_random_bytes(integer) returns bytea language plpgsql volatile as \$r\$
+  RANDOM_DEF=$(q "select pg_get_functiondef('extensions.gen_random_bytes(integer)'::regprocedure)") || return 1
+  [[ -n $RANDOM_DEF ]] || return 1
+  "${admin[@]}" -c "create or replace function extensions.gen_random_bytes(integer) returns bytea language plpgsql volatile as \$r\$
        declare n int := coalesce(nullif(current_setting('taw30c.draw', true), ''), '0')::int
          + coalesce(nullif(current_setting('taw30c.step', true), ''), '1')::int;
        begin perform set_config('taw30c.draw', n::text, false);
          return decode(lpad(to_hex(abs(n) % 4096), \$1 * 2, '0'), 'hex'); end \$r\$" >/dev/null
 }
-restore_draws() { [[ -n $RANDOM_DEF ]] && { printf '%s;\n' "$RANDOM_DEF" | qf >/dev/null; RANDOM_DEF=''; }; }
+restore_draws() {
+  [[ -n $RANDOM_DEF ]] || return 0
+  printf '%s;\n' "$RANDOM_DEF" | "${admin[@]}" >/dev/null || return 1
+  [[ $(q "select l.lanname = 'c' and p.proowner = 'supabase_admin'::regrole from pg_proc p
+      join pg_language l on l.oid = p.prolang
+      where p.oid = 'extensions.gen_random_bytes(integer)'::regprocedure") == t ]] \
+    || { echo '  gen_random_bytes not restored' >&2; return 1; }
+  RANDOM_DEF=''
+}
 
 # The k-th last Cairo weekday inside the ride window (k = 1 is the last).
 window_weekday() {
@@ -100,7 +112,11 @@ scenario_11d() {
   q "select taw30_conc.series('$sj', '$(id 11 1)', 'weekdays', '19:00', array['$(id 11 801)']::uuid[], array['$last2'::date])" >/dev/null
   # taw30_conc is owner-only: resolve the route before the authenticated publishes.
   local route; route=$(q 'select taw30_conc.route()')
-  install_draws
+  # Called from an || list, so errexit is off here: every status is checked explicitly.
+  install_draws || { echo '  (d) random source not installed' >&2; restore_draws; return 1; }
+  [[ $(q "select l.lanname from pg_proc p join pg_language l on l.oid = p.prolang
+      where p.oid = 'extensions.gen_random_bytes(integer)'::regprocedure") == plpgsql ]] \
+    || { echo '  (d) random source not active' >&2; restore_draws; return 1; }
   sess_open p; sess_open j2
   # The job and a publish by another owner draw the same first candidate (draw 1).
   sess_q j2 "$(as_owner_sql) set taw30c.draw = '0'; set taw30c.step = '1'; begin; select public.extend_weekday_series();" >/dev/null
@@ -117,7 +133,7 @@ scenario_11d() {
     || { restore_draws; return 1; }
   expect_eq '(d) opposite-order publish' "$SESS_LAST" t || { restore_draws; return 1; }
   sess_q j2 'commit;' >/dev/null
-  restore_draws
+  restore_draws || { echo '  (d) random source not restored' >&2; return 1; }
   expect_eq '(d) codes distinct' "$(q 'select count(*) = count(distinct share_code) from public.rides')" t
 }
 
@@ -405,7 +421,7 @@ scenario_18() {
   sess_send b "$(as_user "$O") select public.decide_request('$r1', 'accept');"
   wait_until_waiting b a; sess_q a 'commit;' >/dev/null; sess_sync b
   expect_eq 'accept after the day cancel' "$(sess_error)" request_not_pending
-  sess_q a "begin; select 1 from public.ride_series where id = '$S' for no key update;" >/dev/null
+  sess_q a "$(as_owner_sql) begin; select 1 from public.ride_series where id = '$S' for no key update;" >/dev/null
   sess_fast b "begin isolation level repeatable read; select public.decide_request('$r2', 'accept');"
   expect_eq 'repeatable read' "$(sess_error)" unsupported_isolation
   sess_q b 'rollback;' >/dev/null; sess_q a 'commit;' >/dev/null

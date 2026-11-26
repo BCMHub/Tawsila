@@ -251,13 +251,13 @@ select set_eq($q$select * from pg_temp.foreign_keys('public.seat_requests')$q$, 
   $q$, 'schema:fk:seat_requests rider NO ACTION and series and ride CASCADE');
 select set_eq($q$select * from pg_temp.foreign_keys('public.seat_holds')$q$, $q$
   values ('request_id'::name, 'public.seat_requests'::regclass, 'id'::name, 'c'),
-    ('ride_id', 'public.rides', 'id', 'c'), ('cancellation_id', 'public.cancellations', 'id', 'a')
-  $q$, 'schema:fk:seat_holds request and ride CASCADE and cancellation NO ACTION');
+    ('ride_id', 'public.rides', 'id', 'c'), ('cancellation_id', 'public.cancellations', 'id', 'c')
+  $q$, 'schema:fk:seat_holds request ride and cancellation CASCADE (R-10)');
 select set_eq($q$select * from pg_temp.foreign_keys('public.cancellations')$q$, $q$
-  values ('actor_id'::name, 'public.accounts'::regclass, 'user_id'::name, 'a'),
+  values ('actor_id'::name, 'public.accounts'::regclass, 'user_id'::name, 'c'),
     ('series_id', 'public.ride_series', 'id', 'c'), ('ride_id', 'public.rides', 'id', 'c'),
     ('request_id', 'public.seat_requests', 'id', 'c')
-  $q$, 'schema:fk:cancellations actor NO ACTION and series ride and request CASCADE');
+  $q$, 'schema:fk:cancellations actor series ride and request CASCADE (R-10)');
 select set_eq($q$select * from pg_temp.foreign_keys('public.pilot_events')$q$, $q$
   values ('user_id'::name, 'public.accounts'::regclass, 'user_id'::name, 'c'),
     ('series_id', 'public.ride_series', 'id', 'n'), ('ride_id', 'public.rides', 'id', 'n'),

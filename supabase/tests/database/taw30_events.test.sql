@@ -121,6 +121,8 @@ insert into pg_temp.ev_req values (2, pg_temp.ev_request(3, 702, 101, 1));
 create function pg_temp.r(slot integer) returns uuid language sql stable as $$
   select id from pg_temp.ev_req where ev_req.slot = r.slot
 $$;
+-- The injection probes below read slots while acting as authenticated.
+grant select on pg_temp.ev_req to authenticated;
 select pg_temp.ev_call(1, format('select public.decide_request(%L::uuid, %L)', pg_temp.r(1), 'accept'));
 select pg_temp.ev_call(1, format('select public.decide_request(%L::uuid, %L)', pg_temp.r(2), 'decline'));
 insert into pg_temp.ev_req values (3, pg_temp.ev_request(3, 703, 102, 1));

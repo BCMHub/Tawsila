@@ -726,8 +726,8 @@ select ok(pg_temp.reader_page_keys(pg_temp.reader_result('clock-past'))
   and pg_temp.reader_page_keys(pg_temp.reader_result('clock-past-rest'))
   and pg_temp.reader_values(pg_temp.reader_result('clock-past')->'items', 'item_key') =
     array(select 'trip:' || id from unnest(pg_temp.reader_ids(215, 211, 220, 214)) id)
-  and (pg_temp.reader_result('clock-past-limit')->'items' ||
-       pg_temp.reader_result('clock-past-rest')->'items') = pg_temp.reader_result('clock-past')->'items'
+  and ((pg_temp.reader_result('clock-past-limit')->'items') ||
+       (pg_temp.reader_result('clock-past-rest')->'items')) = pg_temp.reader_result('clock-past')->'items'
   and pg_temp.reader_item(pg_temp.reader_result('clock-past'), 'trip:' || pg_temp.reader_id(214))
     #>>'{request,state}' = 'declined',
   'readers:f74:past-window descending traversal includes the 29-day decline and excludes the 31-day decline');

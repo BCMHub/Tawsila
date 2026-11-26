@@ -41,7 +41,9 @@ sess_open() {
   ((fd < 60)) || { echo 'too many sessions' >&2; return 1; }
   mkfifo "$tmp_dir/$name.in"
   : > "$tmp_dir/$name.out"
-  docker exec -i "$container" psql -X -q -A -t -v ON_ERROR_STOP=0 -U postgres -d postgres \
+  # stderr is merged inside the container: docker carries the two streams separately, so a
+  # host-side 2>&1 can place an ERROR line after the next batch's sync mark.
+  docker exec -i "$container" sh -c 'exec psql -X -q -A -t -v ON_ERROR_STOP=0 -U postgres -d postgres 2>&1' \
     < "$tmp_dir/$name.in" >> "$tmp_dir/$name.out" 2>&1 &
   pid=$!
   eval "exec $fd>\"$tmp_dir/$name.in\""
@@ -233,7 +235,13 @@ $$;
 create or replace function taw30_conc.depart_in(p_ride uuid, p_seconds numeric) returns timestamptz language plpgsql as $$
 declare t timestamptz := clock_timestamp() + p_seconds * interval '1 second';
 begin
-  update public.rides set departs_at = t, ride_date = (t at time zone 'Africa/Cairo')::date where id = p_ride;
+  -- The date follows the departure unless another day of the series already has it
+  -- (unique (series_id, ride_date)); no rule ties ride_date to departs_at.
+  update public.rides r set departs_at = t, ride_date = case when exists (
+      select 1 from public.rides o where o.series_id = r.series_id and o.id <> r.id
+        and o.ride_date = (t at time zone 'Africa/Cairo')::date)
+    then r.ride_date else (t at time zone 'Africa/Cairo')::date end
+  where r.id = p_ride;
   return t;
 end
 $$;
@@ -297,7 +305,10 @@ scn_prefix() { printf 'a3%02x' "$1"; }
 cleanup_scn() { q "select taw30_conc.cleanup('$(scn_prefix "$1")')" >/dev/null; }
 # Nonce-specific cleanup: only this run's rows of the scenario.
 cleanup_run() {
+  # Series first: a fixture user may be an owner and also a rider on another fixture series,
+  # and a NO ACTION rider reference is checked before a sibling owner's series cascade.
   q "select pg_advisory_xact_lock(hashtext('taw30-expire'));
+     delete from public.ride_series s where s.owner_id::text like '$(scn_prefix "$1")%-$NONCE';
      delete from auth.users u where u.id::text like '$(scn_prefix "$1")%-$NONCE'
        and exists (select 1 from public.ride_series s where s.owner_id = u.id);
      delete from auth.users u where u.id::text like '$(scn_prefix "$1")%-$NONCE';

@@ -1166,8 +1166,10 @@ begin
     end loop;
     if not exists (select 1 from public.rides r where r.share_code = v_code) then
       -- No two uncommitted transactions hold the same candidate.
+      -- Unqualified on purpose: search_path is '' so pg_catalog is searched first, and the
+      -- share-code-no-reservation concurrency mutation rewrites this exact call (T4).
       -- taw30:mutation:share-code-reservation:start
-      if pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtext('taw-share-code'), pg_catalog.hashtext(v_code)) then
+      if pg_try_advisory_xact_lock(pg_catalog.hashtext('taw-share-code'), pg_catalog.hashtext(v_code)) then
         return v_code;
       end if;
       -- taw30:mutation:share-code-reservation:end

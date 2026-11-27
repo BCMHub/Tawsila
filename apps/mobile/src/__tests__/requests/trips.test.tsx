@@ -216,7 +216,9 @@ test.each(nextCases)('5.7 F40 / 7 Next renders a $label from the server even whe
     series_id: 'other-series',
   }));
   await fixture({ ...page([other], item), next_cursor: { sort_at: other.sort_at, item_key: other.item_key } }, page([trip(departed)])).start();
-  expect(await screen.findByTestId('trips-next')).toHaveTextContent('New Cairo');
+  const next = await screen.findByTestId('trips-next');
+  expect(next).toHaveTextContent(/New Cairo/);
+  expect(next).not.toHaveTextContent(/Nasr City/);
 
   await fireEvent.press(screen.getByRole('button', { name: 'Past' }));
   await screen.findByRole('button', { name: 'Ride left' });

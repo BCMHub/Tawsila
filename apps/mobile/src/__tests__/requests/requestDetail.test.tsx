@@ -23,9 +23,9 @@
  *   "You cancelled your seat." (7 line 429, which leaves their headlines to the R8 layout).
  * - R5: "Accept", "Decline", "Your pickup note", "No pickup point given" (11.1 line 661);
  *   "Omar H." (11.2 line 683), "Corner of 9th", "Good morning", "Gate 2" (fixture fields,
- *   11.1 line 661). R6: "Couldn't accept Omar's request. They asked for 3 seats and only 1 are
- *   left on Sun 22 Nov. Nothing was confirmed; you can decline it." (11.1 line 662, verbatim
- *   template including "are" for 1; names in sentences use first names as in slice 2).
+ *   11.1 line 661). R6: "Couldn't accept Omar's request. They asked for 3 seats and only 1 is left
+ *   on Sun 22 Nov. Nothing was confirmed; you can decline it."
+ *   (R-14 (owner ruling, 2026-11-27) over spec 11.1 R6 template).
  * - R7: "Seat confirmed" and "Cancel my seat" (11.1 line 663), "Message Sherif" and
  *   "Chat is coming soon" (11.1 line 663 and 11.2 line 677), "Catalogue car · Sedan" (fixture
  *   car label, 11.1 line 663), "Sherif cancelled this ride" and "Sun 22 Nov was cancelled."
@@ -220,20 +220,27 @@ test('11.1 R5 / 11.2 dev 18 displays the empty pickup line when neither side gav
   expect(screen.queryByText('Your pickup note')).toBeNull();
 });
 
-test('P-F17 R6 on R5: a short Accept shows the payload seat counts, refetches, and keeps the request pending', async () => {
+test.each([
+  {
+    requestedSeats: 3, seatsLeft: 1,
+    banner: "Couldn't accept Omar's request. They asked for 3 seats and only 1 is left on Sun 22 Nov. Nothing was confirmed; you can decline it.",
+  },
+  {
+    requestedSeats: 1, seatsLeft: 0,
+    banner: "Couldn't accept Omar's request. They asked for 1 seat and no seats are left on Sun 22 Nov. Nothing was confirmed; you can decline it.",
+  },
+])('P-F17 R6 on R5 / R-14 shows $requestedSeats requested and $seatsLeft left, refetching the still-pending request', async ({ requestedSeats, seatsLeft, banner }) => {
   const pending = ownerRequest();
-  const decisionSnapshot = ownerRequest({ ride: { ...pending.ride, seats_left: 1 } });
+  const decisionSnapshot = ownerRequest({ seats: requestedSeats, ride: { ...pending.ride, seats_left: 1 } });
   const refreshed = ownerRequest({ ride: { ...pending.ride, seats_left: 2 } });
   const f = fixture(pending);
   f.getSeatRequest.mockResolvedValueOnce(pending).mockResolvedValue(refreshed);
-  f.decideRequest.mockResolvedValue({ result: 'seats_unavailable', request: decisionSnapshot, seatsLeft: 1 });
+  f.decideRequest.mockResolvedValue({ result: 'seats_unavailable', request: decisionSnapshot, seatsLeft });
   await f.start();
   await fireEvent.press(await screen.findByRole('button', { name: 'Accept' }));
 
   expect(f.decideRequest).toHaveBeenCalledWith('req-1', 'accept');
-  expect(await screen.findByRole('alert')).toHaveTextContent(
-    "Couldn't accept Omar's request. They asked for 3 seats and only 1 are left on Sun 22 Nov. Nothing was confirmed; you can decline it.",
-  );
+  expect(await screen.findByRole('alert')).toHaveTextContent(banner);
   await waitFor(() => {
     expect(f.getSeatRequest.mock.calls).toEqual([['req-1'], ['req-1']]);
     expect(screen.getByRole('button', { name: 'Accept' })).not.toBeDisabled();

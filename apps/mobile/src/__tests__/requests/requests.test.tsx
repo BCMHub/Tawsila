@@ -20,9 +20,9 @@
  *   are fixture counts in the templates at 11.1 line 658 (F91, 13 lines 806–807).
  * - "Omar H.", "Sara N.", "Hana M.", "Karim A." and "Nour S." are reader fixture names
  *   (5.7 lines 300, 329–331). "Accept" and "Decline" are pending-only (lines 330, 658).
- * - "Couldn't accept Omar's request. They asked for 3 seats and only 1 are left on
- *   Sun 22 Nov. Nothing was confirmed; you can decline it." (11.1 line 662,
- *   template verbatim, including "are" for 1; first name follows the R5 assertion).
+ * - "Couldn't accept Omar's request. They asked for 3 seats and only 1 is left on
+ *   Sun 22 Nov. Nothing was confirmed; you can decline it."
+ *   (R-14 (owner ruling, 2026-11-27) over spec 11.1 R6 template).
  * - "Cancel this ride", "this day" (case-insensitive), "Choose days", "All rides",
  *   and absence of "Which rides?" on once rides (F77, 11.1 lines 659–660, 11.2 line 691).
  */
@@ -161,10 +161,27 @@ test('5.4 step 5 / 7 line 418 / 11.1 R4 Decline decides the pending request and 
   expect(screen.queryByRole('button', { name: 'Decline' })).toBeNull();
 });
 
-test('5.4 step 6.3 / 7 line 418 / 11.1 R6 on R4 uses the decision counts and refetches the still-pending request', async () => {
+test.each([
+  {
+    requestedSeats: 3, seatsLeft: 1,
+    banner: "Couldn't accept Omar's request. They asked for 3 seats and only 1 is left on Sun 22 Nov. Nothing was confirmed; you can decline it.",
+  },
+  {
+    requestedSeats: 1, seatsLeft: 0,
+    banner: "Couldn't accept Omar's request. They asked for 1 seat and no seats are left on Sun 22 Nov. Nothing was confirmed; you can decline it.",
+  },
+  {
+    requestedSeats: 3, seatsLeft: 0,
+    banner: "Couldn't accept Omar's request. They asked for 3 seats and no seats are left on Sun 22 Nov. Nothing was confirmed; you can decline it.",
+  },
+  {
+    requestedSeats: 4, seatsLeft: 2,
+    banner: "Couldn't accept Omar's request. They asked for 4 seats and only 2 are left on Sun 22 Nov. Nothing was confirmed; you can decline it.",
+  },
+])('5.4 step 6.3 / 7 line 418 / P-F17 R6 on R4 / R-14 shows $requestedSeats requested and $seatsLeft left, refetching the still-pending request', async ({ requestedSeats, seatsLeft, banner }) => {
   const f = fixture(page({ pending: [pending] }));
   // Distinguish the writer snapshot from both list reads and the embedded projection.
-  const requestedThree = { ...pending, seats: 3 };
+  const decisionSnapshot = { ...pending, seats: requestedSeats };
   f.listRideRequests.mockResolvedValueOnce(page({ pending: [pending] })).mockResolvedValue(
     page({
       ride: { ...ride, seats_left: 2 },
@@ -172,14 +189,12 @@ test('5.4 step 6.3 / 7 line 418 / 11.1 R6 on R4 uses the decision counts and ref
       recent: [recent],
     }),
   );
-  f.decideRequest.mockResolvedValue({ result: 'seats_unavailable', request: requestedThree, seatsLeft: 1 });
+  f.decideRequest.mockResolvedValue({ result: 'seats_unavailable', request: decisionSnapshot, seatsLeft });
   await f.start();
   await fireEvent.press(await screen.findByRole('button', { name: 'Accept' }));
 
   expect(f.decideRequest.mock.calls).toEqual([['req-1', 'accept']]);
-  expect(await screen.findByRole('alert')).toHaveTextContent(
-    "Couldn't accept Omar's request. They asked for 3 seats and only 1 are left on Sun 22 Nov. Nothing was confirmed; you can decline it.",
-  );
+  expect(await screen.findByRole('alert')).toHaveTextContent(banner);
   await waitFor(() => {
     expect(f.listRideRequests.mock.calls).toEqual([['ride-1'], ['ride-1']]);
     expect(screen.getByText('Requests · 1')).toBeTruthy();

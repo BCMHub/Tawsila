@@ -356,7 +356,8 @@ test('11.2 dev 15: D2 and shared status rows open the matching request', async (
 test('11.2 dev 16: R3 shows the weekday series and opens its cancel sheet', async () => {
   await startTrips(emptyTrips, emptyTrips, { series: [series] });
   expect(await screen.findByText('Your weekday rides')).toBeTruthy();
-  expect(screen.getByText('Maadi → New Cairo · Weekdays · 7:30 AM')).toBeTruthy();
+  expect(screen.getByText('Maadi → New Cairo')).toBeTruthy();
+  expect(screen.getByText('Weekdays · 7:30 AM')).toBeTruthy();
   expect(screen.getByText('0 riders on upcoming days')).toBeTruthy();
   await fireEvent.press(screen.getByRole('button', { name: 'Stop or cancel days' }));
   expect(within(await screen.findByTestId('cancel-sheet')).getByText('All rides')).toBeTruthy();

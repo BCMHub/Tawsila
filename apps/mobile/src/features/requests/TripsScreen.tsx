@@ -1,24 +1,35 @@
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { FlatList, Pressable, RefreshControl, View } from 'react-native';
+import { SymbolView } from 'expo-symbols';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LoadingState } from '../../components/States';
 import { strings } from '../../strings';
-import { spacing, useTheme } from '../../theme';
+import { radius, spacing, useTheme } from '../../theme';
 import { formatRideDate, formatRideTime } from '../rides/format';
-import { RideButton, RideSymbol } from '../rides/RidePresentation';
+import { RideAvatar, RideButton, RideSymbol } from '../rides/RidePresentation';
 import { RideCard, RideChoice, RideSegments, RideText, rideStyles } from '../rides/RideScreen';
 import { RequestsError, type MySeriesResult, type RequestTab, type RequestView, type TripsResult } from './api';
 import { getAttemptSession } from './attemptSession';
 import { CancelSheet } from './CancelSheet';
 import { listPendingAttempts } from './pendingAttempt';
+import { RequestButton, RideStatusPill, SectionCard } from './RequestUi';
 import { useRequestsApi } from './RequestsApiProvider';
 
 const copy = strings.requests;
 const rides = strings.rides;
 
 type TripItem = TripsResult['items'][number];
+type Drive = Extract<TripItem, { type: 'drive' }>;
 type Series = MySeriesResult['series'][number];
+
+function firstName(display: string) {
+  return display.replace(/\s+\p{L}\.$/u, '');
+}
+
+function driveSeats(item: Drive) {
+  return copy.tripSeatsFilled(item.seats_taken, item.seats_offered);
+}
 
 function tripLabel(request: RequestView) {
   if (request.state === 'accepted') {
@@ -30,7 +41,7 @@ function tripLabel(request: RequestView) {
   return copy[request.state];
 }
 
-function driveLabel(item: Extract<TripItem, { type: 'drive' }>) {
+function driveLabel(item: Drive) {
   switch (item.day_state) {
     case 'cancelled': return copy.rideCancelled;
     case 'withdrawn': return copy.rideNotAvailable;
@@ -56,25 +67,87 @@ function openTrip(item: TripItem) {
   }
 }
 
-function TripRow({ item, next = false }: { item: TripItem; next?: boolean }) {
+function TripStatusPill({ item, elevated }: { item: TripItem; elevated?: boolean }) {
+  if (item.type === 'drive') {
+    const driving = isNext(item);
+    return <RideStatusPill label={driving ? copy.tripDriving : driveLabel(item)} open={driving}
+      variant={elevated ? 'elevated' : undefined} />;
+  }
+  const { request } = item;
+  const pending = request.state === 'pending';
+  const confirmed = request.state === 'accepted' && request.hold?.state === 'confirmed';
+  return <RideStatusPill label={pending ? copy.tripPending : confirmed ? copy.tripConfirmed : tripLabel(request)}
+    open={confirmed} variant={elevated ? 'elevated' : pending ? 'pending' : undefined} />;
+}
+
+function TripCardHeader({ title, subtitle, initials, status }: {
+  title: string; subtitle: string; initials?: string; status: ReactNode;
+}) {
+  return <View style={styles.rowHeader}>
+    {initials && <RideAvatar>{initials}</RideAvatar>}
+    <View style={rideStyles.grow}>
+      <RideText kind="subheadlineSemibold">{title}</RideText>
+      <RideText kind="footnote" muted>{subtitle}</RideText>
+    </View>
+    <View style={styles.status}>{status}</View>
+  </View>;
+}
+
+function TripRow({ item }: { item: TripItem }) {
+  const request = item.type === 'trip' ? item.request : undefined;
   const ride = item.type === 'trip' ? item.request.ride : item.ride;
   const date = formatRideDate(ride.ride_date);
   const time = formatRideTime(ride.departure_time);
   const label = item.type === 'trip' ? tripLabel(item.request) : driveLabel(item);
-  const seats = item.type === 'trip' ? rides.seatCount(item.request.seats)
-    : rides.seatsLeft(item.seats_offered - item.seats_taken);
+  const footer = item.type === 'drive'
+    ? [driveSeats(item), item.pending_count > 0 ? copy.tripRequests(item.pending_count) : null].filter(Boolean).join(' · ')
+    : request?.state === 'pending' ? copy.waitingForReply(firstName(request.driver.display)) : label;
 
-  return <Pressable testID={next ? undefined : item.item_key} accessibilityRole="button"
-    accessibilityLabel={next ? rides.openRide(ride.from_name, ride.to_name, date, time) : label}
-    accessibilityHint={next ? undefined : `${ride.from_name} → ${ride.to_name} · ${date} · ${time}`}
-    onPress={() => openTrip(item)} style={rideStyles.between}>
-    <View style={[rideStyles.grow, rideStyles.stack]}>
-      <RideText kind="headline">{ride.from_name} → {ride.to_name}</RideText>
-      <RideText kind="footnote" muted>{date} · {time} · {seats}</RideText>
-      <RideText kind="subheadlineSemibold">{label}</RideText>
-    </View>
-    <RideSymbol name="forward" size={spacing['space/12']} color="label/secondary" />
+  return <Pressable testID={item.item_key} accessibilityRole="button" accessibilityLabel={label}
+    accessibilityHint={`${ride.from_name} → ${ride.to_name} · ${date} · ${time}`}
+    onPress={() => openTrip(item)}>
+    <SectionCard>
+      <TripCardHeader title={rides.toDestination(ride.to_name)} subtitle={`${date} · ${time}`}
+        initials={request?.driver.initials ?? ride.owner_initials} status={<TripStatusPill item={item} />} />
+      <RideText kind="footnote" muted>{footer}</RideText>
+    </SectionCard>
   </Pressable>;
+}
+
+function NextRide({ item }: { item: TripItem }) {
+  const theme = useTheme();
+  const ride = item.type === 'trip' ? item.request.ride : item.ride;
+  const date = formatRideDate(ride.ride_date);
+  const time = formatRideTime(ride.departure_time);
+  const detail = item.type === 'trip' ? item.request.driver.display : driveSeats(item);
+  const pickup = (item.type === 'trip' ? item.request.pickup_text : null) || ride.pickup_note;
+
+  return <View testID="trips-next" style={[styles.hero, { backgroundColor: theme['brand/primary'] }]}>
+    <View style={rideStyles.between}>
+      <View style={rideStyles.grow}>
+        <RideText kind="footnoteSemibold" color="brand/on-primary" header>{copy.nextRide}</RideText>
+      </View>
+      <View style={styles.status}><TripStatusPill item={item} elevated /></View>
+    </View>
+    <RideText kind="title2" color="brand/on-primary">{ride.from_name} → {ride.to_name}</RideText>
+    <RideText kind="subheadline" color="brand/on-primary">{date} · {time} · {detail}</RideText>
+    {pickup && <View style={styles.pickup}>
+      <View pointerEvents="none" style={[styles.pickupBorder, { borderColor: theme['brand/on-primary'] }]} />
+      <RideSymbol name="pin" color="brand/on-primary" />
+      <View style={rideStyles.grow}>
+        <RideText kind="subheadlineSemibold" color="brand/on-primary">{copy.tripPickup(pickup)}</RideText>
+      </View>
+    </View>}
+    <View style={rideStyles.row}>
+      <RequestButton label={copy.viewRide} accessibilityLabel={rides.openRide(ride.from_name, ride.to_name, date, time)}
+        small onBrand onPress={() => openTrip(item)} />
+      {item.type === 'trip' && <RequestButton label={copy.messagePerson(firstName(item.request.driver.display))}
+        variant="outline" small onBrand disabled
+        leadingIcon={<SymbolView name={{ ios: 'bubble', android: 'chat_bubble_outline', web: 'chat_bubble_outline' }}
+          size={spacing['space/16']} tintColor={theme['brand/on-primary']} accessible={false} />} />}
+    </View>
+    {item.type === 'trip' && <RideText kind="footnote" color="brand/on-primary">{copy.chatComingSoon}</RideText>}
+  </View>;
 }
 
 export function TripsScreen() {
@@ -82,7 +155,7 @@ export function TripsScreen() {
   const [tab, setTab] = useState<RequestTab>('upcoming');
 
   return <SafeAreaView edges={['top']} style={[rideStyles.grow, { backgroundColor: theme['bg/base'] }]}>
-    <View style={rideStyles.content}>
+    <View style={styles.screenHeader}>
       <RideText kind="largeTitle" header>{copy.myTrips}</RideText>
       <RideSegments>
         <RideChoice variant="segment" label={copy.upcoming} selected={tab === 'upcoming'}
@@ -197,46 +270,41 @@ function TripsList({ tab }: { tab: RequestTab }) {
   }
 
   const next = upcoming && isNext(page?.next) ? page.next : undefined;
+  const items = next ? page?.items.filter(item => item.item_key !== next.item_key) : page?.items;
+  const ownDrive = next?.type === 'drive' ? next : page?.items.find(item => item.type === 'drive');
 
   return <>
-    <FlatList testID="trips-list" style={rideStyles.grow} contentContainerStyle={rideStyles.content}
+    <FlatList testID="trips-list" style={rideStyles.grow} contentContainerStyle={styles.list}
       contentInsetAdjustmentBehavior="automatic"
-      data={page?.items} keyExtractor={item => item.item_key}
+      data={items} keyExtractor={item => item.item_key}
       refreshControl={<RefreshControl refreshing={pulling} onRefresh={pullToRefresh}
         tintColor={theme['brand/primary']} colors={[theme['brand/primary']]} />}
       onEndReached={() => { if (!pageFailure) void loadMore(); }}
       onEndReachedThreshold={0.5}
-      renderItem={({ item }) => <RideCard><TripRow item={item} /></RideCard>}
+      renderItem={({ item }) => <TripRow item={item} />}
       ListHeaderComponent={<View style={{ gap: spacing['space/16'] }}>
         {attemptRideIds.map(id => <RideCard key={id}>
           <RideButton label={copy.checking} icon="forward" variant="text"
             onPress={() => router.push({ pathname: '/ride/[id]/request', params: { id } })} />
         </RideCard>)}
-        {next && <View testID="trips-next">
-          <RideCard raised>
-            <RideText kind="title3" header>{copy.nextRide}</RideText>
-            <TripRow item={next} next />
-            {next.type === 'trip' && <>
-              <RideButton label={copy.messagePerson(next.request.driver.display.replace(/\s+\p{L}\.$/u, ''))}
-                variant="outline" disabled />
-              <RideText kind="footnote" muted align="center">{copy.chatComingSoon}</RideText>
-            </>}
-          </RideCard>
-        </View>}
-        {series.length > 0 && <View style={rideStyles.stack}>
+        {next && <NextRide item={next} />}
+        {series.length > 0 && <View style={styles.group}>
           <RideText kind="title3" header>{copy.weekdayRides}</RideText>
-          {series.map(item => <RideCard key={item.series_id}>
-            <RideText kind="headline">{copy.weekdayRide(item.from_name, item.to_name, formatRideTime(item.departure_time))}</RideText>
-            <RideText muted>{copy.upcomingRiders(item.riders_upcoming)}</RideText>
-            <RideButton label={copy.stopOrCancelDays} variant="outline" disabled={refreshing}
+          {series.map(item => <SectionCard key={item.series_id}>
+            <TripCardHeader title={copy.rideRequestsRoute(item.from_name, item.to_name)}
+              subtitle={`${rides.weekdays} · ${formatRideTime(item.departure_time)}`} initials={ownDrive?.ride.owner_initials}
+              status={<RideStatusPill label={copy.tripDriving} open />} />
+            <RideText kind="footnote" muted>{copy.upcomingRiders(item.riders_upcoming)}</RideText>
+            <RequestButton label={copy.stopOrCancelDays} variant="outline" small disabled={refreshing}
               onPress={() => setCancelSeries(item)} />
-          </RideCard>)}
+          </SectionCard>)}
         </View>}
         {failure && <RideCard>
           <RideText>{copy.statusError}</RideText>
           <RideButton label={copy.retry} onPress={() => void refresh()} />
         </RideCard>}
         {refreshing && !page && <LoadingState />}
+        {!!items?.length && <RideText kind="title3" header>{copy.requestsAndRides}</RideText>}
       </View>}
       ListEmptyComponent={!refreshing && !failure && !next && !series.length && !attemptRideIds.length
         ? <RideText muted align="center">{strings.emptyTitle}</RideText> : undefined}
@@ -254,3 +322,14 @@ function TripsList({ tab }: { tab: RequestTab }) {
     />}
   </>;
 }
+
+const styles = StyleSheet.create({
+  screenHeader: { paddingHorizontal: spacing['space/16'], paddingTop: spacing['space/8'], gap: spacing['space/12'] },
+  list: { ...rideStyles.content, paddingTop: spacing['space/12'] },
+  group: { gap: spacing['space/16'] },
+  hero: { padding: spacing['space/16'], borderRadius: radius['radius/20'], gap: spacing['space/12'] },
+  pickup: { ...rideStyles.between, padding: spacing['space/12'] },
+  pickupBorder: { ...StyleSheet.absoluteFill, borderWidth: 1, borderRadius: radius['radius/16'], opacity: 0.3 },
+  rowHeader: { ...rideStyles.between, gap: spacing['space/12'] },
+  status: { flexShrink: 1, maxWidth: '50%' },
+});

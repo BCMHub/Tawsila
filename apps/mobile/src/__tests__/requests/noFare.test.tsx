@@ -32,11 +32,8 @@ import type { ReactElement } from 'react';
 import { RideBoard } from '../../features/rides/RideBoard';
 import { RidesApiProvider } from '../../features/rides/RidesApiProvider';
 import type { RideProjection, RidesApi } from '../../features/rides/api';
-// eslint-disable-next-line import/no-unresolved
 import { RequestSeatScreen } from '../../features/requests/RequestSeatScreen';
-// eslint-disable-next-line import/no-unresolved
 import { RideRequestsScreen } from '../../features/requests/RideRequestsScreen';
-// eslint-disable-next-line import/no-unresolved
 import { RequestDetailScreen } from '../../features/requests/RequestDetailScreen';
 import { RequestsApiProvider } from '../../features/requests/RequestsApiProvider';
 import { type MyRideStatus, type OwnerRequestView, type RequestsApi, type RequestView, type RideRequestsPage } from '../../features/requests/api';

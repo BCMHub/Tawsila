@@ -46,18 +46,26 @@ export function PlainButton(props: ButtonProps) {
   return <ActionButton {...props} />;
 }
 
-export function RequestButton({ label, onPress, disabled = false, busy = false, variant = 'primary', small, hitSlop, testID }:
-  Omit<ButtonProps, 'onPress'> & { onPress?: () => void; variant?: 'primary' | 'outline'; small?: boolean; hitSlop?: number }) {
+export function RequestButton({ label, onPress, disabled = false, busy = false, variant = 'primary', small, hitSlop,
+  testID, onBrand = false, accessibilityLabel = label, leadingIcon }:
+  Omit<ButtonProps, 'onPress'> & {
+    onPress?: () => void; variant?: 'primary' | 'outline'; small?: boolean; hitSlop?: number;
+    onBrand?: boolean; accessibilityLabel?: string; leadingIcon?: ReactNode;
+  }) {
   const theme = useTheme();
   const outline = variant === 'outline';
-  const color = outline ? 'brand/primary' : 'brand/on-primary';
-  return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled, busy }}
+  const color = outline !== onBrand ? 'brand/primary' : 'brand/on-primary';
+  return <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityState={{ disabled, busy }}
     disabled={disabled} onPress={onPress} hitSlop={hitSlop} testID={testID}
-    style={({ pressed }) => [styles.button, styles.filledButton, small && styles.smallButton, {
-      backgroundColor: outline ? undefined : theme[pressed ? 'brand/primary-pressed' : 'brand/primary'],
-      borderColor: theme['brand/primary'], borderWidth: outline ? 1.5 : 0, opacity: disabled ? 0.5 : 1,
+    style={({ pressed }) => [styles.button, styles.filledButton, small && styles.smallButton, onBrand && styles.shrink, {
+      backgroundColor: outline ? undefined : onBrand
+        ? theme[pressed ? 'fill/secondary' : 'bg/elevated']
+        : theme[pressed ? 'brand/primary-pressed' : 'brand/primary'],
+      borderColor: theme[onBrand ? 'brand/on-primary' : 'brand/primary'],
+      borderWidth: outline ? 1.5 : 0, opacity: disabled ? 0.5 : 1,
     }]}>
     {busy && <ActivityIndicator color={theme[color]} />}
+    {leadingIcon}
     <View style={styles.shrink}>
       <RideText kind={small ? 'subheadlineSemibold' : 'headline'} align="center" color={color}>{label}</RideText>
     </View>
@@ -93,13 +101,16 @@ export function PhoneVerifiedPill() {
   </View>;
 }
 
-export function RideStatusPill({ label, open }: { label: string; open: boolean }) {
+export function RideStatusPill({ label, open, variant }: { label: string; open: boolean; variant?: 'pending' | 'elevated' }) {
   const theme = useTheme();
-  const color = open ? 'brand/primary' : 'label/secondary';
-  return <View style={[styles.pill, { backgroundColor: theme[open ? 'brand/tint' : 'fill/secondary'] }]}>
-    {open ? <SymbolView name={{ ios: 'checkmark.circle', android: 'check_circle', web: 'check_circle' }}
+  const pending = variant === 'pending';
+  const elevated = variant === 'elevated';
+  const color = elevated || open ? 'brand/primary' : pending ? 'label/primary' : 'label/secondary';
+  const background = elevated ? 'bg/elevated' : open ? 'brand/tint' : pending ? 'system/orange-tint' : 'fill/secondary';
+  return <View style={[styles.pill, elevated && { paddingLeft: spacing['space/12'] }, { backgroundColor: theme[background] }]}>
+    {!elevated && (open ? <SymbolView name={{ ios: 'checkmark.circle', android: 'check_circle', web: 'check_circle' }}
       size={14} tintColor={theme[color]} accessible={false} />
-      : <View style={[styles.pillDot, { backgroundColor: theme['label/tertiary'] }]} />}
+      : <View style={[styles.pillDot, { backgroundColor: theme[pending ? 'system/orange' : 'label/tertiary'] }]} />)}
     <View style={styles.shrink}><RideText kind="footnoteSemibold" color={color}>{label}</RideText></View>
   </View>;
 }

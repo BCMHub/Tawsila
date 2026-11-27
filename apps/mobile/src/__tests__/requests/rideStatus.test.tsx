@@ -306,6 +306,12 @@ test.each([
   });
   await startDetail('listed', status);
   const row = await screen.findByRole('button', { name: label });
+  expect(row).toHaveStyle({ minHeight: 44, alignItems: 'center' });
+  if (holdState === 'confirmed') {
+    expect(screen.getByTestId('confirmed-status-card')).toHaveStyle({
+      paddingTop: 4, paddingBottom: 4,
+    });
+  }
   await fireEvent.press(row);
   expect(mockPush).toHaveBeenCalledWith({ pathname: '/request/[id]', params: { id: 'req-1' } });
 });
@@ -404,10 +410,33 @@ test.each(['listed', 'shared'] as const)('11.2 dev 14 / F90: a null pickup note 
   expect(screen.getByText(/The driver’s phone number, full last name, plate and community stay hidden\./)).toBeTruthy();
 });
 
+const privacyRemainder = 'The driver’s phone number, full last name, plate and community stay hidden. Any cost is agreed privately between you. Tawsila doesn’t set or collect fares.';
+
+test.each([
+  ['listed', 'pending', null],
+  ['listed', 'accepted', 'Gate 2'],
+  ['shared', 'pending', 'Gate 2'],
+  ['shared', 'accepted', null],
+] as const)('S4 R-20 %s view omits only the pickup sentence for a %s request with pickup note %s', async (view, state, pickupNote) => {
+  const request = riderRequest({ state, hold: state === 'accepted'
+    ? { state: 'confirmed', by: null, cancelled_at: null } : null });
+  await startDetail(view, riderStatus({
+    can_request: 'already_requested', requests: [request], ride: { ...statusRide, pickup_note: pickupNote },
+  }));
+  expect(await screen.findByText(privacyRemainder)).toBeTruthy();
+  expect(screen.queryByText(/when you request\./)).toBeNull();
+});
+
+test.each(['listed', 'shared'] as const)('S4 R-20 %s view keeps the pickup sentence for a rider whose request closed', async view => {
+  await startDetail(view, riderStatus({ requests: [riderRequest({ state: 'withdrawn', closed_by_side: 'rider' })] }));
+  expect(await screen.findByText(`The driver's pickup note is the meeting point unless you suggest another when you request. ${privacyRemainder}`)).toBeTruthy();
+});
+
 test.each(['listed', 'shared'] as const)('7 owner row: Requests · n · Riders · m opens R4 with the status owner counts (%s view)', async view => {
   await startDetail(view, ownerStatus());
   const row = await screen.findByRole('button', { name: 'Requests · 1 · Riders · 2' });
   expect(screen.queryByRole('button', { name: 'Request a seat' })).toBeNull();
+  expect(screen.queryByText(/community stay hidden/)).toBeNull();
   await fireEvent.press(row);
   expect(mockPush).toHaveBeenCalledWith({ pathname: '/ride/[id]/requests', params: { id: 'ride-1' } });
 });

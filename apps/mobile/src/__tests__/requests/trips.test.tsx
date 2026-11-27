@@ -34,11 +34,13 @@
  */
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import { act, fireEvent, render, screen, userEvent, waitFor, within } from '@testing-library/react-native';
+import { useColorScheme } from 'react-native';
 import type { RideProjection } from '../../features/rides/api';
 import { TripsScreen } from '../../features/requests/TripsScreen';
 import { createRequestsApi, type CancelMyRideInput, type CancelMyRideResult, type MySeriesResult, type RequestsApi, type RequestsClient, type RequestTab, type RequestView, type TripsResult } from '../../features/requests/api';
 import { RequestsApiProvider } from '../../features/requests/RequestsApiProvider';
 import { clearPendingAttempts, savePendingAttempt, type AttemptSession, type PendingAttemptInput } from '../../features/requests/pendingAttempt';
+import { dark, light } from '../../theme';
 
 type FocusEffect = () => void | (() => void);
 let mockFocus: FocusEffect | undefined;
@@ -224,6 +226,91 @@ test.each(nextCases)('5.7 F40 / 7 Next renders a $label from the server even whe
   expect(screen.queryByTestId('trips-next')).toBeNull();
 });
 
+test('S4 R3 shows the confirmed seat with its pickup preference, without repeating its item key', async () => {
+  const next = trip({ ...confirmed, pickup_text: 'East gate' });
+  const other = trip(riderRequest({ ...cancelled, request_id: 'req-0' }));
+  await fixture(page([next, other], next)).start();
+
+  const hero = within(await screen.findByTestId('trips-next'));
+  expect(hero.getByRole('header', { name: 'NEXT RIDE' })).toBeTruthy();
+  expect(hero.getByText('Confirmed')).toBeTruthy();
+  expect(hero.getByText('Maadi → New Cairo')).toBeTruthy();
+  expect(hero.getByText('Sun 22 Nov · 7:30 AM · Sherif E.')).toBeTruthy();
+  expect(hero.getByText('Pickup · East gate')).toBeTruthy();
+  expect(hero.getByRole('button', { name: 'Message Sherif' })).toBeDisabled();
+  expect(hero.getByText('Chat is coming soon')).toBeTruthy();
+  expect(screen.queryByTestId(next.item_key)).toBeNull();
+  expect(screen.getByTestId(other.item_key)).toBeTruthy();
+  await fireEvent.press(hero.getByText('View ride'));
+  expect(mockPush).toHaveBeenLastCalledWith({ pathname: '/request/[id]', params: { id: 'req-1' } });
+});
+
+test('S4 R3 loads a page after a hero-only first page and hides the hero key across pages', async () => {
+  const next = drive('full');
+  const cursor = { sort_at: next.sort_at, item_key: next.item_key };
+  const upcoming = { ...page([next], next), next_cursor: cursor };
+  const listMyTrips = jest.fn(async ({ after }: Parameters<RequestsApi['listMyTrips']>[0]) =>
+    after ? page([trip()], next) : upcoming);
+  await fixture().start({ listMyTrips });
+
+  const hero = within(await screen.findByTestId('trips-next'));
+  expect(hero.getByText('Driving')).toBeTruthy();
+  expect(hero.getByText('Sun 22 Nov · 7:30 AM · 4 of 4 seats filled')).toBeTruthy();
+  expect(hero.getByText('Pickup · Gate 2')).toBeTruthy();
+  expect(hero.queryByText(/^Message /)).toBeNull();
+  await fireEvent.press(hero.getByText('View ride'));
+  expect(mockPush).toHaveBeenLastCalledWith({ pathname: '/ride/[id]/requests', params: { id: 'req-1' } });
+
+  await fireEvent(screen.getByTestId('trips-list'), 'endReached');
+  expect(await screen.findByTestId('trip:req-1')).toBeTruthy();
+  expect(screen.queryByTestId(next.item_key)).toBeNull();
+  expect(listMyTrips).toHaveBeenLastCalledWith({
+    tab: 'upcoming', after: { sortAt: cursor.sort_at, itemKey: cursor.item_key },
+  });
+});
+
+test('S4 R3 shows a next seat without a pickup row when neither pickup field exists', async () => {
+  const next = trip({ ...confirmed, ride: { ...ride, pickup_note: null } });
+  await fixture(page([next], next)).start();
+  const hero = within(await screen.findByTestId('trips-next'));
+  expect(hero.queryByText(/^Pickup/)).toBeNull();
+  expect(screen.queryByTestId(next.item_key)).toBeNull();
+});
+
+test.each([['light', light], ['dark', dark]] as const)('S4 R3 uses the %s brand tokens for the hero', async (scheme, theme) => {
+  await jest.mocked(useColorScheme).withImplementation(() => scheme, async () => {
+    const next = trip(confirmed);
+    await fixture(page([next], next)).start();
+    const hero = await screen.findByTestId('trips-next');
+    expect(hero).toHaveStyle({ backgroundColor: theme['brand/primary'] });
+    expect(within(hero).getByText('Maadi → New Cairo')).toHaveStyle({ color: theme['brand/on-primary'] });
+  });
+});
+
+test('S4 R3 trip cards show the destination, schedule, pill and footer', async () => {
+  const own = drive();
+  const noRequests = { ...own, item_key: 'drive:other', pending_count: 0 };
+  await fixture(page([trip(), own, noRequests]), page([trip(departed)])).start();
+
+  expect(await screen.findByRole('header', { name: 'Requests and rides' })).toBeTruthy();
+  const pending = within(screen.getByTestId('trip:req-1'));
+  for (const text of ['SE', 'To New Cairo', 'Sun 22 Nov · 7:30 AM', 'Pending', 'Waiting for Sherif to reply']) {
+    expect(pending.getByText(text)).toBeTruthy();
+  }
+  const driving = within(screen.getByTestId(own.item_key));
+  expect(driving.getByText('SE')).toBeTruthy();
+  expect(driving.getByText('Driving')).toBeTruthy();
+  expect(driving.getByText('2 of 4 seats filled · 1 request')).toBeTruthy();
+  const quiet = within(screen.getByTestId(noRequests.item_key));
+  expect(quiet.getByText('2 of 4 seats filled')).toBeTruthy();
+  expect(quiet.queryByText(/· 0 requests/)).toBeNull();
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Past' }));
+  const past = within(await screen.findByTestId('trip:req-1'));
+  expect(past.getByText('To New Cairo')).toBeTruthy();
+  expect(past.getAllByText('Ride left')).toHaveLength(2);
+});
+
 test.each([
   { label: 'pending request', item: trip() },
   { label: 'seat on a withdrawn day', item: trip(withdrawnDay) },
@@ -301,7 +388,9 @@ test('5.7 F62 / 11.1 R3 opens the zero-day series sheet with All rides as its on
   await f.start();
   expect(f.listMySeries).toHaveBeenCalled();
   expect(await screen.findByText('Your weekday rides')).toBeTruthy();
-  expect(screen.getByText('Maadi → New Cairo · Weekdays · 7:30 AM')).toBeTruthy();
+  expect(screen.getByText('Maadi → New Cairo')).toBeTruthy();
+  expect(screen.getByText('Weekdays · 7:30 AM')).toBeTruthy();
+  expect(screen.getByText('Driving')).toBeTruthy();
   expect(screen.getByText('0 riders on upcoming days')).toBeTruthy();
   await fireEvent.press(screen.getByRole('button', { name: 'Stop or cancel days' }));
 
@@ -322,8 +411,10 @@ test('11.1 R9 / 11.2 dev 16: the R3 sheet offers Choose days with cancellable da
     ...series, riders_upcoming: 2, next_ride_id: 'ride-2',
     cancellable_days: [{ ride_id: 'ride-2', ride_date: '2026-11-23', departure_time: '07:30', seats_taken: 3 }],
   };
-  await fixture(page(), page(), { series: [active] }).start();
+  const own = drive();
+  await fixture(page([own], own), page(), { series: [active] }).start();
   expect(await screen.findByText('2 riders on upcoming days')).toBeTruthy();
+  expect(screen.getByText('SE')).toBeTruthy();
   await fireEvent.press(screen.getByRole('button', { name: 'Stop or cancel days' }));
   const sheet = within(await screen.findByTestId('cancel-sheet'));
   expect(sheet.getByText('Choose days')).toBeTruthy();

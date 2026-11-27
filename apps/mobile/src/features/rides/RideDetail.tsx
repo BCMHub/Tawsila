@@ -74,12 +74,15 @@ function statusLabel(request: RequestView, dayState: MyRideStatus['day_state']) 
 function StatusRows({ status, hasAttempt, onResumeRequest }: {
   status: MyRideStatus; hasAttempt: boolean; onResumeRequest?: (id: string) => void;
 }) {
+  const theme = useTheme();
   const id = status.ride.ride_id;
   const owner = status.is_owner ? status.owner : undefined;
   const rows = status.is_owner ? [] : status.requests;
   if (!hasAttempt && !owner && !rows.length) return null;
 
-  return <RideCard>
+  const singleConfirmed = !hasAttempt && rows.length === 1 &&
+    rows[0].state === 'accepted' && rows[0].hold?.state === 'confirmed';
+  const content = <>
     {hasAttempt && <StatusRow label={requestCopy.checking} onPress={() => onResumeRequest?.(id)} />}
     {owner && <>
       {hasAttempt && <RideDivider />}
@@ -91,10 +94,20 @@ function StatusRows({ status, hasAttempt, onResumeRequest }: {
       <StatusRow label={statusLabel(request, status.day_state)}
         onPress={() => router.push({ pathname: '/request/[id]', params: { id: request.request_id } })} />
     </View>)}
-  </RideCard>;
+  </>;
+
+  return singleConfirmed
+    ? <View testID="confirmed-status-card" style={{
+      backgroundColor: theme['bg/elevated'], borderRadius: radius['radius/20'],
+      paddingHorizontal: spacing['space/16'], paddingTop: spacing['space/4'], paddingBottom: spacing['space/4'],
+    }}>{content}</View>
+    : <RideCard>{content}</RideCard>;
 }
 
-function AvailableRide({ ride, seatsLeft }: { ride: RideProjection; seatsLeft: number }) {
+function AvailableRide({ status }: { status: MyRideStatus }) {
+  const { ride, seats_left, is_owner, requests } = status;
+  const hasOpenRequest = requests.some(request => request.state === 'pending' ||
+    (request.state === 'accepted' && request.hold?.state === 'confirmed'));
   const date = formatRideDate(ride.ride_date);
   const schedule = [
     ride.from_area, date, formatRideTime(ride.departure_time),
@@ -125,12 +138,15 @@ function AvailableRide({ ride, seatsLeft }: { ride: RideProjection; seatsLeft: n
           <RideText kind="footnote" muted>{copy.memberSince(ride.owner_member_since)}</RideText>
           <RideText kind="footnote" muted>
             {ride.car_label && <><RideText kind="footnote" muted>{ride.car_label}</RideText>{' · '}</>}
-            <RideText kind="footnote" muted>{copy.seatsLeft(seatsLeft)}</RideText>
+            <RideText kind="footnote" muted>{copy.seatsLeft(seats_left)}</RideText>
           </RideText>
         </View>
       </View>
     </RideCard>
-    <RideNotice icon="lock">{requestCopy.detailPrivacy(ride.pickup_note !== null)}</RideNotice>
+    {!is_owner && <RideNotice icon="lock">
+      {!hasOpenRequest && `${requestCopy.detailPickupPrivacy(ride.pickup_note !== null)} `}
+      {requestCopy.detailPrivacy}
+    </RideNotice>}
   </>;
 }
 
@@ -208,7 +224,7 @@ export function RideDetail({ data = { kind: 'not_found' }, onShare, onBack, shar
       footer={footer} refreshing={refreshing} onRefresh={onRefresh}>
       {data.kind === 'ready' && <StatusRows status={data.status} hasAttempt={data.hasAttempt} onResumeRequest={onResumeRequest} />}
       {banner ? <UnavailableRide banner={banner} ride={ride} /> :
-        status && <AvailableRide ride={status.ride} seatsLeft={status.seats_left} />}
+        status && <AvailableRide status={status} />}
       {staticRide && <RideCard>
         <RouteTimeline from={{ name: staticRide.from_name,
           caption: `${formatRideDate(staticRide.ride_date)} · ${formatRideTime(staticRide.departure_time)}`,

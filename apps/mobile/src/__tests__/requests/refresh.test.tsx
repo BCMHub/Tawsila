@@ -17,7 +17,7 @@
  * - R2 "Cancel request" (656), R5 "Accept request", "Decline", fixture "Corner of 9th" (661),
  *   R7 "Seat confirmed" / "Ride not available right now" (663–664, 804), R8
  *   "Other rides on Sun 22 Nov" / "Other rides" (666–667), "Sherif couldn't take you" (687).
- * - R4 "Requests · 1" / "Requests · 0" (658), Trips "Request sent" / "Seat confirmed"
+ * - R4 "Requests · 1" / "Requests · 0" (658), Trips "Request sent" / hero pill "Confirmed"
  *   (412–413, 657), "0 riders on upcoming days" / "2 riders on upcoming days" (695).
  */
 
@@ -29,7 +29,7 @@ import { RequestsApiProvider } from '../../features/requests/RequestsApiProvider
 import { clearPendingAttempts, savePendingAttempt, type AttemptRpcResponse } from '../../features/requests/pendingAttempt';
 import { type MyRideStatus, type MySeriesResult, type OwnerRequestView, type RequestsApi, type RequestGate, type RequestTab, type RequestView, type RideRequestsPage, type TripsResult } from '../../features/requests/api';
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
-import { act, render, screen, userEvent, waitFor } from '@testing-library/react-native';
+import { act, render, screen, userEvent, waitFor, within } from '@testing-library/react-native';
 import type { ReactElement } from 'react';
 import { ListRideRoute, SharedRideDetail } from '../../features/rides/RideDetailRoute';
 import { RidesApiProvider } from '../../features/rides/RidesApiProvider';
@@ -305,7 +305,10 @@ const refreshCases: RefreshCase[] = [
       await screen.findByText('0 riders on upcoming days');
     },
     after: () => {
-      expect(screen.getByRole('button', { name: 'Seat confirmed' })).toBeTruthy();
+      const hero = within(screen.getByTestId('trips-next'));
+      expect(hero.getByText('Confirmed')).toBeTruthy();
+      expect(hero.getByRole('button', { name: /^View ride from / })).toBeTruthy();
+      expect(screen.queryByTestId('trip:req-1')).toBeNull();
       expect(screen.getByText('2 riders on upcoming days')).toBeTruthy();
       expect(screen.queryByRole('button', { name: 'Request sent' })).toBeNull();
     },

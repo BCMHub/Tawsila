@@ -35,7 +35,6 @@
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import type { RideProjection } from '../../features/rides/api';
-// eslint-disable-next-line import/no-unresolved
 import { TripsScreen } from '../../features/requests/TripsScreen';
 import { createRequestsApi, type CancelMyRideInput, type CancelMyRideResult, type MySeriesResult, type RequestsApi, type RequestsClient, type RequestTab, type RequestView, type TripsResult } from '../../features/requests/api';
 import { RequestsApiProvider } from '../../features/requests/RequestsApiProvider';

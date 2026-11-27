@@ -21,13 +21,9 @@
  *   (412–413, 657), "0 riders on upcoming days" / "2 riders on upcoming days" (695).
  */
 
-// eslint-disable-next-line import/no-unresolved
 import { RequestSeatScreen } from '../../features/requests/RequestSeatScreen';
-// eslint-disable-next-line import/no-unresolved
 import { RequestDetailScreen } from '../../features/requests/RequestDetailScreen';
-// eslint-disable-next-line import/no-unresolved
 import { RideRequestsScreen } from '../../features/requests/RideRequestsScreen';
-// eslint-disable-next-line import/no-unresolved
 import { TripsScreen } from '../../features/requests/TripsScreen';
 import { RequestsApiProvider } from '../../features/requests/RequestsApiProvider';
 import { clearPendingAttempts, savePendingAttempt, type AttemptRpcResponse } from '../../features/requests/pendingAttempt';
@@ -61,6 +57,8 @@ jest.mock('../../features/requests/attemptSession', () => ({
 
 const mockAttemptRpc = jest.fn<(name: string, args?: Record<string, unknown>) => Promise<AttemptRpcResponse>>();
 jest.mock('@supabase/supabase-js', () => ({ createClient: () => ({ rpc: mockAttemptRpc }) }));
+// babel-preset-expo routes process.env.EXPO_PUBLIC_* through expo/virtual/env, which binds process.env at import.
+jest.mock('expo/virtual/env', () => ({ get env() { return process.env; } }));
 
 const ride: RideProjection = {
   ride_id: 'ride-1', share_code: 'CODE1234', route_id: 'route-1', direction: 'a_to_b',

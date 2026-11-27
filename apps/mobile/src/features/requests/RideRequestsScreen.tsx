@@ -181,7 +181,8 @@ function RiderIdentity({ person, seats }: { person: PersonView; seats: number })
     <RideAvatar>{person.initials}</RideAvatar>
     <View style={rideStyles.grow}>
       <RideText kind="headline">{person.display}</RideText>
-      <RideText kind="footnote" muted>{rides.seatCount(seats)} · {rides.noRatings}</RideText>
+      <RideText kind="footnote" muted>{rides.seatCount(seats)}</RideText>
+      <RideText kind="footnote" muted>{rides.noRatings}</RideText>
     </View>
   </>;
 }

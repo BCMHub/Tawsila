@@ -66,7 +66,7 @@ jest.mock('../../features/onboarding/api', () => ({
 }));
 
 const ride: RideProjection = {
-  ride_id: 'ride-1', share_code: 'E4CJREZW', route_id: 'route-1', direction: 'a_to_b',
+  ride_id: '6f1c2b0e-3d4a-4c8e-9b7a-1e2f3a4b5c6d', share_code: 'E4CJREZW', route_id: 'route-1', direction: 'a_to_b',
   from_name: 'Maadi', to_name: 'New Cairo', from_area: null, to_area: null, duration_minutes: 45,
   ride_date: '2026-11-22', departure_time: '07:30', departs_at: '2026-11-22T05:30:00Z', flex_minutes: 10,
   seats_offered: 2, seats_left: 1, repeat: 'weekdays', pickup_note: 'Gate 2', notes: null,
@@ -82,7 +82,7 @@ const requests: RideRequestsPage = {
   pending: [], recent: [], riders: [], cancellable_days: [],
 };
 const request: RequestView = {
-  request_id: 'req-1', role: 'rider',
+  request_id: '0b8e7d6c-5a4f-4e3d-8c2b-1a0f9e8d7c6b', role: 'rider',
   driver: { display: 'Sherif E.', initials: 'SE', member_since: 'Oct 2026', phone_verified: true },
   ride, ride_id: ride.ride_id, ride_date: ride.ride_date, client_request_id: 'key-1', seats: 1,
   state: 'pending', expired_cause: null, closed_by_side: null, created_at: '2026-11-21T18:00:00Z',
@@ -152,9 +152,9 @@ afterEach(() => {
 });
 
 const entries = [
-  { url: '/ride/ride-1/request', marker: 'Send request', read: mockRequestsApi.getMyRideStatus, id: 'ride-1' },
-  { url: '/ride/ride-1/requests', marker: 'Requests · 0', read: mockRequestsApi.listRideRequests, id: 'ride-1' },
-  { url: '/request/req-1', marker: 'View my trips', read: mockRequestsApi.getSeatRequest, id: 'req-1' },
+  { url: '/ride/6f1c2b0e-3d4a-4c8e-9b7a-1e2f3a4b5c6d/request', marker: 'Send request', read: mockRequestsApi.getMyRideStatus, id: '6f1c2b0e-3d4a-4c8e-9b7a-1e2f3a4b5c6d' },
+  { url: '/ride/6f1c2b0e-3d4a-4c8e-9b7a-1e2f3a4b5c6d/requests', marker: 'Requests · 0', read: mockRequestsApi.listRideRequests, id: '6f1c2b0e-3d4a-4c8e-9b7a-1e2f3a4b5c6d' },
+  { url: '/request/0b8e7d6c-5a4f-4e3d-8c2b-1a0f9e8d7c6b', marker: 'View my trips', read: mockRequestsApi.getSeatRequest, id: '0b8e7d6c-5a4f-4e3d-8c2b-1a0f9e8d7c6b' },
 ];
 
 test.each(entries)('P-F16/P-F36, spec 11.3: signed-out direct entry at $url lands on sign-in', async ({ url, marker, read }) => {

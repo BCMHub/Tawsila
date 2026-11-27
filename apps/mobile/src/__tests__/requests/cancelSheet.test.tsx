@@ -37,11 +37,12 @@
  * - "Some days changed. Check and try again." (11.1 line 669, 11.4 line 710).
  *   "This weekday ride was already stopped." (11.4 lines 710–711, 5.6 line 280).
  */
-import { expect, jest, test } from '@jest/globals';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { afterEach, expect, jest, test } from '@jest/globals';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import type { ComponentProps } from 'react';
+import { PanResponder, type GestureResponderEvent, type PanResponderGestureState } from 'react-native';
+import * as theme from '../../theme';
 import type { RideProjection } from '../../features/rides/api';
-// eslint-disable-next-line import/no-unresolved
 import { CancelSheet } from '../../features/requests/CancelSheet';
 import { RequestsError, type CancelMyRideInput, type CancelMyRideResult, type MySeriesResult, type OwnerCancelReason, type RequestView, type RequestsApi, type RideRequestsPage, type RiderCancelReason } from '../../features/requests/api';
 import { RequestsApiProvider } from '../../features/requests/RequestsApiProvider';
@@ -90,7 +91,7 @@ function seriesPage(cancellableDays: MySeriesResult['series'][number]['cancellab
   };
 }
 
-const riderTarget = { role: 'rider', requestId: 'req-1', rideDate: first.ride_date } as const;
+const riderTarget = { role: 'rider', requestId: 'req-1', rideDate: first.ride_date, driverName: cancelledSeat.driver.display } as const;
 const ownerTarget = {
   role: 'owner' as const, seriesId: 'series-1', repeat: 'weekdays' as const,
   rideId: first.ride_id, cancellableDays: [first, second, third],
@@ -102,12 +103,13 @@ function fixture() {
   const cancelMySeat = jest.fn<(id: string, reason: RiderCancelReason) => Promise<RequestView>>();
   const cancelMyRide = jest.fn<(input: CancelMyRideInput) => Promise<CancelMyRideResult>>();
   const onCancelled = jest.fn<() => void>();
+  const onClose = jest.fn<() => void>();
   const api = { cancelMySeat, cancelMyRide, listRideRequests, listMySeries } as unknown as RequestsApi;
   return {
-    cancelMySeat, cancelMyRide, listRideRequests, listMySeries, onCancelled,
+    cancelMySeat, cancelMyRide, listRideRequests, listMySeries, onCancelled, onClose,
     start: (target: ComponentProps<typeof CancelSheet>['target']) => render(
       <RequestsApiProvider api={api}>
-        <CancelSheet target={target} onClose={jest.fn()} onCancelled={onCancelled} />
+        <CancelSheet target={target} onClose={onClose} onCancelled={onCancelled} />
       </RequestsApiProvider>,
     ),
   };
@@ -137,6 +139,8 @@ function expectOnlyOwnerReasons(sheet: ReturnType<typeof within>) {
   expect(sheet.queryByText('Found another ride')).toBeNull();
   expect(sheet.queryByText('The owner changed the plan')).toBeNull();
 }
+
+afterEach(() => { jest.restoreAllMocks(); });
 
 const auditNote = 'No penalty; the reason and time are recorded.';
 
@@ -168,7 +172,12 @@ test.each(ownerReasons)('3.3 / 5.6 step 5 / 11.1 R9b submits one_day with the cu
   const sheet = within(await screen.findByTestId('cancel-sheet'));
   expect(sheet.getByText('Choose days')).toBeTruthy();
   expect(sheet.getByText('All rides')).toBeTruthy();
-  await fireEvent.press(sheet.getByText(/^this day$/i));
+  expect(sheet.getByText('Sun 22 Nov')).toBeTruthy();
+  await fireEvent.press(sheet.getByRole('button', { name: 'This day' }));
+  expect(sheet.getByRole('button', { name: 'This day', selected: true })).toBeTruthy();
+  expect(sheet.getByRole('button', { name: 'Cancel ride' })).toBeDisabled();
+  expect(sheet.getByRole('header', { name: 'Cancel this ride?' })).toBeTruthy();
+  expect(sheet.getByText('Riders on this day, and anyone with a pending request, are told right away.')).toBeTruthy();
   expect(sheet.getByText('Cancels Sun 22 Nov only', { exact: false })).toBeTruthy();
   expect(sheet.getByText('your other weekday rides continue.', { exact: false })).toBeTruthy();
   expect(sheet.getByText(auditNote, { exact: false })).toBeTruthy();
@@ -192,16 +201,23 @@ test('5.6 step 5 / 5.7 / 11.1 R9e lets the owner choose only reader days and sub
   });
   await f.start({ ...ownerTarget, rideId: null, cancellableDays: [second, third, fourth] });
   const sheet = within(await screen.findByTestId('cancel-sheet'));
-  expect(sheet.queryByText(/^this day$/i)).toBeNull();
+  expect(sheet.queryByRole('button', { name: 'This day' })).toBeNull();
   await fireEvent.press(sheet.getByText('Choose days'));
 
   expect(sheet.queryByText('Sun 22 Nov')).toBeNull();
-  expect(sheet.getByText('Wed 25 Nov')).toBeTruthy();
+  expect(sheet.getByRole('header', { name: 'Cancel these days?' })).toBeTruthy();
+  expect(sheet.getByText('Riders on each day are told right away.')).toBeTruthy();
+  expect(sheet.getByRole('header', { name: 'TICK THE DAYS TO CANCEL' })).toBeTruthy();
+  expect(sheet.getByRole('button', { name: 'Choose days', selected: true })).toBeTruthy();
+  expect(sheet.getByRole('checkbox', { name: 'Wed 25 Nov', checked: false })).toBeTruthy();
+  expect(sheet.queryByRole('radio')).toBeNull();
+  expect(sheet.getByRole('button', { name: 'Cancel 0 days' })).toBeDisabled();
   expect(sheet.getByText('The ride stays on the days you don’t tick. We’ll ask for a reason next. No penalty.')).toBeTruthy();
   await fireEvent.press(sheet.getByText('Mon 23 Nov'));
   await fireEvent.press(sheet.getByText('Tue 24 Nov'));
   await fireEvent.press(sheet.getByText('Cancel 2 days'));
   expect(f.cancelMyRide).not.toHaveBeenCalled();
+  expect(sheet.getByRole('button', { name: 'Cancel 2 days' })).toBeDisabled();
   await fireEvent.press(await sheet.findByText('Not enough riders'));
   await fireEvent.press(sheet.getByTestId('cancel-sheet-submit'));
 
@@ -218,6 +234,10 @@ test('5.6 step 5 / 11.1 R9f uses all with null day ids even when the weekday ser
   await f.start(ownerTarget);
   const sheet = within(await screen.findByTestId('cancel-sheet'));
   await fireEvent.press(sheet.getByText('All rides'));
+  expect(sheet.getByRole('button', { name: 'All rides', selected: true })).toBeTruthy();
+  expect(sheet.getByRole('header', { name: 'Cancel all rides?' })).toBeTruthy();
+  expect(sheet.getByText('Every upcoming weekday ride in this series will be cancelled.')).toBeTruthy();
+  expect(sheet.getByRole('button', { name: 'Cancel all rides' })).toBeDisabled();
   expect(sheet.getByText('No more days of this ride will run.', { exact: false })).toBeTruthy();
   expect(sheet.getByText(auditNote, { exact: false })).toBeTruthy();
   await fireEvent.press(sheet.getByText('Something else'));
@@ -235,7 +255,7 @@ test('5.6 step 5 F28 / 11.2 deviation 13 submits the once ride as all without a 
   const sheet = within(await screen.findByTestId('cancel-sheet'));
 
   expect(sheet.queryByText(/^which rides\?$/i)).toBeNull();
-  expect(sheet.queryByText(/^this day$/i)).toBeNull();
+  expect(sheet.queryByRole('button', { name: 'This day' })).toBeNull();
   expect(sheet.queryByText('Choose days')).toBeNull();
   expect(sheet.queryByText('All rides')).toBeNull();
   await fireEvent.press(sheet.getByText('Car not available'));
@@ -255,7 +275,7 @@ test.each([
   await f.start({ ...ownerTarget, rideId, cancellableDays: [] });
   const sheet = within(await screen.findByTestId('cancel-sheet'));
 
-  expect(sheet.queryByText(/^this day$/i)).toBeNull();
+  expect(sheet.queryByRole('button', { name: 'This day' })).toBeNull();
   expect(sheet.queryByText('Choose days')).toBeNull();
   await fireEvent.press(sheet.getByText('All rides'));
   await fireEvent.press(sheet.getByText('Change of plans'));
@@ -332,4 +352,99 @@ test('5.6 step 4 F65 / 5.7 / 7 lines 427–428 / 11.4 refetches a stopped series
   });
   expect(f.onCancelled).not.toHaveBeenCalled();
   expect(f.cancelMyRide).toHaveBeenCalledTimes(1);
+});
+
+test('R9a shows the grab handle, header, unselected reasons and pinned actions without scope or Close', async () => {
+  const f = fixture();
+  await f.start(riderTarget);
+  const sheet = within(await screen.findByTestId('cancel-sheet'));
+
+  expect(sheet.getByTestId('cancel-sheet-handle')).toBeTruthy();
+  expect(sheet.getByRole('header', { name: 'Cancel your seat?' })).toBeTruthy();
+  expect(sheet.getByText('Sherif E. is told right away and your seat goes back to the ride.')).toBeTruthy();
+  expect(sheet.getByRole('header', { name: 'WHY?' })).toBeTruthy();
+  expect(sheet.getAllByRole('radio', { checked: false })).toHaveLength(4);
+  expect(sheet.getByText('Cancels Sun 22 Nov only. No penalty; the reason and time are recorded.')).toBeTruthy();
+  expect(sheet.queryByTestId('cancel-sheet-scope')).toBeNull();
+  expect(sheet.queryByText('Close')).toBeNull();
+  expect(sheet.getByRole('button', { name: 'Cancel my seat' })).toBeDisabled();
+
+  await fireEvent.press(sheet.getByRole('radio', { name: 'Change of plans' }));
+  expect(sheet.getByRole('radio', { name: 'Change of plans', checked: true, selected: true })).toBeTruthy();
+  expect(sheet.getByRole('button', { name: 'Cancel my seat' })).toBeEnabled();
+  await fireEvent.press(sheet.getByRole('button', { name: 'Keep my seat' }));
+  expect(f.onClose).toHaveBeenCalledTimes(1);
+  expect(f.onCancelled).not.toHaveBeenCalled();
+  expect(f.cancelMySeat).not.toHaveBeenCalled();
+});
+
+test('the owner can tap the scrim to close with a reason selected without confirming', async () => {
+  const f = fixture();
+  await f.start(ownerTarget);
+  const sheet = within(await screen.findByTestId('cancel-sheet'));
+
+  await fireEvent.press(sheet.getByRole('button', { name: 'All rides' }));
+  await fireEvent.press(sheet.getByRole('radio', { name: 'Change of plans' }));
+  expect(sheet.getByRole('button', { name: 'Keep the ride' })).toBeEnabled();
+  expect(sheet.queryByText('Close')).toBeNull();
+  await fireEvent.press(screen.getByTestId('cancel-sheet-scrim', { includeHiddenElements: true }));
+
+  expect(f.onClose).toHaveBeenCalledTimes(1);
+  expect(f.onCancelled).not.toHaveBeenCalled();
+  expect(f.cancelMyRide).not.toHaveBeenCalled();
+});
+
+test('Keep, scrim, swipe and another confirmation are ignored during an in-flight cancel', async () => {
+  const responder = jest.spyOn(PanResponder, 'create');
+  const f = fixture();
+  let finishCancel!: (request: RequestView) => void;
+  f.cancelMySeat.mockReturnValue(new Promise(resolve => { finishCancel = resolve; }));
+  await f.start(riderTarget);
+  const sheet = within(await screen.findByTestId('cancel-sheet'));
+
+  await fireEvent.press(sheet.getByRole('radio', { name: 'Change of plans' }));
+  await fireEvent.press(sheet.getByTestId('cancel-sheet-submit'));
+  expect(sheet.getByRole('button', { name: 'Cancel my seat', busy: true })).toBeDisabled();
+  expect(sheet.getByRole('button', { name: 'Keep my seat' })).toBeDisabled();
+  await fireEvent.press(sheet.getByRole('button', { name: 'Keep my seat' }));
+  await fireEvent.press(screen.getByTestId('cancel-sheet-scrim', { includeHiddenElements: true }));
+  const [pan] = responder.mock.lastCall!;
+  expect(pan.onMoveShouldSetPanResponderCapture?.(gestureEvent, downwardSwipe)).toBe(false);
+  pan.onPanResponderRelease?.(gestureEvent, downwardSwipe);
+  await fireEvent.press(sheet.getByTestId('cancel-sheet-submit'));
+
+  expect(f.onClose).not.toHaveBeenCalled();
+  expect(f.onCancelled).not.toHaveBeenCalled();
+  expect(f.cancelMySeat.mock.calls).toEqual([['req-1', 'change_of_plans']]);
+  await act(async () => { finishCancel(cancelledSeat); });
+  expect(f.onCancelled).toHaveBeenCalledTimes(1);
+  expect(f.onClose).not.toHaveBeenCalled();
+});
+
+const gestureEvent = {} as GestureResponderEvent;
+const downwardSwipe = { dx: 2, dy: 60, numberActiveTouches: 1 } as PanResponderGestureState;
+
+test('a downward swipe closes without confirming, while an upward swipe does not', async () => {
+  const responder = jest.spyOn(PanResponder, 'create');
+  const f = fixture();
+  await f.start(riderTarget);
+  const [pan] = responder.mock.lastCall!;
+  const upwardSwipe = { ...downwardSwipe, dy: -60 };
+
+  expect(pan.onMoveShouldSetPanResponderCapture?.(gestureEvent, upwardSwipe)).toBe(false);
+  expect(pan.onMoveShouldSetPanResponderCapture?.(gestureEvent, downwardSwipe)).toBe(true);
+  pan.onPanResponderRelease?.(gestureEvent, downwardSwipe);
+  expect(f.onClose).toHaveBeenCalledTimes(1);
+  expect(f.onCancelled).not.toHaveBeenCalled();
+  expect(f.cancelMySeat).not.toHaveBeenCalled();
+});
+
+test.each([
+  ['light', theme.light, 'bg/base'],
+  ['dark', theme.dark, 'bg/elevated'],
+] as const)('the %s sheet uses its theme surface', async (_scheme, tokens, surface) => {
+  jest.spyOn(theme, 'useTheme').mockReturnValue(tokens);
+  const f = fixture();
+  await f.start(riderTarget);
+  expect(await screen.findByTestId('cancel-sheet')).toHaveStyle({ backgroundColor: tokens[surface] });
 });

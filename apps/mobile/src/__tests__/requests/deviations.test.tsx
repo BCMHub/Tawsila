@@ -73,14 +73,10 @@ import { ListRideRoute, SharedRideDetail } from '../../features/rides/RideDetail
 import { RidesApiProvider } from '../../features/rides/RidesApiProvider';
 import { ShareRideSheet } from '../../features/rides/ShareRideSheet';
 import type { RideProjection, RidesApi } from '../../features/rides/api';
-// eslint-disable-next-line import/no-unresolved
 import { RequestDetailScreen } from '../../features/requests/RequestDetailScreen';
-// eslint-disable-next-line import/no-unresolved
 import { RequestSeatScreen } from '../../features/requests/RequestSeatScreen';
 import { RequestsApiProvider } from '../../features/requests/RequestsApiProvider';
-// eslint-disable-next-line import/no-unresolved
 import { RideRequestsScreen } from '../../features/requests/RideRequestsScreen';
-// eslint-disable-next-line import/no-unresolved
 import { TripsScreen } from '../../features/requests/TripsScreen';
 import { type MyRideStatus, type MySeriesResult, type OwnerRequestView, type RequestsApi, type RequestTab, type RequestView, type RideRequestsPage, type TripsResult } from '../../features/requests/api';
 
@@ -318,7 +314,7 @@ test('11.2 dev 13: a once-ride cancel sheet omits the ride-scope choices', async
   await fireEvent.press(await screen.findByRole('button', { name: 'Cancel this ride' }));
   const sheet = within(await screen.findByTestId('cancel-sheet'));
   expect(sheet.queryByText(/^which rides\?$/i)).toBeNull();
-  expect(sheet.queryByText(/^this day$/i)).toBeNull();
+  expect(sheet.queryByRole('button', { name: 'This day' })).toBeNull();
   expect(sheet.queryByText('Choose days')).toBeNull();
   expect(sheet.queryByText('All rides')).toBeNull();
 });

@@ -262,7 +262,9 @@ test.each([
   await fireEvent.press(await screen.findByRole('button', { name: 'Cancel this ride' }));
 
   const sheet = within(await screen.findByTestId('cancel-sheet'));
-  expect(Boolean(sheet.queryByText(/^this day$/i))).toBe(thisDay);
+  expect(Boolean(sheet.queryByRole('button', { name: 'This day' }))).toBe(thisDay);
+  expect(Boolean(sheet.queryByText('Sun 22 Nov'))).toBe(thisDay);
+  expect(Boolean(sheet.queryByTestId('cancel-sheet-scope'))).toBe(repeat === 'weekdays');
   expect(Boolean(sheet.queryByText('Choose days'))).toBe(chooseDays);
   expect(Boolean(sheet.queryByText('All rides'))).toBe(allRides);
   if (repeat === 'once') expect(sheet.queryByText(/^which rides\?$/i)).toBeNull();

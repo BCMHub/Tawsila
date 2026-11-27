@@ -308,7 +308,7 @@ test('5.7 F62 / 11.1 R3 opens the zero-day series sheet with All rides as its on
   const sheet = within(await screen.findByTestId('cancel-sheet'));
   expect(sheet.getByText('All rides')).toBeTruthy();
   expect(sheet.queryByText('Choose days')).toBeNull();
-  expect(sheet.queryByText(/^this day$/i)).toBeNull();
+  expect(sheet.queryByRole('button', { name: 'This day' })).toBeNull();
   await fireEvent.press(sheet.getByText('All rides'));
   await fireEvent.press(sheet.getByText('Change of plans'));
   await fireEvent.press(sheet.getByTestId('cancel-sheet-submit'));
@@ -328,7 +328,7 @@ test('11.1 R9 / 11.2 dev 16: the R3 sheet offers Choose days with cancellable da
   const sheet = within(await screen.findByTestId('cancel-sheet'));
   expect(sheet.getByText('Choose days')).toBeTruthy();
   expect(sheet.getByText('All rides')).toBeTruthy();
-  expect(sheet.queryByText(/^this day$/i)).toBeNull();
+  expect(sheet.queryByRole('button', { name: 'This day' })).toBeNull();
 });
 
 test('11.1 R3 / 13 F62 omits the weekday rides group for a rider with no series', async () => {

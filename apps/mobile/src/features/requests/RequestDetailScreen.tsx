@@ -220,7 +220,7 @@ function RequestDetail({ requestId }: { requestId: string }) {
       </>}
     </RequestDetailLayout>
     {cancelOpen && rider && mayCancel && <CancelSheet
-      target={{ role: 'rider', requestId: rider.request_id, rideDate: rider.ride_date }}
+      target={{ role: 'rider', requestId: rider.request_id, rideDate: rider.ride_date, driverName: rider.driver.display }}
       onClose={dismissCancel} onCancelled={dismissCancel} />}
   </>;
 }

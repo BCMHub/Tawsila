@@ -1,5 +1,8 @@
 import type { RequestsErrorCode } from './features/requests/api';
 
+const otherDaysContinue = 'your other weekday rides continue.';
+const cancelRecordNote = 'No penalty; the reason and time are recorded.';
+
 export const strings = {
   auth: {
     brand: 'Tawsila', headline: 'Share the ride.', together: 'Go further, together.',
@@ -294,16 +297,33 @@ export const strings = {
     withdrawnRideCaption: 'Not available right now',
     cancelMySeat: 'Cancel my seat',
     cancelThisRide: 'Cancel this ride',
-    whichRides: 'Which rides?',
+    cancelSeatTitle: 'Cancel your seat?',
+    cancelSeatSubtitle: (driver: string) => `${driver} is told right away and your seat goes back to the ride.`,
+    cancelRideTitle: 'Cancel this ride?',
+    cancelRideSubtitle: 'Riders on this day, and anyone with a pending request, are told right away.',
+    cancelDaysTitle: 'Cancel these days?',
+    cancelDaysSubtitle: 'Riders on each day are told right away.',
+    cancelAllTitle: 'Cancel all rides?',
+    cancelAllSubtitle: 'Every upcoming weekday ride in this series will be cancelled.',
+    cancelScopeLabel: 'WHICH RIDES?',
+    cancelDayListLabel: 'TICK THE DAYS TO CANCEL',
+    cancelReasonLabel: 'WHY?',
+    cancelRide: 'Cancel ride',
+    cancelAllRides: 'Cancel all rides',
+    keepSeat: 'Keep my seat',
+    keepRide: 'Keep the ride',
     thisDay: 'This day',
     chooseDays: 'Choose days',
     allRides: 'All rides',
     cancelDays: (count: number) => `Cancel ${count} ${count === 1 ? 'day' : 'days'}`,
     cancelOnly: (date: string) => `Cancels ${date} only`,
-    otherDaysContinue: 'your other weekday rides continue.',
-    chooseDaysNote: 'The ride stays on the days you don’t tick.\nWe’ll ask for a reason next. No penalty.',
+    otherDaysContinue,
+    chooseDaysNote: 'The ride stays on the days you don’t tick. We’ll ask for a reason next. No penalty.',
+    cancelSentence: (note: string) => `${note}.`,
+    cancelWeekdayNote: (note: string) => `${note}; ${otherDaysContinue}`,
+    cancelNote: (note: string) => `${note} ${cancelRecordNote}`,
     stopSeriesNote: 'No more days of this ride will run.',
-    cancelRecordNote: 'No penalty; the reason and time are recorded.',
+    cancelRecordNote,
     cancelReasons: {
       change_of_plans: 'Change of plans',
       found_another_ride: 'Found another ride',

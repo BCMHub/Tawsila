@@ -24,7 +24,7 @@
  *   "Send request", "Edit" and "Pickup preference" (R1, lines 654–655),
  *   "View my trips" (R2, line 656), "Requests · 1", "Riders · 1", "Omar H." and
  *   "Sara N." (R4, lines 329–331, 658; fixture counts and names),
- *   "Accept" (R5, line 661) and "Seat confirmed" (R7, lines 412, 663).
+ *   "Accept request" (R5) and "Seat confirmed" (R7, lines 412, 663).
  */
 import { expect, jest, test } from '@jest/globals';
 import { fireEvent, render, screen, type RenderResult } from '@testing-library/react-native';
@@ -170,7 +170,7 @@ test('AC6 R4 Requests and Riders tabs render no fare copy or input', async () =>
 
 test.each([
   { frame: 'R2', view: riderRequest, ready: () => screen.findByRole('button', { name: 'View my trips' }) },
-  { frame: 'R5', view: ownerRequest, ready: () => screen.findByRole('button', { name: 'Accept' }) },
+  { frame: 'R5', view: ownerRequest, ready: () => screen.findByRole('button', { name: 'Accept request' }) },
   { frame: 'R7', view: confirmed, ready: () => screen.findByText('Seat confirmed') },
 ])('AC6 $frame request detail renders no fare copy or input', async ({ view, ready }) => {
   const rendered = await start(<RequestDetailScreen requestId={view.request_id} />, view);

@@ -21,7 +21,7 @@
  * - R2: "View my trips", "Cancel request" (11.1 line 656); "Check My trips for Sherif's reply."
  *   (11.2 line 685). R8 for rider actions: "You cancelled this request." and
  *   "You cancelled your seat." (7 line 429, which leaves their headlines to the R8 layout).
- * - R5: "Accept", "Decline", "Your pickup note", "No pickup point given" (11.1 line 661);
+ * - R5: "Accept request", "Decline", "Your pickup note", "No pickup point given" (11.1 line 661);
  *   "Omar H." (11.2 line 683), "Corner of 9th", "Good morning", "Gate 2" (fixture fields,
  *   11.1 line 661). R6: "Couldn't accept Omar's request. They asked for 3 seats and only 1 is left
  *   on Sun 22 Nov. Nothing was confirmed; you can decline it."
@@ -182,9 +182,9 @@ test('5.3 / 11.1 R2 Cancel request withdraws the pending request and renders its
 });
 
 test.each([
-  { action: 'Accept', decision: 'accept', result: 'accepted' },
-  { action: 'Decline', decision: 'decline', result: 'declined' },
-] as const)('5.4 / 11.1 R5 $action decides the pending request and removes both actions', async ({ action, decision, result }) => {
+  { action: 'Accept request', decision: 'accept', result: 'accepted', status: 'Seat confirmed' },
+  { action: 'Decline', decision: 'decline', result: 'declined', status: 'Request declined' },
+] as const)('5.4 / 11.1 R5 $action decides the pending request and removes both actions', async ({ action, decision, result, status }) => {
   const pending = ownerRequest();
   const decided = result === 'accepted'
     ? ownerRequest({ state: result, decided_at: decisionTime, hold: { state: 'confirmed', by: null, cancelled_at: null } })
@@ -197,14 +197,47 @@ test.each([
   const button = await screen.findByRole('button', { name: action });
   expect(screen.getByText('Omar H.')).toBeTruthy();
   expect(screen.getByText('Corner of 9th')).toBeTruthy();
-  expect(screen.getByText('Good morning')).toBeTruthy();
+  expect(screen.getByText('“Good morning”')).toBeTruthy();
   await fireEvent.press(button);
   expect(f.decideRequest).toHaveBeenCalledWith('req-1', decision);
   await waitFor(() => {
-    expect(screen.queryByRole('button', { name: 'Accept' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Accept request' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Decline' })).toBeNull();
     expect(screen.getByText('Omar H.')).toBeTruthy();
+    expect(screen.getByRole('header', { name: 'Seat request' })).toBeTruthy();
+    expect(screen.getByText(status)).toBeTruthy();
   });
+});
+
+test.each(['light', 'dark'] as const)('S3 R5 identifies the rider and labels their pickup suggestion in %s mode', async scheme => {
+  const colors = scheme === 'light' ? theme.light : theme.dark;
+  const useTheme = jest.spyOn(theme, 'useTheme').mockReturnValue(colors);
+  try {
+    await fixture(ownerRequest()).start();
+    expect(await screen.findByRole('header', { name: 'Seat request' })).toBeTruthy();
+    expect(screen.queryByText('Request sent')).toBeNull();
+    expect(screen.getByText('Omar H.')).toBeTruthy();
+    expect(screen.getByText('Phone verified')).toBeTruthy();
+    expect(screen.getByText('No ratings yet · member since Nov 2026')).toBeTruthy();
+    expect(screen.getByRole('header', { name: 'What Omar asks' })).toBeTruthy();
+    expect(screen.getByText('Seats')).toBeTruthy();
+    expect(screen.getByText('3 seats')).toBeTruthy();
+    expect(screen.getByRole('header', { name: 'Pickup preference' })).toBeTruthy();
+    expect(screen.getByText('Corner of 9th')).toBeTruthy();
+    expect(screen.getByText("Omar's suggestion")).toBeTruthy();
+    expect(screen.queryByText('Gate 2')).toBeNull();
+    expect(screen.getByRole('header', { name: 'Message' })).toBeTruthy();
+    expect(screen.getByText('“Good morning”')).toBeTruthy();
+    const content = within(screen.getByTestId('request-detail-scroll'));
+    expect(content.queryByRole('button', { name: 'Accept request' })).toBeNull();
+    expect(content.queryByRole('button', { name: 'Decline' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Accept request' }))
+      .toHaveStyle({ backgroundColor: colors['brand/primary'] });
+    expect(screen.getByRole('button', { name: 'Decline' }))
+      .toHaveStyle({ backgroundColor: colors['system/red-tint'] });
+  } finally {
+    useTheme.mockRestore();
+  }
 });
 
 test('11.1 R5 / 11.2 dev 18 displays the driver note when the rider gave no pickup text', async () => {
@@ -214,10 +247,22 @@ test('11.1 R5 / 11.2 dev 18 displays the driver note when the rider gave no pick
   expect(screen.queryByText('No pickup point given')).toBeNull();
 });
 
+test.each([
+  { state: 'withdrawn', status: 'Request withdrawn' },
+  { state: 'expired', status: 'Request expired' },
+  { state: 'cancelled', status: 'Request cancelled' },
+] as const)('S3 R5 keeps the Seat request title and status without decisions for $state', async ({ state, status }) => {
+  await fixture(ownerRequest({ state })).start();
+  expect(await screen.findByRole('header', { name: 'Seat request' })).toBeTruthy();
+  expect(screen.getByRole('header', { name: status })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /^(Accept request|Decline)$/ })).toBeNull();
+});
+
 test('11.1 R5 / 11.2 dev 18 displays the empty pickup line when neither side gave a note', async () => {
-  await fixture(ownerRequest({ pickup_text: null, ride: { ...ride, is_own: true, pickup_note: null } })).start();
+  await fixture(ownerRequest({ message: null, pickup_text: null, ride: { ...ride, is_own: true, pickup_note: null } })).start();
   expect(await screen.findByText('No pickup point given')).toBeTruthy();
   expect(screen.queryByText('Your pickup note')).toBeNull();
+  expect(screen.queryByRole('header', { name: 'Message' })).toBeNull();
 });
 
 test.each([
@@ -237,13 +282,16 @@ test.each([
   f.getSeatRequest.mockResolvedValueOnce(pending).mockResolvedValue(refreshed);
   f.decideRequest.mockResolvedValue({ result: 'seats_unavailable', request: decisionSnapshot, seatsLeft });
   await f.start();
-  await fireEvent.press(await screen.findByRole('button', { name: 'Accept' }));
+  await fireEvent.press(await screen.findByRole('button', { name: 'Accept request' }));
 
   expect(f.decideRequest).toHaveBeenCalledWith('req-1', 'accept');
-  expect(await screen.findByRole('alert')).toHaveTextContent(banner);
+  const alert = await within(screen.getByTestId('request-detail-scroll')).findByRole('alert');
+  expect(alert).toHaveTextContent(banner);
+  expect(alert).toHaveProp('accessibilityLiveRegion', 'assertive');
+  expect(alert.parent?.children[0]).toBe(alert);
   await waitFor(() => {
     expect(f.getSeatRequest.mock.calls).toEqual([['req-1'], ['req-1']]);
-    expect(screen.getByRole('button', { name: 'Accept' })).not.toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Accept request' })).not.toBeDisabled();
     expect(screen.getByRole('button', { name: 'Decline' })).not.toBeDisabled();
   });
 });

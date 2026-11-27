@@ -11,13 +11,14 @@ import { radius, spacing, useTheme } from '../../theme';
 import type { RideProjection } from '../rides/api';
 import { formatRideDate, formatRideTime } from '../rides/format';
 import { rideWindow } from '../rides/rideDates';
-import { RideAvatar, RideBadge, RideButton, RideDivider, RideNotice, RideSymbol, RouteTimeline } from '../rides/RidePresentation';
+import { RideAvatar, RideButton, RideDivider, RideNotice, RideSymbol, RouteTimeline } from '../rides/RidePresentation';
 import { RideCard, RideText, rideStyles } from '../rides/RideScreen';
 import { useRidesApi } from '../rides/RidesApiProvider';
 import { RequestsError, type OwnerRequestView, type RequestDecision, type RequestView } from './api';
 import { CancelSheet } from './CancelSheet';
-import { RequestRideSummary } from './RequestSeatForm';
-import { CtaBar, InlineRequestNav, NumberedStep, PhoneVerifiedPill, PlainButton, RequestButton, SectionCard } from './RequestUi';
+import {
+  CtaBar, DestructiveButton, InlineRequestNav, NumberedStep, PhoneVerifiedPill, PinBox, PlainButton, RequestButton, SectionCard,
+} from './RequestUi';
 import { useRequestsApi } from './RequestsApiProvider';
 
 const copy = strings.requests;
@@ -192,6 +193,7 @@ function RequestDetail({ requestId }: { requestId: string }) {
   useFocusEffect(refresh);
 
   const rider = request?.role === 'rider' ? request : undefined;
+  const owner = request?.role === 'owner' ? request : undefined;
   const mayCancel = !!rider && canCancelSeat(rider);
   function dismissCancel() {
     setCancelOpen(false);
@@ -199,8 +201,8 @@ function RequestDetail({ requestId }: { requestId: string }) {
   }
 
   return <>
-    <RequestDetailLayout refreshing={pulling} onRefresh={() => void run('refresh', true)} riderState={rider?.state}
-      footer={rider && <CtaBar>
+    <RequestDetailLayout refreshing={pulling} onRefresh={() => void run('refresh', true)} riderState={rider?.state} isOwner={!!owner}
+      footer={rider ? <CtaBar>
         {rider.state === 'pending' ? <>
           <RequestButton label={copy.viewMyTrips} onPress={() => router.push('/(tabs)/trips')} />
           <PlainButton label={copy.cancelRequest} disabled={busy} busy={false} onPress={() => void run('withdraw')} />
@@ -209,17 +211,19 @@ function RequestDetail({ requestId }: { requestId: string }) {
           <RideText kind="footnote" muted align="center">{copy.chatComingSoon}</RideText>
           {mayCancel && <PlainButton label={copy.cancelMySeat} disabled={busy} busy={false} onPress={() => setCancelOpen(true)} />}
         </> : <RequestButton label={copy.seeAllRides} variant="outline" onPress={() => router.push('/')} />}
+      </CtaBar> : owner?.state === 'pending' && <CtaBar>
+        <RequestButton label={copy.acceptRequest} disabled={busy} onPress={() => void run('accept')} />
+        <DestructiveButton label={copy.decline} accessibilityLabel={copy.decline} disabled={busy} busy={false}
+          onPress={() => void run('decline')} />
       </CtaBar>}>
+      {acceptFailed && owner?.state === 'pending' && <Banner text={acceptFailed} tone="warning" />}
       {!request && !failure && <LoadingState />}
       {failure && <RideCard>
         <RideText>{failure}</RideText>
         <RideButton label={copy.retry} onPress={refresh} disabled={busy} />
       </RideCard>}
       {warning && <Banner text={warning} tone="warning" />}
-      {request?.role === 'owner' && <>
-        {acceptFailed && request.state === 'pending' && <Banner text={acceptFailed} tone="warning" />}
-        <OwnerDetail request={request} busy={busy} onDecision={decision => void run(decision)} />
-      </>}
+      {owner && <OwnerDetail request={owner} />}
       {rider && <>
         <RiderDetail request={rider} />
         {isClosed(rider) && suggestions && <View style={styles.section}>
@@ -234,15 +238,16 @@ function RequestDetail({ requestId }: { requestId: string }) {
   </>;
 }
 
-export function RequestDetailLayout({ children, refreshing, onRefresh, riderState, footer }: PropsWithChildren<{
-  refreshing: boolean; onRefresh: () => void; riderState?: RequestView['state']; footer?: ReactNode;
+export function RequestDetailLayout({ children, refreshing, onRefresh, riderState, isOwner, footer }: PropsWithChildren<{
+  refreshing: boolean; onRefresh: () => void; riderState?: RequestView['state']; isOwner?: boolean; footer?: ReactNode;
 }>) {
   const theme = useTheme();
   const backSize = spacing['space/40'] + spacing['space/4'];
 
   return <SafeAreaView edges={footer ? ['top', 'left', 'right'] : undefined}
     style={[rideStyles.grow, { backgroundColor: theme['bg/base'] }]}>
-    {riderState === undefined ? <View style={{ paddingHorizontal: spacing['space/16'], alignItems: 'flex-start' }}>
+    {isOwner ? <InlineRequestNav title={copy.seatRequest} onBack={backToBoard} />
+      : riderState === undefined ? <View style={{ paddingHorizontal: spacing['space/16'], alignItems: 'flex-start' }}>
       <Pressable accessibilityRole="button" accessibilityLabel={strings.back} onPress={backToBoard}
         style={{ width: backSize, height: backSize, borderRadius: radius['radius/full'],
           alignItems: 'center', justifyContent: 'center', backgroundColor: theme['bg/elevated'],
@@ -253,7 +258,7 @@ export function RequestDetailLayout({ children, refreshing, onRefresh, riderStat
       <InlineRequestNav title={riderState === 'accepted' ? copy.accepted : copy.requestUpdate} onBack={backToBoard} />}
     <FlatList testID="request-detail-scroll" style={rideStyles.grow} contentContainerStyle={[styles.content, {
       paddingTop: riderState === 'pending' ? spacing['space/40'] + spacing['space/8'] :
-        riderState === undefined ? spacing['space/16'] : spacing['space/8'],
+        !isOwner && riderState === undefined ? spacing['space/16'] : spacing['space/8'],
     }]}
       data={[children]} renderItem={({ item }) => <View style={{ gap: spacing['space/16'] }}>{item}</View>}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh}
@@ -262,37 +267,48 @@ export function RequestDetailLayout({ children, refreshing, onRefresh, riderStat
   </SafeAreaView>;
 }
 
-function OwnerDetail({ request, busy, onDecision }: {
-  request: OwnerRequestView; busy: boolean; onDecision: (decision: RequestDecision) => void;
-}) {
+function OwnerDetail({ request }: { request: OwnerRequestView }) {
+  const theme = useTheme();
   const { rider, ride } = request;
+  const name = firstName(rider.display);
+  const pickupCaption = request.pickup_text !== null ? copy.riderSuggestion(name)
+    : ride.pickup_note !== null ? copy.yourPickupNote : undefined;
+
   return <>
-    <RideText kind="title2" header>{copy[request.state]}</RideText>
-    <RideCard>
-      <View style={rideStyles.row}>
-        <RideAvatar>{rider.initials}</RideAvatar>
-        <View style={rideStyles.grow}>
-          <RideText kind="headline">{rider.display}</RideText>
-          <RideText kind="footnote" muted>{rider.member_since}</RideText>
-          <RideText kind="footnote" muted>{rides.noRatings}</RideText>
+    {request.state !== 'pending' && <RideText kind="title2" header>{copy[request.state]}</RideText>}
+    <View style={styles.ownerPerson}>
+      <View style={[styles.ownerAvatar, { backgroundColor: theme['brand/tint'] }]}>
+        <RideText kind="title1" color="brand/primary">{rider.initials}</RideText>
+      </View>
+      <View style={[rideStyles.row, styles.centerRow]}>
+        <View style={styles.shrink}><RideText kind="title2" align="center">{rider.display}</RideText></View>
+        {rider.phone_verified && <PhoneVerifiedPill />}
+      </View>
+      <View style={styles.memberRow}>
+        <SymbolView name={{ ios: 'star.fill', android: 'star', web: 'star' }}
+          size={14} tintColor={theme['brand/primary']} accessible={false} />
+        <View style={styles.shrink}>
+          <RideText kind="subheadline" muted align="center">{copy.riderMemberSince(rider.member_since)}</RideText>
         </View>
       </View>
-      {rider.phone_verified && <RideBadge icon="verified" tone="accent">{rides.phoneVerified}</RideBadge>}
-      <RideText>{rides.seatCount(request.seats)}</RideText>
-      {request.pickup_text === null && ride.pickup_note !== null &&
-        <RideText kind="footnote" muted>{copy.yourPickupNote}</RideText>}
-      <RideText>{request.pickup_text ?? ride.pickup_note ?? copy.noPickupPoint}</RideText>
-      {request.message !== null && <View style={rideStyles.stack}>
-        <RideText kind="footnote" muted>{copy.message}</RideText>
-        <RideText>{request.message}</RideText>
-      </View>}
-    </RideCard>
-    <RequestRideSummary ride={ride} />
-    {request.state === 'pending' && <>
-      <RideNotice icon="lock">{copy.acceptNote(firstName(rider.display))}</RideNotice>
-      <RideButton label={copy.accept} disabled={busy} onPress={() => onDecision('accept')} />
-      <RideButton label={copy.decline} variant="outline" disabled={busy} onPress={() => onDecision('decline')} />
-    </>}
+    </View>
+    <SectionCard title={copy.whatRiderAsks(name)}>
+      <View style={styles.seatsRow}>
+        <RideSymbol name="group" size={18} />
+        <View style={rideStyles.grow}><RideText kind="subheadline" muted>{copy.seats}</RideText></View>
+        <RideText kind="subheadlineSemibold">{rides.seatCount(request.seats)}</RideText>
+      </View>
+    </SectionCard>
+    <SectionCard title={copy.pickupPreference}>
+      <PinBox title={request.pickup_text ?? ride.pickup_note ?? copy.noPickupPoint} caption={pickupCaption} />
+    </SectionCard>
+    {request.message !== null && <SectionCard>
+      <View style={rideStyles.stack}>
+        <RideText kind="headline" header>{copy.message}</RideText>
+        <RideText kind="subheadline" muted>{copy.quotedMessage(request.message)}</RideText>
+      </View>
+    </SectionCard>}
+    {request.state === 'pending' && <RideNotice icon="info">{copy.acceptNote(name)}</RideNotice>}
   </>;
 }
 
@@ -408,6 +424,7 @@ function RideSuggestion({ ride }: { ride: RideProjection }) {
 }
 
 const markSize = spacing['space/40'] + spacing['space/32'];
+const ownerAvatarSize = spacing['space/40'] * 2 + spacing['space/8'];
 const styles = StyleSheet.create({
   content: { paddingHorizontal: spacing['space/16'], paddingBottom: spacing['space/16'] },
   center: { alignItems: 'center' },
@@ -424,4 +441,14 @@ const styles = StyleSheet.create({
   shrink: { flexShrink: 1 },
   suggestionBody: { gap: spacing['space/12'] },
   suggestionHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing['space/12'] },
+  ownerPerson: {
+    alignItems: 'center', paddingTop: spacing['space/4'], paddingBottom: spacing['space/8'], gap: spacing['space/8'],
+  },
+  ownerAvatar: {
+    width: ownerAvatarSize, minHeight: ownerAvatarSize, borderRadius: radius['radius/full'],
+    alignItems: 'center', justifyContent: 'center',
+  },
+  centerRow: { justifyContent: 'center' },
+  memberRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing['space/4'] },
+  seatsRow: { flexDirection: 'row', alignItems: 'center', gap: spacing['space/12'] },
 });

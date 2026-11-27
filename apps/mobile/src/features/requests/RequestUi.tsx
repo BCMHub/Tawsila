@@ -25,10 +25,10 @@ type ButtonProps = {
   testID?: string;
 };
 
-function ActionButton({ label, onPress, disabled = false, busy, testID, destructive }:
-  ButtonProps & { destructive?: boolean }) {
+function ActionButton({ label, onPress, disabled = false, busy, testID, destructive, accessibilityLabel }:
+  ButtonProps & { destructive?: boolean; accessibilityLabel?: string }) {
   const theme = useTheme();
-  return <Pressable accessibilityRole="button" accessibilityState={{ disabled, busy }}
+  return <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityState={{ disabled, busy }}
     disabled={disabled} onPress={onPress} testID={testID}
     style={[styles.button, {
       backgroundColor: destructive ? theme['system/red-tint'] : undefined,
@@ -38,7 +38,7 @@ function ActionButton({ label, onPress, disabled = false, busy, testID, destruct
   </Pressable>;
 }
 
-export function DestructiveButton(props: ButtonProps) {
+export function DestructiveButton(props: ButtonProps & { accessibilityLabel?: string }) {
   return <ActionButton {...props} destructive />;
 }
 
@@ -46,13 +46,13 @@ export function PlainButton(props: ButtonProps) {
   return <ActionButton {...props} />;
 }
 
-export function RequestButton({ label, onPress, disabled = false, busy = false, variant = 'primary', small, testID }:
-  Omit<ButtonProps, 'onPress'> & { onPress?: () => void; variant?: 'primary' | 'outline'; small?: boolean }) {
+export function RequestButton({ label, onPress, disabled = false, busy = false, variant = 'primary', small, hitSlop, testID }:
+  Omit<ButtonProps, 'onPress'> & { onPress?: () => void; variant?: 'primary' | 'outline'; small?: boolean; hitSlop?: number }) {
   const theme = useTheme();
   const outline = variant === 'outline';
   const color = outline ? 'brand/primary' : 'brand/on-primary';
   return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled, busy }}
-    disabled={disabled} onPress={onPress} testID={testID}
+    disabled={disabled} onPress={onPress} hitSlop={hitSlop} testID={testID}
     style={({ pressed }) => [styles.button, styles.filledButton, small && styles.smallButton, {
       backgroundColor: outline ? undefined : theme[pressed ? 'brand/primary-pressed' : 'brand/primary'],
       borderColor: theme['brand/primary'], borderWidth: outline ? 1.5 : 0, opacity: disabled ? 0.5 : 1,
@@ -90,6 +90,17 @@ export function PhoneVerifiedPill() {
   return <View style={[styles.pill, { backgroundColor: theme['brand/tint'] }]}>
     <RideSymbol name="verified" size={spacing['space/12']} />
     <RideText kind="footnoteSemibold" color="brand/primary">{strings.rides.phoneVerified}</RideText>
+  </View>;
+}
+
+export function RideStatusPill({ label, open }: { label: string; open: boolean }) {
+  const theme = useTheme();
+  const color = open ? 'brand/primary' : 'label/secondary';
+  return <View style={[styles.pill, { backgroundColor: theme[open ? 'brand/tint' : 'fill/secondary'] }]}>
+    {open ? <SymbolView name={{ ios: 'checkmark.circle', android: 'check_circle', web: 'check_circle' }}
+      size={14} tintColor={theme[color]} accessible={false} />
+      : <View style={[styles.pillDot, { backgroundColor: theme['label/tertiary'] }]} />}
+    <View style={styles.shrink}><RideText kind="footnoteSemibold" color={color}>{label}</RideText></View>
   </View>;
 }
 
@@ -292,6 +303,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: spacing['space/4'],
     paddingLeft: spacing['space/8'], paddingRight: spacing['space/12'],
   },
+  pillDot: { width: spacing['space/8'], height: spacing['space/8'], borderRadius: radius['radius/full'] },
   pinBox: {
     flexDirection: 'row', alignItems: 'center', gap: spacing['space/12'],
     padding: spacing['space/12'], borderRadius: radius['radius/16'],

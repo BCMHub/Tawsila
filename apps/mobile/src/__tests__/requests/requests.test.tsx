@@ -32,11 +32,14 @@ import type { RideProjection } from '../../features/rides/api';
 import { RideRequestsScreen } from '../../features/requests/RideRequestsScreen';
 import { type DecideResult, type OwnerRequestView, type RequestsApi, type RideRequestsPage } from '../../features/requests/api';
 import { RequestsApiProvider } from '../../features/requests/RequestsApiProvider';
+import * as theme from '../../theme';
+
+const mockPush = jest.fn<(href: unknown) => void>();
 
 jest.mock('expo-router', () => ({
   useFocusEffect: () => {},
   useLocalSearchParams: () => ({ id: 'ride-1' }),
-  router: { push: () => {}, replace: () => {}, back: () => {}, canGoBack: () => false },
+  router: { push: (href: unknown) => mockPush(href), replace: () => {}, back: () => {}, canGoBack: () => false },
 }));
 
 const ride: RideProjection = {
@@ -93,6 +96,56 @@ function fixture(initial: RideRequestsPage) {
     ),
   };
 }
+
+test.each(['light', 'dark'] as const)('S3 R4 renders the summary and opens the request from its person row in %s mode', async scheme => {
+  const colors = scheme === 'light' ? theme.light : theme.dark;
+  const useTheme = jest.spyOn(theme, 'useTheme').mockReturnValue(colors);
+  try {
+    const second = { ...pending, request_id: 'req-2', seats: 1, rider: { ...sara, phone_verified: false }, message: 'At the gate' };
+    await fixture(page({ pending: [pending, second], riders: [held] })).start();
+    expect(await screen.findByRole('header', { name: 'Sun 22 Nov · New Cairo' })).toBeTruthy();
+    expect(screen.getByText('Maadi → New Cairo')).toBeTruthy();
+    expect(screen.getByText('Open')).toBeTruthy();
+    expect(screen.getByText('Leaves 7:30 AM · weekdays')).toBeTruthy();
+    expect(screen.getByText('Seats')).toBeTruthy();
+    expect(screen.getByText('2 of 5 filled')).toBeTruthy();
+    expect(screen.getByText('2 requests waiting')).toHaveStyle({ color: colors['brand/primary'] });
+    expect(screen.getByRole('button', { name: 'Requests · 2' })).toBeSelected();
+    expect(screen.getByText('2 seats · no message')).toBeTruthy();
+    expect(screen.getByText('1 seat · “At the gate”')).toBeTruthy();
+    const row = screen.getByRole('button', { name: /Omar H\./ });
+    expect(within(row).getByText('Phone verified')).toBeTruthy();
+    expect(within(row).getByText('No ratings yet · phone verified')).toBeTruthy();
+    expect(within(screen.getByRole('button', { name: /Sara N\./ })).getByText('No ratings yet')).toBeTruthy();
+    const decisions = screen.getAllByRole('button', { name: /^(Accept|Decline)$/ });
+    expect(decisions.map(button => button.props.accessibilityLabel)).toEqual(['Accept', 'Decline', 'Accept', 'Decline']);
+    await fireEvent.press(row);
+    expect(mockPush).toHaveBeenLastCalledWith({ pathname: '/request/[id]', params: { id: 'req-1' } });
+    await fireEvent.press(screen.getByRole('button', { name: 'Riders · 1' }));
+    expect(screen.getByText('2 seats')).toBeTruthy();
+    expect(screen.getByText('Phone verified')).toBeTruthy();
+  } finally {
+    useTheme.mockRestore();
+  }
+});
+
+test.each([
+  { day_state: 'available', left: 2, pill: 'Open', availability: '2 seats left' },
+  { day_state: 'available', left: 1, pill: 'Open', availability: '1 seat left' },
+  { day_state: 'full', left: 0 },
+  { day_state: 'departed', left: 0, pill: 'Ride left' },
+  { day_state: 'cancelled', left: 0, pill: 'Ride cancelled' },
+  { day_state: 'withdrawn', left: 0, pill: 'Ride not available' },
+] as const)('S3 R4 summary for $day_state with $left seats left', async scenario => {
+  const { day_state, left } = scenario;
+  await fixture(page({ day_state, ride: { ...ride, seats_left: left, repeat: 'once' } })).start();
+  expect(await screen.findByText('Leaves 7:30 AM · one ride')).toBeTruthy();
+  expect(screen.getByText(`${ride.seats_offered - left} of 5 filled`)).toBeTruthy();
+  const pills = screen.queryAllByText(/^(Open|Ride left|Ride cancelled|Ride not available)$/);
+  expect(pills.map(pill => pill.props.children)).toEqual('pill' in scenario ? [scenario.pill] : []);
+  const availability = screen.queryAllByText(/^\d+ seats? left$/);
+  expect(availability.map(line => line.props.children)).toEqual('availability' in scenario ? [scenario.availability] : []);
+});
 
 test('5.7 / 11.1 R4 renders pending oldest first, recent without decisions, and held riders before cancelled history', async () => {
   const second = { ...pending, request_id: 'req-2', rider: sara, created_at: '2026-11-21T19:00:00Z' };
@@ -191,10 +244,15 @@ test.each([
   await fireEvent.press(await screen.findByRole('button', { name: 'Accept' }));
 
   expect(f.decideRequest.mock.calls).toEqual([['req-1', 'accept']]);
-  expect(await screen.findByRole('alert')).toHaveTextContent(banner);
+  const alert = await screen.findByRole('alert');
+  expect(alert).toHaveTextContent(banner);
+  expect(alert).toHaveProp('accessibilityLiveRegion', 'assertive');
+  expect(screen.getAllByText(/^(Couldn't accept|Maadi → New Cairo)/).map(line => line.props.children))
+    .toEqual([banner, 'Maadi → New Cairo']);
   await waitFor(() => {
     expect(f.listRideRequests.mock.calls).toEqual([['ride-1'], ['ride-1']]);
     expect(screen.getByText('Requests · 1')).toBeTruthy();
+    expect(screen.getByText('1 request waiting')).toBeTruthy();
     expect(screen.getByText('Omar H.')).toBeTruthy();
     expect(screen.getByText('Hana M.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Accept' })).not.toBeDisabled();
@@ -259,7 +317,10 @@ test.each([
     day_state: days.some(day => day.ride_id === 'ride-1') ? 'available' : 'departed',
     cancellable_days: [...days],
   })).start();
-  await fireEvent.press(await screen.findByRole('button', { name: 'Cancel this ride' }));
+  const cancel = await screen.findByRole('button', { name: 'Cancel this ride' });
+  expect(within(screen.getByTestId('ride-requests-scroll')).queryByRole('button', { name: 'Cancel this ride' })).toBeNull();
+  expect(cancel).toHaveStyle({ borderWidth: 1.5, borderColor: theme.light['brand/primary'] });
+  await fireEvent.press(cancel);
 
   const sheet = within(await screen.findByTestId('cancel-sheet'));
   expect(Boolean(sheet.queryByRole('button', { name: 'This day' }))).toBe(thisDay);

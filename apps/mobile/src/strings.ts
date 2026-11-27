@@ -2,6 +2,7 @@ import type { RequestsErrorCode } from './features/requests/api';
 
 const otherDaysContinue = 'your other weekday rides continue.';
 const cancelRecordNote = 'No penalty; the reason and time are recorded.';
+const quotedMessage = (message: string) => `“${message}”`;
 
 export const strings = {
   auth: {
@@ -276,11 +277,27 @@ export const strings = {
     upcomingRiders: (count: number) => `${count} ${count === 1 ? 'rider' : 'riders'} on upcoming days`,
     stopOrCancelDays: 'Stop or cancel days',
     requestsOnMyRide: 'Requests on my ride',
+    rideRequestsTitle: (date: string, destination: string) => `${date} · ${destination}`,
+    rideRequestsRoute: (from: string, to: string) => `${from} → ${to}`,
+    rideRequestsDeparture: (time: string, repeat: 'weekdays' | 'once') =>
+      `Leaves ${time} · ${repeat === 'weekdays' ? 'weekdays' : 'one ride'}`,
+    open: 'Open',
+    seatsFilled: (taken: number, offered: number) => `${taken} of ${offered} filled`,
+    requestsWaiting: (count: number) => `${count} ${count === 1 ? 'request' : 'requests'} waiting`,
     requestCount: (count: number) => `Requests · ${count}`,
     riderCount: (count: number) => `Riders · ${count}`,
     ownerStatus: (requests: number, riders: number) => `Requests · ${requests} · Riders · ${riders}`,
     accept: 'Accept',
+    acceptRequest: 'Accept request',
     decline: 'Decline',
+    seatRequest: 'Seat request',
+    whatRiderAsks: (name: string) => `What ${name} asks`,
+    riderSuggestion: (name: string) => `${name}'s suggestion`,
+    riderMemberSince: (date: string) => `No ratings yet · member since ${date}`,
+    verifiedRiderRatings: 'No ratings yet · phone verified',
+    quotedMessage,
+    requestMessageTag: (seats: string, message: string | null) =>
+      `${seats} · ${message === null ? 'no message' : quotedMessage(message)}`,
     yourPickupNote: 'Your pickup note',
     noPickupPoint: 'No pickup point given',
     acceptNote: (name: string) => `If you accept, the seat is confirmed for ${name}. Phone numbers stay hidden. If the seat was taken meanwhile, nothing is confirmed.`,

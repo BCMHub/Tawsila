@@ -14,7 +14,7 @@
  * - D2/shared "2 seats left", "No seats left" (407–408, 801; TAW-29 strings.ts 114, 123).
  * - R1 "Send request" (655), "This ride has no free seats now" (372), "Checking your request…",
  *   "Retry" (369–370), and "Add seat", "Remove seat", "Edit" (654–655).
- * - R2 "Cancel request" (656), R5 "Accept", "Decline", fixture "Corner of 9th" (661),
+ * - R2 "Cancel request" (656), R5 "Accept request", "Decline", fixture "Corner of 9th" (661),
  *   R7 "Seat confirmed" / "Ride not available right now" (663–664, 804), R8
  *   "Other rides on Sun 22 Nov" / "Other rides" (666–667), "Sherif couldn't take you" (687).
  * - R4 "Requests · 1" / "Requests · 0" (658), Trips "Request sent" / "Seat confirmed"
@@ -229,10 +229,10 @@ const refreshCases: RefreshCase[] = [
     element: detail,
     scroll: 'request-detail-scroll',
     prepare: ({ requests }) => { requests.getSeatRequest.mockResolvedValue(ownerRequest); },
-    before: () => screen.findByRole('button', { name: 'Accept' }),
+    before: () => screen.findByRole('button', { name: 'Accept request' }),
     after: () => {
       expect(screen.getByText('Corner of 9th')).toBeTruthy();
-      expect(screen.queryByRole('button', { name: 'Accept' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Accept request' })).toBeNull();
       expect(screen.queryByRole('button', { name: 'Decline' })).toBeNull();
     },
     change: ({ requests }) => {

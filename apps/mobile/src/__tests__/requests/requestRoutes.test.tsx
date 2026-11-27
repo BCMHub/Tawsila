@@ -17,7 +17,6 @@
  * "View my trips" (656) and "1 seat left" (404–408, existing strings.ts 114).
  */
 
-// eslint-disable-next-line import/no-unresolved
 import { type MyRideStatus, type RequestView, type RequestsApi, type RideRequestsPage } from '../../features/requests/api';
 import { afterEach, expect, jest, test } from '@jest/globals';
 import { createContext, useEffect, useState, type PropsWithChildren } from 'react';

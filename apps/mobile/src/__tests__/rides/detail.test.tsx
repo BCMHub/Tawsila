@@ -4,6 +4,7 @@ import { ListRideRoute } from '../../features/rides/RideDetailRoute';
 import { RidesApiProvider } from '../../features/rides/RidesApiProvider';
 import type { RideProjection, RidesApi } from '../../features/rides/api';
 import type { MyRideStatus, RequestsApi } from '../../features/requests/api';
+import { RequestsApiProvider } from '../../features/requests/RequestsApiProvider';
 
 jest.mock('expo-router', () => ({
  useFocusEffect: () => {},
@@ -21,12 +22,6 @@ const ride: RideProjection = {
 };
 
 async function start(statusRide = ride) {
- // The T6 provider is optional during the T5 red phase only.
- // eslint-disable-next-line import/no-unresolved
- const provider = await import('../../features/requests/RequestsApiProvider').catch((error: NodeJS.ErrnoException) => {
-  if (error.code === 'MODULE_NOT_FOUND' && error.message.startsWith("Cannot find module '../../features/requests/RequestsApiProvider' from ")) return;
-  throw error;
- });
  const ridesApi = { getRide: jest.fn(async () => statusRide) } as unknown as RidesApi;
  const requestsApi = {
   getMyRideStatus: jest.fn(async (): Promise<MyRideStatus> => ({
@@ -36,7 +31,7 @@ async function start(statusRide = ride) {
   canRequest: jest.fn(async () => 'ok'),
  } as unknown as RequestsApi;
  return render(<RidesApiProvider api={ridesApi}>
-  {provider ? <provider.RequestsApiProvider api={requestsApi}><ListRideRoute /></provider.RequestsApiProvider> : <ListRideRoute />}
+  <RequestsApiProvider api={requestsApi}><ListRideRoute /></RequestsApiProvider>
  </RidesApiProvider>);
 }
 

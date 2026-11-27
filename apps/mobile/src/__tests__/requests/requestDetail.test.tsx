@@ -47,9 +47,7 @@ import { RidesApiProvider } from '../../features/rides/RidesApiProvider';
 import { RidesError, type RideProjection, type RidesApi } from '../../features/rides/api';
 // eslint-disable-next-line import/no-unresolved
 import { RequestDetailScreen } from '../../features/requests/RequestDetailScreen';
-// eslint-disable-next-line import/no-unresolved
 import { RequestsError, type DecideResult, type OwnerRequestView, type RequestDecision, type RequestsApi, type RequestView, type RiderCancelReason } from '../../features/requests/api';
-// eslint-disable-next-line import/no-unresolved
 import { RequestsApiProvider } from '../../features/requests/RequestsApiProvider';
 
 const mockPush = jest.fn<(href: unknown) => void>();

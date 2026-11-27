@@ -68,13 +68,9 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 import { ListRideRoute, SharedRideDetail } from '../../features/rides/RideDetailRoute';
 import { RidesApiProvider } from '../../features/rides/RidesApiProvider';
 import type { RideProjection, RidesApi } from '../../features/rides/api';
-// T5 red phase: the requests modules below are created by T6/T7; Jest must fail with Cannot find
-// module until then. Remove the disable comments when the modules land.
-// eslint-disable-next-line import/no-unresolved
+// Remove the remaining disable comments when the T7 modules land.
 import { RequestsError, type MyRideStatus, type RequestView, type RequestsApi } from '../../features/requests/api';
-// eslint-disable-next-line import/no-unresolved
 import { RequestsApiProvider } from '../../features/requests/RequestsApiProvider';
-// eslint-disable-next-line import/no-unresolved
 import { clearPendingAttempts, savePendingAttempt, type AttemptSession, type PendingAttemptInput } from '../../features/requests/pendingAttempt';
 
 const mockPush = jest.fn<(href: unknown) => void>();
@@ -88,7 +84,7 @@ jest.mock('expo-router', () => ({
 const mockSession: AttemptSession = { userId: 'user-a', accessToken: 'token-a1' };
 const mockStore = new Map<string, PendingAttemptInput & AttemptSession>();
 jest.mock('../../features/requests/attemptSession', () => ({
-  getAttemptSession: async (): AttemptSession => mockSession,
+  getAttemptSession: async (): Promise<AttemptSession | null> => mockSession,
 }));
 jest.mock('../../features/requests/pendingAttempt', () => ({
   savePendingAttempt: jest.fn((input: PendingAttemptInput, session: AttemptSession) => {

@@ -5,7 +5,6 @@ import { createContext, useEffect } from 'react';
 import { Text } from 'react-native';
 import { AuthRoutes } from '../../app/_layout';
 import { redirectSystemPath } from '../../app/+native-intent';
-// eslint-disable-next-line import/no-unresolved
 import RideRoute from '../../app/ride/[id]/index';
 import type { AuthState } from '../../features/auth/AuthProvider';
 import { clearPendingSharedRide } from '../../features/rides/pendingSharedRide';

@@ -66,16 +66,11 @@ import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { RidesApiProvider } from '../../features/rides/RidesApiProvider';
 import type { RideProjection, RidesApi } from '../../features/rides/api';
-// T5 red phase: the modules below are created by T6 (api, RequestsApiProvider, pendingAttempt) and
-// T7 (RequestSeatScreen, attemptSession); Jest must fail with Cannot find module until then.
-// Remove the disable comments when the modules land.
-// eslint-disable-next-line import/no-unresolved
+// Remove the remaining disable comments when the T7 modules land.
 import { RequestsError, type MyRideStatus, type RequestsApi, type RequestView } from '../../features/requests/api';
-// eslint-disable-next-line import/no-unresolved
 import { RequestsApiProvider } from '../../features/requests/RequestsApiProvider';
 // eslint-disable-next-line import/no-unresolved
 import { RequestSeatScreen } from '../../features/requests/RequestSeatScreen';
-// eslint-disable-next-line import/no-unresolved
 import { clearPendingAttempts, getPendingAttempt, reconcilePendingAttempt, savePendingAttempt, sendPendingAttempt, type AttemptSession, type PendingAttemptInput, type ReconcileOutcome, type SendOutcome } from '../../features/requests/pendingAttempt';
 
 const mockPush = jest.fn<(href: unknown) => void>();
@@ -91,7 +86,7 @@ let mockSendOutcome: SendOutcome = { kind: 'none' };
 let mockReconcileOutcome: ReconcileOutcome = { kind: 'none' };
 const mockReconcileOutcomes: ReconcileOutcome[] = [];
 jest.mock('../../features/requests/attemptSession', () => ({
-  getAttemptSession: async (): AttemptSession => mockSession,
+  getAttemptSession: async (): Promise<AttemptSession | null> => mockSession,
 }));
 jest.mock('../../features/requests/pendingAttempt', () => ({
   savePendingAttempt: jest.fn((input: PendingAttemptInput, session: AttemptSession) => {

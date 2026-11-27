@@ -77,13 +77,11 @@ import type { RideProjection, RidesApi } from '../../features/rides/api';
 import { RequestDetailScreen } from '../../features/requests/RequestDetailScreen';
 // eslint-disable-next-line import/no-unresolved
 import { RequestSeatScreen } from '../../features/requests/RequestSeatScreen';
-// eslint-disable-next-line import/no-unresolved
 import { RequestsApiProvider } from '../../features/requests/RequestsApiProvider';
 // eslint-disable-next-line import/no-unresolved
 import { RideRequestsScreen } from '../../features/requests/RideRequestsScreen';
 // eslint-disable-next-line import/no-unresolved
 import { TripsScreen } from '../../features/requests/TripsScreen';
-// eslint-disable-next-line import/no-unresolved
 import { type MyRideStatus, type MySeriesResult, type OwnerRequestView, type RequestsApi, type RequestTab, type RequestView, type RideRequestsPage, type TripsResult } from '../../features/requests/api';
 
 const mockPush = jest.fn<(href: unknown) => void>();

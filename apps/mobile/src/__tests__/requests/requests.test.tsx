@@ -31,9 +31,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import type { RideProjection } from '../../features/rides/api';
 // eslint-disable-next-line import/no-unresolved
 import { RideRequestsScreen } from '../../features/requests/RideRequestsScreen';
-// eslint-disable-next-line import/no-unresolved
 import { type DecideResult, type OwnerRequestView, type RequestsApi, type RideRequestsPage } from '../../features/requests/api';
-// eslint-disable-next-line import/no-unresolved
 import { RequestsApiProvider } from '../../features/requests/RequestsApiProvider';
 
 jest.mock('expo-router', () => ({

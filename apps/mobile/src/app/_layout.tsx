@@ -12,6 +12,9 @@ import { OnboardingApiProvider } from '../features/onboarding/OnboardingApiProvi
 import { createRidesApi } from '../features/rides/api';
 import { RidesApiProvider } from '../features/rides/RidesApiProvider';
 import { clearPendingSharedRide, takePendingSharedRide } from '../features/rides/pendingSharedRide';
+import { createRequestsApi } from '../features/requests/api';
+import { clearPendingAttempts } from '../features/requests/pendingAttempt';
+import { RequestsApiProvider } from '../features/requests/RequestsApiProvider';
 import { strings } from '../strings';
 
 function ResumePendingSharedRide({ ready }: { ready: boolean }) {
@@ -49,6 +52,7 @@ export function AuthRoutes() {
   const hadSession = useRef(false);
 
   useEffect(() => {
+    if (state === 'signed_out') clearPendingAttempts();
     if (ready || state === 'needs_profile') {
       hadSession.current = true;
     } else if (state === 'signed_out' && hadSession.current) {
@@ -78,18 +82,33 @@ export default function RootLayout() {
   const dark = useColorScheme() === 'dark';
   const [configuration] = useState(() => {
     try {
+      const supabase = getSupabase();
       return {
         onboarding: createOnboardingApi(),
         rides: createRidesApi(),
-        client: adaptAuthClient(getSupabase()),
+        requests: createRequestsApi(),
+        client: adaptAuthClient(supabase),
+        auth: supabase.auth,
         providers: createProviderHandlers(Platform.OS === 'ios' ? 'ios' : 'android'),
       };
     }
     catch { return null; }
   });
+  useEffect(() => {
+    if (!configuration) return;
+    let userId: string | undefined;
+    const { data: { subscription } } = configuration.auth.onAuthStateChange((event, session) => {
+      const nextUserId = session?.user.id;
+      if (event === 'SIGNED_OUT' || (userId !== undefined && userId !== nextUserId)) clearPendingAttempts();
+      userId = nextUserId;
+    });
+    return () => subscription.unsubscribe();
+  }, [configuration]);
   return <><StatusBar style={dark ? 'light' : 'dark'} />{configuration ? <AuthProvider client={configuration.client} providers={configuration.providers} installGuard={installGuard}>
     <OnboardingApiProvider api={configuration.onboarding}>
-      <RidesApiProvider api={configuration.rides}><AuthRoutes /></RidesApiProvider>
+      <RidesApiProvider api={configuration.rides}>
+        <RequestsApiProvider api={configuration.requests}><AuthRoutes /></RequestsApiProvider>
+      </RidesApiProvider>
     </OnboardingApiProvider>
   </AuthProvider> : <View style={{ flex: 1, justifyContent: 'center', padding: spacing['space/24'], backgroundColor: t['bg/base'] }}>
     <Text accessibilityRole="header" style={{ ...typography.title2, color: t['label/primary'] }}>{strings.auth.configuration}</Text>

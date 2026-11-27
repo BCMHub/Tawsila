@@ -28,9 +28,6 @@
  * EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY, <the attempt’s token>), never a shared client.
  */
 import { afterEach, expect, jest, test } from '@jest/globals';
-// T5 red phase: the module below is created by T6 (plan row T6); Jest must fail with
-// Cannot find module until then. Remove the disable comment when T6 lands.
-// eslint-disable-next-line import/no-unresolved
 import { clearPendingAttempts, createAttemptClient, getPendingAttempt, reconcilePendingAttempt, savePendingAttempt, sendPendingAttempt, type AttemptClientMaker, type AttemptRpcResponse, type AttemptSession, type PendingAttemptInput } from '../../features/requests/pendingAttempt';
 
 let mockRpcResponse: AttemptRpcResponse = { data: null, error: null, status: 200 };

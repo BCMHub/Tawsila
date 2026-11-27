@@ -4,6 +4,7 @@ import SharedRideRoute from '../../app/r/[code]';
 import { RidesApiProvider } from '../../features/rides/RidesApiProvider';
 import type { RideProjection, RidesApi } from '../../features/rides/api';
 import type { MyRideStatus, RequestsApi } from '../../features/requests/api';
+import { RequestsApiProvider } from '../../features/requests/RequestsApiProvider';
 
 const mockPush = jest.fn(); jest.mock('expo-router', () => ({ useFocusEffect: () => {}, useLocalSearchParams: () => ({ code: 'CODE1234' }), router: { push: (href: unknown) => mockPush(href) } }));
 const ride: RideProjection = {
@@ -17,12 +18,6 @@ const ride: RideProjection = {
 let api: RidesApi;
 beforeEach(() => { mockPush.mockReset(); api = { resolveSharedRide: jest.fn<RidesApi['resolveSharedRide']>() } as unknown as RidesApi; });
 const start = async (statusRide?: RideProjection) => {
- // The T6 provider is optional during the T5 red phase only.
- // eslint-disable-next-line import/no-unresolved
- const provider = await import('../../features/requests/RequestsApiProvider').catch((error: NodeJS.ErrnoException) => {
-  if (error.code === 'MODULE_NOT_FOUND' && error.message.startsWith("Cannot find module '../../features/requests/RequestsApiProvider' from ")) return;
-  throw error;
- });
  const requestsApi = {
   getMyRideStatus: jest.fn(async (): Promise<MyRideStatus> => {
    if (!statusRide) throw Error('Unexpected status read without a resolved ride');
@@ -34,7 +29,7 @@ const start = async (statusRide?: RideProjection) => {
   canRequest: jest.fn(async () => 'ok'),
  } as unknown as RequestsApi;
  return render(<RidesApiProvider api={api}>
-  {provider ? <provider.RequestsApiProvider api={requestsApi}><SharedRideRoute /></provider.RequestsApiProvider> : <SharedRideRoute />}
+  <RequestsApiProvider api={requestsApi}><SharedRideRoute /></RequestsApiProvider>
  </RidesApiProvider>);
 };
 test('available resolves to D2 actions', async () => {

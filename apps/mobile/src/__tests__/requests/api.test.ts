@@ -25,11 +25,7 @@
  * features/requests/RequestsApiProvider.tsx: RequestsApiProvider({ api, children }); useRequestsApi() (11.3).
  */
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
-// T5 red phase: the two modules below are created by T6 (plan row T6); Jest must fail with
-// Cannot find module until then. Remove the disable comments when T6 lands.
-// eslint-disable-next-line import/no-unresolved
 import { createRequestsApi, requestsErrorMessageKey, type RequestSeatInput, type RequestsClient } from '../../features/requests/api';
-// eslint-disable-next-line import/no-unresolved
 import { RequestsApiProvider, useRequestsApi } from '../../features/requests/RequestsApiProvider';
 import { createElement } from 'react';
 import { render } from '@testing-library/react-native';

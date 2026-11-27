@@ -38,9 +38,7 @@ import { RequestSeatScreen } from '../../features/requests/RequestSeatScreen';
 import { RideRequestsScreen } from '../../features/requests/RideRequestsScreen';
 // eslint-disable-next-line import/no-unresolved
 import { RequestDetailScreen } from '../../features/requests/RequestDetailScreen';
-// eslint-disable-next-line import/no-unresolved
 import { RequestsApiProvider } from '../../features/requests/RequestsApiProvider';
-// eslint-disable-next-line import/no-unresolved
 import { type MyRideStatus, type OwnerRequestView, type RequestsApi, type RequestView, type RideRequestsPage } from '../../features/requests/api';
 
 jest.mock('expo-router', () => ({

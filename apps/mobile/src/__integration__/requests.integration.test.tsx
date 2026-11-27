@@ -5,7 +5,6 @@ import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { createSecureStorage } from '../features/auth/secureStorage';
 import { adaptOnboardingClient, createOnboardingApi } from '../features/onboarding/api';
 // T5 red phase: T6 supplies this module.
-// eslint-disable-next-line import/no-unresolved
 import { adaptRequestsClient, createRequestsApi, type RequestSeatInput } from '../features/requests/api';
 import { adaptRidesClient, createRidesApi } from '../features/rides/api';
 import { anonKey, serviceKey, url } from './environment';

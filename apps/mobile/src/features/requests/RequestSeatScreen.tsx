@@ -49,13 +49,15 @@ function RequestSeat({ rideId }: { rideId: string }) {
   const [state, setState] = useState<State>({ kind: 'loading' });
   const [draft, setDraft] = useState(emptyDraft);
   const [busy, setBusy] = useState(false);
+  const [pulling, setPulling] = useState(false);
   const mounted = useRef(false);
   const running = useRef(false);
   const formUser = useRef<string | null>(null);
 
-  const run = useCallback(async (action: Action) => {
+  const run = useCallback(async (action: Action, fromPull = false) => {
     if (running.current || !mounted.current) return;
     running.current = true;
+    if (fromPull) setPulling(true);
 
     function navigateToRequest(id: string) {
       setState({ kind: 'redirecting' });
@@ -192,7 +194,10 @@ function RequestSeat({ rideId }: { rideId: string }) {
       else setState({ kind: 'error' });
     } finally {
       running.current = false;
-      if (mounted.current) setBusy(false);
+      if (mounted.current) {
+        setBusy(false);
+        setPulling(false);
+      }
     }
   }, [api, rideId]);
 
@@ -222,7 +227,7 @@ function RequestSeat({ rideId }: { rideId: string }) {
     }
   })();
 
-  return <RequestSeatLayout onBack={backToBoard} refresh={refresh} refreshing={busy && state.kind !== 'locked'}>
+  return <RequestSeatLayout onBack={backToBoard} refresh={() => void run({ kind: 'refresh' }, true)} refreshing={pulling}>
     {(state.kind === 'loading' || state.kind === 'redirecting') && <LoadingState />}
     {state.kind === 'error' && <RideCard>
       <RideText>{state.message ?? copy.statusError}</RideText>

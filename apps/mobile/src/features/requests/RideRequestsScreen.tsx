@@ -44,14 +44,14 @@ function RideRequests({ rideId }: { rideId: string }) {
   const [warning, setWarning] = useState<string>();
   const [acceptFailed, setAcceptFailed] = useState<{ requestId: string; text: string }>();
   const [busy, setBusy] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
+  const [pulling, setPulling] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
 
-  const run = useCallback(async (action?: Action) => {
+  const run = useCallback(async (action?: Action, fromPull = false) => {
     if (!mounted.current || running.current) return;
     running.current = true;
     setBusy(true);
-    setRefreshing(!action);
+    if (fromPull) setPulling(true);
     setFailure(undefined);
     setWarning(undefined);
     setAcceptFailed(undefined);
@@ -90,7 +90,7 @@ function RideRequests({ rideId }: { rideId: string }) {
       running.current = false;
       if (mounted.current) {
         setBusy(false);
-        setRefreshing(false);
+        setPulling(false);
       }
     }
   }, [api, rideId]);
@@ -147,7 +147,7 @@ function RideRequests({ rideId }: { rideId: string }) {
     </View>}
     <FlatList testID="ride-requests-scroll" style={rideStyles.grow} contentContainerStyle={rideStyles.content}
       data={rows} keyExtractor={row => `${row.kind}:${row.request.request_id}`}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh}
+      refreshControl={<RefreshControl refreshing={pulling} onRefresh={() => void run(undefined, true)}
         tintColor={theme['brand/primary']} colors={[theme['brand/primary']]} />}
       ListHeaderComponent={<View style={{ gap: spacing['space/16'] }}>
         {!page && !failure && <LoadingState />}

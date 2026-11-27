@@ -104,6 +104,7 @@ function TripsList({ tab }: { tab: RequestTab }) {
   const [attemptRideIds, setAttemptRideIds] = useState<string[]>([]);
   const [cancelSeries, setCancelSeries] = useState<Series>();
   const [refreshing, setRefreshing] = useState(true);
+  const [pulling, setPulling] = useState(false);
   const [paging, setPaging] = useState(false);
   const [failure, setFailure] = useState(false);
   const [pageFailure, setPageFailure] = useState(false);
@@ -160,6 +161,12 @@ function TripsList({ tab }: { tab: RequestTab }) {
     return invalidateReads;
   }, [invalidateReads, refresh]));
 
+  function pullToRefresh() {
+    if (pulling) return;
+    setPulling(true);
+    void refresh().finally(() => setPulling(false));
+  }
+
   async function loadMore() {
     const cursor = page?.next_cursor;
     if (!cursor || reading.current) return;
@@ -195,7 +202,7 @@ function TripsList({ tab }: { tab: RequestTab }) {
     <FlatList testID="trips-list" style={rideStyles.grow} contentContainerStyle={rideStyles.content}
       contentInsetAdjustmentBehavior="automatic"
       data={page?.items} keyExtractor={item => item.item_key}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()}
+      refreshControl={<RefreshControl refreshing={pulling} onRefresh={pullToRefresh}
         tintColor={theme['brand/primary']} colors={[theme['brand/primary']]} />}
       onEndReached={() => { if (!pageFailure) void loadMore(); }}
       onEndReachedThreshold={0.5}

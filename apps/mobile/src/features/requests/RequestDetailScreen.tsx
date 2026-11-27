@@ -87,14 +87,14 @@ function RequestDetail({ requestId }: { requestId: string }) {
   const [warning, setWarning] = useState<string>();
   const [acceptFailed, setAcceptFailed] = useState<string>();
   const [busy, setBusy] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
+  const [pulling, setPulling] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
 
-  const run = useCallback(async (action: Action) => {
+  const run = useCallback(async (action: Action, fromPull = false) => {
     if (!mounted.current || running.current) return;
     running.current = true;
     setBusy(true);
-    setRefreshing(action === 'refresh');
+    if (fromPull) setPulling(true);
     setFailure(undefined);
     setWarning(undefined);
     setAcceptFailed(undefined);
@@ -168,7 +168,7 @@ function RequestDetail({ requestId }: { requestId: string }) {
       running.current = false;
       if (mounted.current) {
         setBusy(false);
-        setRefreshing(false);
+        setPulling(false);
       }
     }
   }, [api, requestId, rideApi]);
@@ -194,7 +194,7 @@ function RequestDetail({ requestId }: { requestId: string }) {
   }
 
   return <>
-    <RequestDetailLayout refreshing={refreshing} onRefresh={refresh}>
+    <RequestDetailLayout refreshing={pulling} onRefresh={() => void run('refresh', true)}>
       {!request && !failure && <LoadingState />}
       {failure && <RideCard>
         <RideText>{failure}</RideText>

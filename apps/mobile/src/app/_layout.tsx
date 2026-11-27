@@ -73,6 +73,7 @@ export function AuthRoutes() {
       <Stack.Screen name="debug" />
       <Stack.Screen name="post" />
       <Stack.Screen name="ride" />
+      <Stack.Screen name="request" />
       <Stack.Screen name="r" />
     </Stack.Protected>
   </Stack>;

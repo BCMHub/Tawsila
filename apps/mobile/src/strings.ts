@@ -176,7 +176,7 @@ export const strings = {
     share: 'Share on WhatsApp',
     shareTitle: 'Share this ride',
     sharePreview: 'WhatsApp message preview',
-    sharePrivacy: 'Only the route, day, time and seats are shared. Your phone number, home address and profile details are never included. Coordinate in Tawsila chat after you accept a request.',
+    sharePrivacy: 'Only the route, day, time and seats are shared. Your phone number, home address and profile details are never included. Requests come to you in Tawsila.',
     openWhatsApp: 'Open WhatsApp',
     developmentLink: 'Development link',
     shareError: 'We could not open sharing. Try again.',
@@ -289,7 +289,6 @@ export const strings = {
     detailPrivacy: (hasPickupNote: boolean) => `${hasPickupNote
       ? "The driver's pickup note is the meeting point unless you suggest another when you request."
       : 'Suggest a pickup point when you request.'} The driver’s phone number, full last name, plate and community stay hidden. Any cost is agreed privately between you. Tawsila doesn’t set or collect fares.`,
-    sharePrivacy: 'Only the route, day, time and seats are shared. Your phone number, home address and profile details are never included. Requests come to you in Tawsila.',
     withdrawnRideBanner: "This ride isn't available right now.",
     withdrawnRideBadge: 'Not available',
     withdrawnRideCaption: 'Not available right now',

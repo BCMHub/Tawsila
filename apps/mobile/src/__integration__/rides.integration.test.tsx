@@ -4,12 +4,12 @@ import { adaptOnboardingClient, createOnboardingApi } from '../features/onboardi
 import { adaptRidesClient, createRidesApi } from '../features/rides/api';
 import { createSecureStorage } from '../features/auth/secureStorage';
 import { anonKey, serviceKey, url } from './environment';
+import { readRideEvents, verifyFixturePhone } from './ownerSql';
 
 const options = { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } };
 const admin = createClient(url, serviceKey, options);
 const users = new Set<string>(), clients: { auth: { stopAutoRefresh(): void } }[] = [];
 function uuid() { return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const n = Math.floor(Math.random() * 16); return (c === 'x' ? n : (n & 3) | 8).toString(16); }); }
-function phoneFromFixtureId(id: string) { const digits = id.replace(/\D/g, '').padEnd(9, '0'); return `+201${['0', '1', '2', '5'][Number(digits[0]) % 4]}${digits.slice(1, 9)}`; }
 function check(error: unknown) { if (error) { const e = error as { code?: string; status?: number; name?: string }; throw Error(`Local rides fixture failed: ${e.name}, status ${e.status}, code ${e.code} (response omitted)`); } }
 async function fixture(role: 'rider' | 'car_owner') {
  const id = uuid(), email = `rides-${id}@example.invalid`, password = `Synthetic-${id}-Aa9!`;
@@ -36,14 +36,14 @@ it('gates, publishes and reads a ride end to end while recording pilot events', 
  await owner.onboarding.submitCar({ submissionKey: uuid(), brandId: brand.id, brandOther: null, modelId: model.id, modelOther: null, typeId: carType.id, year: 2024, plate: 'ا-١' });
  const publish = { requestId: uuid(), routeId: route.id, direction: 'a_to_b' as const, date: new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10), time: '12:00', flexMinutes: 10, seats: 1, pickupNote: null, notes: null, repeat: 'once' as const };
  await expect(owner.rides.publishRide(publish)).rejects.toMatchObject({ code: 'phone_unverified', messageKey: 'rides.errors.phone_unverified' });
- check((await admin.from('accounts').update({ phone_verified: true, phone_e164: phoneFromFixtureId(owner.id) }).eq('user_id', owner.id)).error);
+ verifyFixturePhone(owner.id);
  check((await admin.rpc('review_item', { p_user_id: owner.id, p_kind: 'car_owner', p_revision: 1, p_status: 'approved', p_note: null })).error);
  const published = await owner.rides.publishRide(publish); expect(published.replayed).toBe(false);
  const listed = await viewer.rides.listRides({ routeId: route.id, direction: 'a_to_b', day: publish.date, after: null, limit: 30 }); expect(listed.some((row: { ride_id: string }) => row.ride_id === published.rideId)).toBe(true);
  expect((await viewer.rides.getRide(published.rideId, 'list')).ride_id).toBe(published.rideId);
  expect(await viewer.rides.resolveSharedRide(published.shareCode)).toMatchObject({ state: 'available', ride: { ride_id: published.rideId } });
- const events = await admin.from('pilot_events').select('event_type,user_id,source,ride_state,repeat,ride_count').eq('ride_id', published.rideId); check(events.error);
- expect(events.data!.filter(row => row.event_type === 'ride_posted')).toEqual([{ event_type: 'ride_posted', user_id: owner.id, source: null, ride_state: null, repeat: 'once', ride_count: 1 }]);
- expect(events.data!.filter(row => row.event_type === 'ride_viewed' && row.user_id === viewer.id)).toEqual([{ event_type: 'ride_viewed', user_id: viewer.id, source: 'list', ride_state: 'available', repeat: null, ride_count: null }]);
- expect(events.data!.filter(row => row.event_type === 'ride_viewed' && row.user_id === owner.id)).toHaveLength(0);
+ const events = readRideEvents(published.rideId);
+ expect(events.filter(row => row.event_type === 'ride_posted')).toEqual([{ event_type: 'ride_posted', user_id: owner.id, source: null, ride_state: null, repeat: 'once', ride_count: 1 }]);
+ expect(events.filter(row => row.event_type === 'ride_viewed' && row.user_id === viewer.id)).toEqual([{ event_type: 'ride_viewed', user_id: viewer.id, source: 'list', ride_state: 'available', repeat: null, ride_count: null }]);
+ expect(events.filter(row => row.event_type === 'ride_viewed' && row.user_id === owner.id)).toHaveLength(0);
 });

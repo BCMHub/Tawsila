@@ -33,7 +33,7 @@
  *   line 123; its English label is left to the approved sheet in 11.1 line 669).
  */
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, userEvent, waitFor, within } from '@testing-library/react-native';
 import type { RideProjection } from '../../features/rides/api';
 import { TripsScreen } from '../../features/requests/TripsScreen';
 import { createRequestsApi, type CancelMyRideInput, type CancelMyRideResult, type MySeriesResult, type RequestsApi, type RequestsClient, type RequestTab, type RequestView, type TripsResult } from '../../features/requests/api';
@@ -280,7 +280,7 @@ test('7 F64 shows every signed-in saved attempt first in Upcoming, including a r
 
   // An attempt can settle in R1 while Trips is away.
   mockStore.delete(`${mockSession.userId}:ride-1`);
-  await fireEvent(screen.getByTestId('trips-list'), 'refresh');
+  await userEvent.setup().pullToRefresh(screen.getByTestId('trips-list'));
   await fireEvent.press(await screen.findByRole('button', { name: 'Checking your request…' }));
   expect(mockPush).toHaveBeenLastCalledWith({ pathname: '/ride/[id]/request', params: { id: 'ride-2' } });
 
@@ -349,7 +349,7 @@ test.each(['pull-to-refresh', 'focus'] as const)('7 refresh / 5.7 F74: %s moves 
     expect(mockFocus).toBeDefined();
     await act(async () => { mockFocus?.(); });
   } else {
-    await fireEvent(screen.getByTestId('trips-list'), 'refresh');
+    await userEvent.setup().pullToRefresh(screen.getByTestId('trips-list'));
   }
   await waitFor(() => {
     expect(f.listMyTrips.mock.calls.length).toBeGreaterThan(reads);

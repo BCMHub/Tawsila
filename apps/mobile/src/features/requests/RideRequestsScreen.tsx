@@ -1,6 +1,6 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { FlatList, Pressable, View } from 'react-native';
+import { FlatList, Pressable, RefreshControl, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Banner } from '../../components/Banner';
 import { Icon } from '../../components/Icon';
@@ -147,7 +147,8 @@ function RideRequests({ rideId }: { rideId: string }) {
     </View>}
     <FlatList testID="ride-requests-scroll" style={rideStyles.grow} contentContainerStyle={rideStyles.content}
       data={rows} keyExtractor={row => `${row.kind}:${row.request.request_id}`}
-      refreshing={refreshing} onRefresh={refresh}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh}
+        tintColor={theme['brand/primary']} colors={[theme['brand/primary']]} />}
       ListHeaderComponent={<View style={{ gap: spacing['space/16'] }}>
         {!page && !failure && <LoadingState />}
         {failure && <RideCard>

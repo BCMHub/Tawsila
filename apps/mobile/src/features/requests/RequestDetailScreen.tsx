@@ -1,6 +1,6 @@
 import { router, useFocusEffect } from 'expo-router';
-import { Children, type PropsWithChildren, useCallback, useEffect, useRef, useState } from 'react';
-import { FlatList, Pressable, View } from 'react-native';
+import { type PropsWithChildren, useCallback, useEffect, useRef, useState } from 'react';
+import { FlatList, Pressable, RefreshControl, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Banner } from '../../components/Banner';
 import { Icon } from '../../components/Icon';
@@ -225,7 +225,7 @@ function RequestDetail({ requestId }: { requestId: string }) {
   </>;
 }
 
-function RequestDetailLayout({ children, refreshing, onRefresh }: PropsWithChildren<{
+export function RequestDetailLayout({ children, refreshing, onRefresh }: PropsWithChildren<{
   refreshing: boolean; onRefresh: () => void;
 }>) {
   const theme = useTheme();
@@ -240,9 +240,10 @@ function RequestDetailLayout({ children, refreshing, onRefresh }: PropsWithChild
         <Icon name="back" size={spacing['space/20']} color={theme['label/primary']} />
       </Pressable>
     </View>
-    <FlatList testID="request-detail-scroll" style={rideStyles.grow} contentContainerStyle={rideStyles.content}
-      data={Children.toArray(children)} renderItem={({ item }) => <>{item}</>}
-      refreshing={refreshing} onRefresh={onRefresh} />
+    <FlatList testID="request-detail-scroll" style={rideStyles.grow} contentContainerStyle={{ padding: spacing['space/16'] }}
+      data={[children]} renderItem={({ item }) => <View style={{ gap: spacing['space/16'] }}>{item}</View>}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh}
+        tintColor={theme['brand/primary']} colors={[theme['brand/primary']]} />} />
   </SafeAreaView>;
 }
 

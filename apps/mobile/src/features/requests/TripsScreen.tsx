@@ -1,6 +1,6 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { FlatList, Pressable, View } from 'react-native';
+import { FlatList, Pressable, RefreshControl, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LoadingState } from '../../components/States';
 import { strings } from '../../strings';
@@ -97,6 +97,7 @@ export function TripsScreen() {
 
 function TripsList({ tab }: { tab: RequestTab }) {
   const api = useRequestsApi();
+  const theme = useTheme();
   const upcoming = tab === 'upcoming';
   const [page, setPage] = useState<TripsResult>();
   const [series, setSeries] = useState<Series[]>([]);
@@ -194,7 +195,8 @@ function TripsList({ tab }: { tab: RequestTab }) {
     <FlatList testID="trips-list" style={rideStyles.grow} contentContainerStyle={rideStyles.content}
       contentInsetAdjustmentBehavior="automatic"
       data={page?.items} keyExtractor={item => item.item_key}
-      refreshing={refreshing} onRefresh={() => void refresh()}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()}
+        tintColor={theme['brand/primary']} colors={[theme['brand/primary']]} />}
       onEndReached={() => { if (!pageFailure) void loadMore(); }}
       onEndReachedThreshold={0.5}
       renderItem={({ item }) => <RideCard><TripRow item={item} /></RideCard>}

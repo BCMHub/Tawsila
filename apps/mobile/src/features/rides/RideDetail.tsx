@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
-import { Children, useState, type ReactNode } from 'react';
-import { ActivityIndicator, FlatList, Pressable, View } from 'react-native';
+import { useState, type ReactNode } from 'react';
+import { ActivityIndicator, FlatList, Pressable, RefreshControl, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Banner } from '../../components/Banner';
 import { Icon } from '../../components/Icon';
@@ -26,7 +26,7 @@ export type RideDetailData =
   | { kind: 'not_found' }
   | { kind: 'error' };
 
-function DetailScreen({ title, onBack, onRefresh, refreshing, footer, children }: {
+export function DetailScreen({ title, onBack, onRefresh, refreshing, footer, children }: {
   title: string; onBack?: () => void; onRefresh?: () => void; refreshing: boolean;
   footer?: ReactNode; children: ReactNode;
 }) {
@@ -43,9 +43,10 @@ function DetailScreen({ title, onBack, onRefresh, refreshing, footer, children }
       <View style={rideStyles.grow}><RideText kind="headline" header align="center">{title}</RideText></View>
       {onBack && <View style={{ width: backSize }} />}
     </View>
-    <FlatList testID="ride-detail-scroll" style={rideStyles.grow} contentContainerStyle={rideStyles.content}
-      data={Children.toArray(children)} renderItem={({ item }) => <>{item}</>}
-      refreshing={refreshing} onRefresh={onRefresh} />
+    <FlatList testID="ride-detail-scroll" style={rideStyles.grow} contentContainerStyle={{ padding: spacing['space/16'] }}
+      data={[children]} renderItem={({ item }) => <View style={{ gap: spacing['space/16'] }}>{item}</View>}
+      refreshControl={onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh}
+        tintColor={theme['brand/primary']} colors={[theme['brand/primary']]} /> : undefined} />
     {footer && <View style={[rideStyles.stack, { paddingHorizontal: spacing['space/16'], paddingVertical: spacing['space/8'] }]}>
       {footer}
     </View>}

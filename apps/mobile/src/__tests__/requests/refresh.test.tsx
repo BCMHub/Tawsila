@@ -29,7 +29,7 @@ import { RequestsApiProvider } from '../../features/requests/RequestsApiProvider
 import { clearPendingAttempts, savePendingAttempt, type AttemptRpcResponse } from '../../features/requests/pendingAttempt';
 import { type MyRideStatus, type MySeriesResult, type OwnerRequestView, type RequestsApi, type RequestGate, type RequestTab, type RequestView, type RideRequestsPage, type TripsResult } from '../../features/requests/api';
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, render, screen, userEvent, waitFor } from '@testing-library/react-native';
 import type { ReactElement } from 'react';
 import { ListRideRoute, SharedRideDetail } from '../../features/rides/RideDetailRoute';
 import { RidesApiProvider } from '../../features/rides/RidesApiProvider';
@@ -341,7 +341,7 @@ test.each(triggerCases)('P-F8 / spec 7: $name rereads on $trigger and does not p
 
   scenario.beforeTrigger?.();
   if (scenario.trigger === 'focus') await focusAgain();
-  else await fireEvent(screen.getByTestId(scenario.scroll), 'refresh');
+  else await userEvent.setup().pullToRefresh(screen.getByTestId(scenario.scroll));
 
   await waitFor(() => {
     for (const { spy, args, initial } of reads) {

@@ -1,5 +1,5 @@
-import { Children, type PropsWithChildren } from 'react';
-import { FlatList, KeyboardAvoidingView, Platform, Pressable, View } from 'react-native';
+import type { PropsWithChildren } from 'react';
+import { FlatList, KeyboardAvoidingView, Platform, Pressable, RefreshControl, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Icon } from '../../components/Icon';
 import { TextField } from '../../components/TextField';
@@ -39,8 +39,10 @@ export function RequestSeatLayout({ onBack, refresh, refreshing, children }: Pro
         <View style={{ width: backSize }} />
       </View>
       <FlatList testID="request-seat-scroll" style={rideStyles.grow} keyboardShouldPersistTaps="handled"
-        contentContainerStyle={rideStyles.content} data={Children.toArray(children)} renderItem={({ item }) => <>{item}</>}
-        refreshing={refreshing} onRefresh={refresh} />
+        contentContainerStyle={{ padding: spacing['space/16'] }}
+        data={[children]} renderItem={({ item }) => <View style={{ gap: spacing['space/16'] }}>{item}</View>}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh}
+          tintColor={theme['brand/primary']} colors={[theme['brand/primary']]} />} />
     </KeyboardAvoidingView>
   </SafeAreaView>;
 }

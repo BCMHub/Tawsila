@@ -27,9 +27,8 @@
  *   and absence of "Which rides?" on once rides (F77, 11.1 lines 659–660, 11.2 line 691).
  */
 import { expect, jest, test } from '@jest/globals';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { fireEvent, render, screen, userEvent, waitFor, within } from '@testing-library/react-native';
 import type { RideProjection } from '../../features/rides/api';
-// eslint-disable-next-line import/no-unresolved
 import { RideRequestsScreen } from '../../features/requests/RideRequestsScreen';
 import { type DecideResult, type OwnerRequestView, type RequestsApi, type RideRequestsPage } from '../../features/requests/api';
 import { RequestsApiProvider } from '../../features/requests/RequestsApiProvider';
@@ -212,7 +211,7 @@ test('7 line 403 / 11.1 R4 / 13 F91 refresh counts holds, keeps cancelled histor
   await fireEvent.press(await screen.findByText('Riders · 2'));
   expect(screen.getByText('Nour S.')).toBeTruthy();
 
-  await fireEvent(screen.getByTestId('ride-requests-scroll'), 'refresh');
+  await userEvent.setup().pullToRefresh(screen.getByTestId('ride-requests-scroll'));
 
   await screen.findByText('Riders · 1');
   expect(f.listRideRequests.mock.calls).toEqual([['ride-1'], ['ride-1']]);

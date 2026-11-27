@@ -11,6 +11,7 @@ import type { RideDirection, RideProjection } from './api';
 import { formatPostedAt, formatRideDate, formatRideTime } from './format';
 import { loadPilotRoutes, type PilotRoute } from './rideConfig';
 import { addRideDays, rideWindow, windowDates } from './rideDates';
+import { useRideRequestEntry } from './RideDetailRoute';
 import { RideCard, RideChoice, RidePicker, RideSegments, RideText, rideStyles } from './RideScreen';
 import { RideAvatar, RideBadge, RideButton, RideSymbol, RouteTimeline } from './RidePresentation';
 import { useRidesApi } from './RidesApiProvider';
@@ -27,7 +28,7 @@ type BoardProps = {
   carEntries?: ReactNode;
 };
 
-function BoardCard({ ride }: { ride: RideProjection }) {
+function BoardCard({ ride, onRequestSeat }: { ride: RideProjection; onRequestSeat: () => void }) {
   const date = formatRideDate(ride.ride_date);
   const time = formatRideTime(ride.departure_time);
   return <RideCard raised>
@@ -65,7 +66,7 @@ function BoardCard({ ride }: { ride: RideProjection }) {
     </RideBadge>
     <View style={rideStyles.between}>
       <RideText kind="caption1" muted>{formatPostedAt(ride.created_at)}</RideText>
-      <RideButton label={copy.requestSeat} disabled compact />
+      {!ride.is_own && <RideButton label={copy.requestSeat} onPress={onRequestSeat} compact />}
     </View>
   </RideCard>;
 }
@@ -85,6 +86,7 @@ function useBoardRides(routeId: string, direction: RideDirection, day: string | 
 export function RideBoard({ route, routes = [route], initialDirection = 'a_to_b', initialDay, carEntries }: BoardProps) {
   const t = useTheme();
   const api = useRidesApi();
+  const { requestSeat, gateScreen } = useRideRequestEntry();
   const [selectedRoute, setSelectedRoute] = useState(route);
   const [direction, setDirection] = useState(initialDirection);
   const [selection, setSelection] = useState(initialDay ?? 'all');
@@ -180,10 +182,12 @@ export function RideBoard({ route, routes = [route], initialDirection = 'a_to_b'
         primaryAction={{ label: copy.tryAnotherDay, onPress: () => setPicker('date') }}
         secondaryAction={{ label: copy.post, onPress: post }} />;
 
+  if (gateScreen) return gateScreen;
+
   return <SafeAreaView edges={['top']} style={[rideStyles.grow, { backgroundColor: t['bg/base'] }]}>
     <FlatList testID="rides-list" data={rows} keyExtractor={ride => ride.ride_id}
       renderItem={({ item }) => <View style={{ paddingHorizontal: spacing['space/16'], paddingBottom: spacing['space/12'] }}>
-        <BoardCard ride={item} />
+        <BoardCard ride={item} onRequestSeat={() => void requestSeat(item.ride_id)} />
       </View>}
       ListHeaderComponent={header} ListEmptyComponent={empty}
       ListFooterComponent={hasRides && (currentPage?.hasMore ?? firstPage.length === pageSize)

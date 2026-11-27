@@ -8,5 +8,5 @@ export default function SharedRideRoute() {
   useEffect(() => {
     clearPendingSharedRide();
   }, [code]);
-  return <SharedRideDetail code={code} />;
+  return <SharedRideDetail key={code} code={code} />;
 }

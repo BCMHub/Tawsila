@@ -56,7 +56,7 @@ export function PublishedRide({ rideId, message, developmentLink = false, link, 
         </View>
         <View style={rideStyles.stack}>
           <RideText kind="title1" header align="center">{copy.published}</RideText>
-          <RideText muted align="center">{copy.publishedBody}</RideText>
+          <RideText muted align="center">{strings.requests.publishedBody}</RideText>
         </View>
       </View>
       {ride && routeName && <RideCard>

@@ -300,7 +300,7 @@ test.each([
   const status = riderStatus({
     day_state: dayState,
     seats_left: dayState === 'full' ? 0 : 2,
-    can_request: dayState === 'available' || dayState === 'full' ? (open ? 'already_requested' : 'ok') : 'ride_unavailable',
+    can_request: dayState === 'available' ? (open ? 'already_requested' : 'ok') : 'ride_unavailable',
     requests: [request],
     ride: { ...statusRide, state: dayState },
   });
@@ -311,7 +311,7 @@ test.each([
 });
 
 test('7: one status row per entry of requests', async () => {
-  await startDetail('listed', riderStatus({ can_request: 'already_requested', requests: [riderRequest(), riderRequest({ request_id: 'req-0', state: 'declined', closed_by_side: 'owner', decided_at: '2026-11-21T19:00:00Z', closed_at: '2026-11-21T19:00:00Z' })] }));
+  await startDetail('listed', riderStatus({ can_request: 'already_requested', requests: [riderRequest(), riderRequest({ request_id: 'req-0', client_request_id: 'key-0', state: 'declined', closed_by_side: 'owner', decided_at: '2026-11-21T19:00:00Z', closed_at: '2026-11-21T19:00:00Z' })] }));
   expect(await screen.findByRole('button', { name: 'Request sent' })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Request declined' })).toBeTruthy();
 });
@@ -371,7 +371,7 @@ test.each(viewStateTable)('7 F64: the saved-attempt row shows in every ride stat
 
 test('7 F64 / 13: with the ride now full and a newer request on the ride, the saved-attempt row still shows with the status row and no D4a', async () => {
   savePendingAttempt(attemptInput, mockSession);
-  await startDetail('listed', riderStatus({ day_state: 'full', seats_left: 0, can_request: 'already_requested', requests: [riderRequest()], ride: { ...statusRide, state: 'full' } }));
+  await startDetail('listed', riderStatus({ day_state: 'full', seats_left: 0, can_request: 'ride_unavailable', requests: [riderRequest({ request_id: 'req-2', client_request_id: 'key-2' })], ride: { ...statusRide, state: 'full' } }));
   expect(await screen.findByRole('button', { name: 'Checking your request…' })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Request sent' })).toBeTruthy();
   expect(screen.getByText('0 seats left')).toBeTruthy();

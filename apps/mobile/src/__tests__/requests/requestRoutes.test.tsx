@@ -21,14 +21,21 @@ import { type MyRideStatus, type RequestView, type RequestsApi, type RideRequest
 import { afterEach, expect, jest, test } from '@jest/globals';
 import { createContext, useEffect, useState, type PropsWithChildren } from 'react';
 import { Text } from 'react-native';
-import { usePathname } from 'expo-router';
-import { act, renderRouter, screen, waitFor } from 'expo-router/testing-library';
+import { router, usePathname } from 'expo-router';
+import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
 import { redirectSystemPath } from '../../app/+native-intent';
 import type { AuthState } from '../../features/auth/AuthProvider';
 import type { OnboardingApi } from '../../features/onboarding/api';
 import type { RideProjection } from '../../features/rides/api';
 import { clearPendingSharedRide, takePendingSharedRide } from '../../features/rides/pendingSharedRide';
+import { clearPendingAttempts, sendPendingAttempt } from '../../features/requests/pendingAttempt';
 import { strings } from '../../strings';
+
+jest.mock('expo-crypto', () => ({ randomUUID: () => '00000000-0000-4000-8000-000000000002' }));
+jest.mock('../../features/requests/pendingAttempt', () => ({
+  ...jest.requireActual<typeof import('../../features/requests/pendingAttempt')>('../../features/requests/pendingAttempt'),
+  sendPendingAttempt: jest.fn<typeof sendPendingAttempt>(),
+}));
 
 jest.mock('../../features/requests/RequestsApiProvider', () => ({
   RequestsApiProvider: ({ children }: PropsWithChildren) => children,
@@ -94,6 +101,8 @@ const mockRequestsApi = {
   getMyRideStatus: jest.fn(async (_rideId: string) => status),
   listRideRequests: jest.fn(async (_rideId: string) => requests),
   getSeatRequest: jest.fn(async (_requestId: string) => request),
+  listMyTrips: jest.fn<RequestsApi['listMyTrips']>().mockResolvedValue({ items: [], next: null, next_cursor: null }),
+  listMySeries: jest.fn<RequestsApi['listMySeries']>().mockResolvedValue({ series: [] }),
 } satisfies Partial<RequestsApi>;
 
 const mockAuthClient = {
@@ -147,6 +156,7 @@ function expectPathname(path: string) {
 
 afterEach(() => {
   clearPendingSharedRide();
+  clearPendingAttempts();
   jest.clearAllMocks();
   jest.useRealTimers();
 });
@@ -196,4 +206,29 @@ test('P-F16/P-F36, spec 13: TAW-29 pending shared link resumes after sign-in wit
   expect(await screen.findByText('1 seat left')).toBeTruthy();
   expectConfigured();
   expect(takePendingSharedRide()).toBeNull();
+});
+
+
+test.each(['send', 'entry redirect'] as const)('finding 4: Back from R2 returns to the previous route after %s', async path => {
+  await openRoute('/', 'ready_to_browse');
+  expectPathname('/');
+  if (path === 'entry redirect') {
+    mockRequestsApi.getMyRideStatus.mockResolvedValueOnce({
+      ...status, can_request: 'already_requested', requests: [request],
+    });
+  } else {
+    jest.mocked(sendPendingAttempt).mockResolvedValueOnce({
+      kind: 'created', requestId: request.request_id, state: 'pending', replayed: false,
+    });
+  }
+
+  await act(() => router.push({ pathname: '/ride/[id]/request', params: { id: ride.ride_id } }));
+  if (path === 'send') await fireEvent.press(await screen.findByRole('button', { name: 'Send request' }));
+  expect(await screen.findByRole('header', { name: 'Request sent' })).toBeTruthy();
+  expectPathname(`/request/${request.request_id}`);
+  expect(router.canGoBack()).toBe(true);
+
+  await act(() => router.back());
+  await waitFor(() => expectPathname('/'));
+  expect(screen.queryByRole('button', { name: 'Send request' })).toBeNull();
 });

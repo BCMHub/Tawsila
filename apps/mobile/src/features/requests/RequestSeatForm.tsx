@@ -1,14 +1,14 @@
-import type { PropsWithChildren } from 'react';
-import { FlatList, KeyboardAvoidingView, Platform, Pressable, RefreshControl, View } from 'react-native';
+import type { PropsWithChildren, ReactNode } from 'react';
+import { FlatList, KeyboardAvoidingView, Platform, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Icon } from '../../components/Icon';
 import { TextField } from '../../components/TextField';
 import { strings } from '../../strings';
 import { radius, spacing, useTheme } from '../../theme';
 import type { RideProjection } from '../rides/api';
 import { formatRideDate, formatRideTime } from '../rides/format';
-import { RideBadge, RideButton, RideDivider, RouteTimeline } from '../rides/RidePresentation';
+import { RideAvatar, RideBadge, RideDivider, RideSymbol, RouteTimeline } from '../rides/RidePresentation';
 import { RideCard, RideText, rideStyles } from '../rides/RideScreen';
+import { InlineRequestNav, PinBox, SectionCard } from './RequestUi';
 
 const copy = strings.requests;
 const rides = strings.rides;
@@ -21,30 +21,35 @@ export function driverFirstName(ride: RideProjection) {
   return ride.owner_display.replace(/\s+\p{L}\.$/u, '');
 }
 
-export function RequestSeatLayout({ onBack, refresh, refreshing, children }: PropsWithChildren<{
-  onBack: () => void; refresh: () => void; refreshing: boolean;
+export function RequestSeatLayout({ onBack, refresh, refreshing, footer, children }: PropsWithChildren<{
+  onBack: () => void; refresh: () => void; refreshing: boolean; footer?: ReactNode;
 }>) {
   const theme = useTheme();
-  const backSize = spacing['space/40'] + spacing['space/4'];
-  return <SafeAreaView style={[rideStyles.grow, { backgroundColor: theme['bg/base'] }]}>
+  return <SafeAreaView edges={footer ? ['top', 'left', 'right'] : undefined}
+    style={[rideStyles.grow, { backgroundColor: theme['bg/base'] }]}>
     <KeyboardAvoidingView style={rideStyles.grow} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <View style={[rideStyles.between, { paddingHorizontal: spacing['space/16'] }]}>
-        <Pressable accessibilityRole="button" accessibilityLabel={strings.back} onPress={onBack}
-          style={{ width: backSize, height: backSize, borderRadius: radius['radius/full'],
-            alignItems: 'center', justifyContent: 'center', backgroundColor: theme['bg/elevated'],
-            borderWidth: 1, borderColor: theme.separator }}>
-          <Icon name="back" size={spacing['space/20']} color={theme['label/primary']} />
-        </Pressable>
-        <RideText kind="headline" header align="center">{rides.requestASeat}</RideText>
-        <View style={{ width: backSize }} />
-      </View>
+      <InlineRequestNav title={rides.requestASeat} onBack={onBack} />
       <FlatList testID="request-seat-scroll" style={rideStyles.grow} keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ padding: spacing['space/16'] }}
+        contentContainerStyle={styles.content}
         data={[children]} renderItem={({ item }) => <View style={{ gap: spacing['space/16'] }}>{item}</View>}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh}
           tintColor={theme['brand/primary']} colors={[theme['brand/primary']]} />} />
+      {footer}
     </KeyboardAvoidingView>
   </SafeAreaView>;
+}
+
+export function RequestTripSummary({ ride }: { ride: RideProjection }) {
+  return <SectionCard>
+    <View style={styles.tripSummary}>
+      <RideAvatar>{ride.owner_initials}</RideAvatar>
+      <View style={rideStyles.grow}>
+        <RideText kind="subheadlineSemibold">{ride.from_name} → {ride.to_name}</RideText>
+        <RideText kind="footnote" muted>{ride.owner_display} · {formatRideDate(ride.ride_date)} · {formatRideTime(ride.departure_time)}</RideText>
+        <RideBadge>{ride.repeat === 'weekdays' ? rides.weekdays : rides.once}</RideBadge>
+      </View>
+    </View>
+  </SectionCard>;
 }
 
 export function RequestRideSummary({ ride }: { ride: RideProjection }) {
@@ -59,33 +64,35 @@ export function RequestRideSummary({ ride }: { ride: RideProjection }) {
   </RideCard>;
 }
 
-export function RequestSeatForm({ ride, seatsLeft, draft, changeDraft, locked, busy, onSend }: {
-  ride?: RideProjection; seatsLeft: number; draft: RequestDraft; changeDraft: (patch: Partial<RequestDraft>) => void;
-  locked: boolean; busy: boolean; onSend: () => void;
+export function RequestSeatForm({ ride, seatsLeft, draft, changeDraft, locked }: {
+  ride?: RideProjection; seatsLeft?: number; draft: RequestDraft; changeDraft: (patch: Partial<RequestDraft>) => void;
+  locked: boolean;
 }) {
+  const name = ride && driverFirstName(ride);
   const note = ride?.pickup_note;
+  const suggestion = draft.pickupText.trim();
   const editing = draft.editingPickup || (locked && !!draft.pickupText);
   return <>
-    <RideCard>
+    <SectionCard>
       <View style={rideStyles.between}>
-        <RideText kind="headline">{copy.seats}</RideText>
-        <View style={rideStyles.row}>
-          <RideButton label={rides.removeSeat} icon="minus" iconOnly compact variant="tint"
+        <View style={rideStyles.grow}>
+          <RideText kind="headline">{copy.seats}</RideText>
+          {seatsLeft !== undefined && <RideText kind="footnote" muted>{copy.seatsAvailable(seatsLeft)}</RideText>}
+        </View>
+        <View style={styles.stepper}>
+          <SeatStep icon="minus" label={rides.removeSeat}
             disabled={locked || draft.seats <= 1} onPress={() => changeDraft({ seats: draft.seats - 1 })} />
           <RideText kind="title3">{draft.seats}</RideText>
-          <RideButton label={rides.addSeat} icon="plus" iconOnly compact variant="tint"
-            disabled={locked || draft.seats >= seatsLeft} onPress={() => changeDraft({ seats: draft.seats + 1 })} />
+          <SeatStep icon="plus" label={rides.addSeat}
+            disabled={locked || draft.seats >= (seatsLeft ?? draft.seats)} onPress={() => changeDraft({ seats: draft.seats + 1 })} />
         </View>
       </View>
-    </RideCard>
-    <RideCard>
-      <View style={rideStyles.between}>
-        {!editing && <RideText kind="headline">{copy.pickupPreference}</RideText>}
-        <RideButton label={copy.edit} variant="text" compact disabled={locked}
-          onPress={() => changeDraft({ editingPickup: true })} />
-      </View>
-      {ride && <RideText>{note ?? copy.suggestPickup(driverFirstName(ride))}</RideText>}
-      {ride && note !== null && <RideText kind="footnote" muted>{copy.pickupHelper(driverFirstName(ride))}</RideText>}
+    </SectionCard>
+    <SectionCard title={copy.pickupPreference}>
+      {name && note !== null && <RideText kind="footnote" muted>{copy.pickupHelper(name)}</RideText>}
+      <PinBox title={suggestion || note || (name && copy.suggestPickup(name))}
+        caption={suggestion ? copy.yourSuggestion : name && note ? copy.driverPickupNote(name) : undefined}
+        onEdit={() => changeDraft({ editingPickup: true })} editDisabled={locked} />
       {editing && <>
         <TextField label={copy.pickupPreference} value={draft.pickupText} maxLength={pickupLimit} editable={!locked}
           onChangeText={pickupText => changeDraft({ pickupText })} multiline />
@@ -94,9 +101,34 @@ export function RequestSeatForm({ ride, seatsLeft, draft, changeDraft, locked, b
           <RideText kind="footnote" muted>{rides.counter(draft.pickupText.length, pickupLimit)}</RideText>
         </View>
       </>}
-    </RideCard>
-    <TextField label={copy.message} placeholder={copy.optional} value={draft.message} maxLength={messageLimit} editable={!locked}
+    </SectionCard>
+    <TextField label={name ? copy.optionalMessageTo(name) : copy.message} placeholder={name ? undefined : copy.optional}
+      value={draft.message} maxLength={messageLimit} editable={!locked}
       onChangeText={message => changeDraft({ message })} multiline />
-    <RideButton label={copy.send} disabled={locked} busy={busy} onPress={onSend} />
   </>;
 }
+
+function SeatStep({ icon, label, disabled, onPress }: {
+  icon: 'minus' | 'plus'; label: string; disabled: boolean; onPress: () => void;
+}) {
+  const theme = useTheme();
+  const minus = icon === 'minus';
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled, busy: false }}
+    disabled={disabled} onPress={onPress} hitSlop={spacing['space/4']}
+    style={[styles.stepButton, {
+      backgroundColor: theme[minus ? 'fill/secondary' : 'brand/tint'], opacity: disabled ? 0.5 : 1,
+    }]}>
+    <RideSymbol name={icon} size={spacing['space/16']} color={minus ? 'label/secondary' : 'brand/primary'} />
+  </Pressable>;
+}
+
+const stepSize = spacing['space/32'] + spacing['space/4'];
+const styles = StyleSheet.create({
+  content: { paddingHorizontal: spacing['space/16'], paddingTop: spacing['space/8'], paddingBottom: spacing['space/16'] },
+  tripSummary: { flexDirection: 'row', gap: spacing['space/12'], alignItems: 'center' },
+  stepper: { flexDirection: 'row', gap: spacing['space/16'], alignItems: 'center' },
+  stepButton: {
+    width: stepSize, height: stepSize, borderRadius: radius['radius/full'],
+    justifyContent: 'center', alignItems: 'center',
+  },
+});

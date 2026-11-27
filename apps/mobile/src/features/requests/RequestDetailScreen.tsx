@@ -1,6 +1,7 @@
 import { router, useFocusEffect } from 'expo-router';
-import { type PropsWithChildren, useCallback, useEffect, useRef, useState } from 'react';
-import { FlatList, Pressable, RefreshControl, View } from 'react-native';
+import { SymbolView } from 'expo-symbols';
+import { type PropsWithChildren, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Banner } from '../../components/Banner';
 import { Icon } from '../../components/Icon';
@@ -10,12 +11,13 @@ import { radius, spacing, useTheme } from '../../theme';
 import type { RideProjection } from '../rides/api';
 import { formatRideDate, formatRideTime } from '../rides/format';
 import { rideWindow } from '../rides/rideDates';
-import { RideAvatar, RideBadge, RideButton, RideNotice } from '../rides/RidePresentation';
+import { RideAvatar, RideBadge, RideButton, RideDivider, RideNotice, RideSymbol, RouteTimeline } from '../rides/RidePresentation';
 import { RideCard, RideText, rideStyles } from '../rides/RideScreen';
 import { useRidesApi } from '../rides/RidesApiProvider';
 import { RequestsError, type OwnerRequestView, type RequestDecision, type RequestView } from './api';
 import { CancelSheet } from './CancelSheet';
 import { RequestRideSummary } from './RequestSeatForm';
+import { CtaBar, InlineRequestNav, NumberedStep, PhoneVerifiedPill, PlainButton, RequestButton, SectionCard } from './RequestUi';
 import { useRequestsApi } from './RequestsApiProvider';
 
 const copy = strings.requests;
@@ -55,7 +57,7 @@ function riderOutcome(request: RequestView, name: string, day: string) {
       }
       return { title: copy.accepted };
     case 'pending':
-      return { title: copy.pending, body: copy.checkTrips(name) };
+      return { title: copy.pending };
   }
 }
 
@@ -112,7 +114,10 @@ function RequestDetail({ requestId }: { requestId: string }) {
       void (async () => {
         try {
           const options = await rideApi.listRides({ routeId: view.ride.route_id, direction: view.ride.direction, day });
-          if (mounted.current && suggestionRead.current === read) setSuggestions({ day, rides: options });
+          if (mounted.current && suggestionRead.current === read) {
+            const alternatives = options.filter(ride => ride.ride_id !== view.ride_id);
+            if (alternatives.length) setSuggestions({ day, rides: alternatives });
+          }
         } catch {
           // The closed request and Board link remain available if the route cannot be listed.
         }
@@ -194,7 +199,17 @@ function RequestDetail({ requestId }: { requestId: string }) {
   }
 
   return <>
-    <RequestDetailLayout refreshing={pulling} onRefresh={() => void run('refresh', true)}>
+    <RequestDetailLayout refreshing={pulling} onRefresh={() => void run('refresh', true)} riderState={rider?.state}
+      footer={rider && <CtaBar>
+        {rider.state === 'pending' ? <>
+          <RequestButton label={copy.viewMyTrips} onPress={() => router.push('/(tabs)/trips')} />
+          <PlainButton label={copy.cancelRequest} disabled={busy} busy={false} onPress={() => void run('withdraw')} />
+        </> : rider.state === 'accepted' ? <>
+          <RequestButton label={copy.messagePerson(firstName(rider.driver.display))} disabled />
+          <RideText kind="footnote" muted align="center">{copy.chatComingSoon}</RideText>
+          {mayCancel && <PlainButton label={copy.cancelMySeat} disabled={busy} busy={false} onPress={() => setCancelOpen(true)} />}
+        </> : <RequestButton label={copy.seeAllRides} variant="outline" onPress={() => router.push('/')} />}
+      </CtaBar>}>
       {!request && !failure && <LoadingState />}
       {failure && <RideCard>
         <RideText>{failure}</RideText>
@@ -206,17 +221,11 @@ function RequestDetail({ requestId }: { requestId: string }) {
         <OwnerDetail request={request} busy={busy} onDecision={decision => void run(decision)} />
       </>}
       {rider && <>
-        <RiderDetail request={rider} busy={busy} onWithdraw={() => void run('withdraw')}
-          onCancel={() => setCancelOpen(true)} />
-        {isClosed(rider) && <>
-          {suggestions && <View style={rideStyles.stack}>
-            <RideText kind="headline" header>{suggestions.day ? copy.otherRidesOn(formatRideDate(suggestions.day)) : copy.otherRides}</RideText>
-            {suggestions.rides.map(ride => <RideButton key={ride.ride_id} variant="surface"
-              label={rides.openRide(ride.from_name, ride.to_name, formatRideDate(ride.ride_date), formatRideTime(ride.departure_time))}
-              onPress={() => router.push({ pathname: '/ride/[id]', params: { id: ride.ride_id } })} />)}
-          </View>}
-          <RideButton label={copy.seeAllRides} onPress={() => router.push('/')} />
-        </>}
+        <RiderDetail request={rider} />
+        {isClosed(rider) && suggestions && <View style={styles.section}>
+          <RideText kind="title3" header>{suggestions.day ? copy.otherRidesOn(formatRideDate(suggestions.day)) : copy.otherRides}</RideText>
+          {suggestions.rides.map(ride => <RideSuggestion key={ride.ride_id} ride={ride} />)}
+        </View>}
       </>}
     </RequestDetailLayout>
     {cancelOpen && rider && mayCancel && <CancelSheet
@@ -225,25 +234,31 @@ function RequestDetail({ requestId }: { requestId: string }) {
   </>;
 }
 
-export function RequestDetailLayout({ children, refreshing, onRefresh }: PropsWithChildren<{
-  refreshing: boolean; onRefresh: () => void;
+export function RequestDetailLayout({ children, refreshing, onRefresh, riderState, footer }: PropsWithChildren<{
+  refreshing: boolean; onRefresh: () => void; riderState?: RequestView['state']; footer?: ReactNode;
 }>) {
   const theme = useTheme();
   const backSize = spacing['space/40'] + spacing['space/4'];
 
-  return <SafeAreaView style={[rideStyles.grow, { backgroundColor: theme['bg/base'] }]}>
-    <View style={{ paddingHorizontal: spacing['space/16'], alignItems: 'flex-start' }}>
+  return <SafeAreaView edges={footer ? ['top', 'left', 'right'] : undefined}
+    style={[rideStyles.grow, { backgroundColor: theme['bg/base'] }]}>
+    {riderState === undefined ? <View style={{ paddingHorizontal: spacing['space/16'], alignItems: 'flex-start' }}>
       <Pressable accessibilityRole="button" accessibilityLabel={strings.back} onPress={backToBoard}
         style={{ width: backSize, height: backSize, borderRadius: radius['radius/full'],
           alignItems: 'center', justifyContent: 'center', backgroundColor: theme['bg/elevated'],
           borderWidth: 1, borderColor: theme.separator }}>
         <Icon name="back" size={spacing['space/20']} color={theme['label/primary']} />
       </Pressable>
-    </View>
-    <FlatList testID="request-detail-scroll" style={rideStyles.grow} contentContainerStyle={{ padding: spacing['space/16'] }}
+    </View> : riderState !== 'pending' &&
+      <InlineRequestNav title={riderState === 'accepted' ? copy.accepted : copy.requestUpdate} onBack={backToBoard} />}
+    <FlatList testID="request-detail-scroll" style={rideStyles.grow} contentContainerStyle={[styles.content, {
+      paddingTop: riderState === 'pending' ? spacing['space/40'] + spacing['space/8'] :
+        riderState === undefined ? spacing['space/16'] : spacing['space/8'],
+    }]}
       data={[children]} renderItem={({ item }) => <View style={{ gap: spacing['space/16'] }}>{item}</View>}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh}
         tintColor={theme['brand/primary']} colors={[theme['brand/primary']]} />} />
+    {footer}
   </SafeAreaView>;
 }
 
@@ -281,33 +296,132 @@ function OwnerDetail({ request, busy, onDecision }: {
   </>;
 }
 
-function RiderDetail({ request, busy, onWithdraw, onCancel }: {
-  request: RequestView; busy: boolean; onWithdraw: () => void; onCancel: () => void;
-}) {
+function RiderDetail({ request }: { request: RequestView }) {
+  const theme = useTheme();
   const name = firstName(request.driver.display);
-  const { title, body } = riderOutcome(request, name, formatRideDate(request.ride_date));
+  const day = formatRideDate(request.ride_date);
+
+  if (request.state === 'pending') return <PendingRequest name={name} />;
+  if (request.state === 'accepted') return <ConfirmedSeat request={request} name={name} day={day} />;
+
+  const { title, body } = riderOutcome(request, name, day);
+  return <View style={styles.outcome}>
+    <View style={[styles.mark, styles.markCenter, { backgroundColor: theme['system/red-tint'] }]}>
+      <SymbolView name={{ ios: 'xmark', android: 'close', web: 'close' }}
+        size={spacing['space/32']} tintColor={theme['system/red']} accessible={false} />
+    </View>
+    <RideText kind="title2" header align="center">{title}</RideText>
+    {body && <RideText kind="subheadline" muted align="center">{body}</RideText>}
+  </View>;
+}
+
+function PendingRequest({ name }: { name: string }) {
+  const theme = useTheme();
+  return <View>
+    <View style={styles.center}>
+      <View style={[styles.mark, styles.successMark, { backgroundColor: theme['brand/tint'] }]}>
+        <View style={[styles.mark, styles.markCenter, { backgroundColor: theme['brand/primary'] }]}>
+          <RideSymbol name="check" size={spacing['space/32'] + spacing['space/4']} color="brand/on-primary" />
+        </View>
+      </View>
+      <View style={styles.sentText}>
+        <RideText kind="title1" header align="center">{copy.pending}</RideText>
+        <RideText muted align="center">{copy.requestSentBody(name)}</RideText>
+      </View>
+    </View>
+    <SectionCard>
+      <View style={styles.section}>
+        <RideText kind="headline" header>{copy.whatHappensNext}</RideText>
+        <NumberedStep number={1} title={copy.reviewStep(name)} body={copy.reviewStepBody} />
+        <NumberedStep number={2} title={copy.confirmStep(name)} body={copy.confirmStepBody} />
+      </View>
+    </SectionCard>
+  </View>;
+}
+
+function ConfirmedSeat({ request, name, day }: { request: RequestView; name: string; day: string }) {
+  const theme = useTheme();
+  const { ride, hold } = request;
   const cancellable = canCancelSeat(request);
+  const warning = hold?.state === 'unavailable' || hold?.state === 'departed';
+  const { title, body } = riderOutcome(request, name, day);
+  const pickup = request.pickup_text || ride.pickup_note;
+
   return <>
-    <RideText kind="title2" header>{title}</RideText>
-    {body && <RideText>{body}</RideText>}
-    {request.hold?.state === 'unavailable' && cancellable && <RideText>{copy.seatKept}</RideText>}
-    <RequestRideSummary ride={request.ride} />
-    {request.state === 'pending' && <>
-      <RideCard>
-        <RideText>{copy.reviewStep(name)}</RideText>
-        <RideText>{copy.confirmStep(name)}</RideText>
-      </RideCard>
-      <RideButton label={copy.viewMyTrips} onPress={() => router.push('/(tabs)/trips')} />
-      <RideButton label={copy.cancelRequest} variant="outline" disabled={busy} onPress={onWithdraw} />
-    </>}
-    {request.state === 'accepted' && <>
-      <RideCard>
-        <RideText>{rides.seatCount(request.seats)}</RideText>
-        {request.ride.car_label && <RideText>{request.ride.car_label}</RideText>}
-      </RideCard>
-      <RideButton label={copy.messagePerson(name)} variant="outline" disabled />
-      <RideText kind="footnote" muted align="center">{copy.chatComingSoon}</RideText>
-      {cancellable && <RideButton label={copy.cancelMySeat} variant="outline" onPress={onCancel} disabled={busy} />}
-    </>}
+    {warning ? <View style={[styles.warning, { backgroundColor: theme['system/orange-tint'] }]}>
+      <SymbolView name={{ ios: 'exclamationmark.triangle', android: 'warning', web: 'warning' }}
+        size={spacing['space/20']} tintColor={theme['system/orange']} accessible={false} />
+      <View style={rideStyles.grow}>
+        <RideText kind="subheadlineSemibold" header>{title}</RideText>
+        {body && <RideText kind="subheadline">{body}</RideText>}
+        {hold?.state === 'unavailable' && cancellable && <RideText kind="subheadline">{copy.seatKept}</RideText>}
+      </View>
+    </View> : <Banner tone="success" polite text={copy.confirmedBanner(name)} />}
+    <SectionCard>
+      <RouteTimeline
+        from={{ name: ride.from_name, caption: [day, formatRideTime(ride.departure_time), pickup].filter(Boolean).join(' · ') }}
+        to={{ name: ride.to_name, caption: destinationCaption(ride) }} />
+      <RideDivider />
+      <TicketRow label={copy.seats} value={request.seats} />
+      {ride.car_label !== null && <TicketRow label={copy.car} value={ride.car_label} />}
+    </SectionCard>
+    {cancellable && <RideText kind="footnote" muted>{copy.confirmedFootnote}</RideText>}
   </>;
 }
+
+function TicketRow({ label, value }: { label: string; value: string | number }) {
+  return <View style={rideStyles.between}>
+    <RideText kind="subheadline" muted>{label}</RideText>
+    <View style={styles.shrink}><RideText kind="subheadlineSemibold" align="right">{value}</RideText></View>
+  </View>;
+}
+
+function destinationCaption(ride: RideProjection) {
+  return [ride.to_area, rides.aboutMinutes(ride.duration_minutes)].filter(Boolean).join(' · ');
+}
+
+function RideSuggestion({ ride }: { ride: RideProjection }) {
+  const time = formatRideTime(ride.departure_time);
+  const summary = [formatRideDate(ride.ride_date), time, rides.seatCount(ride.seats_left)].join(' · ');
+  const pickup = [rides.leavesAtTime(time), ride.pickup_note].filter(Boolean).join(' · ');
+  const destination = destinationCaption(ride);
+  const label = copy.suggestionLabel(ride.owner_display, ride.from_name, ride.to_name, summary);
+  const fullLabel = [label, ride.owner_phone_verified && rides.phoneVerified, pickup, destination].filter(Boolean).join('. ');
+  const params = { id: ride.ride_id };
+  return <SectionCard>
+    <Pressable accessibilityRole="button" accessibilityLabel={fullLabel} style={styles.suggestionBody}
+      onPress={() => router.push({ pathname: '/ride/[id]', params })}>
+      <View style={styles.suggestionHeader}>
+        <RideAvatar>{ride.owner_initials}</RideAvatar>
+        <View style={rideStyles.grow}>
+          <View style={rideStyles.row}>
+            <View style={styles.shrink}><RideText kind="subheadlineSemibold">{ride.owner_display}</RideText></View>
+            {ride.owner_phone_verified && <PhoneVerifiedPill />}
+          </View>
+          <RideText kind="footnote" muted>{summary}</RideText>
+        </View>
+      </View>
+      <RouteTimeline from={{ name: ride.from_name, caption: pickup }} to={{ name: ride.to_name, caption: destination }} />
+    </Pressable>
+    <RequestButton small label={rides.requestSeat} onPress={() => router.push({ pathname: '/ride/[id]/request', params })} />
+  </SectionCard>;
+}
+
+const markSize = spacing['space/40'] + spacing['space/32'];
+const styles = StyleSheet.create({
+  content: { paddingHorizontal: spacing['space/16'], paddingBottom: spacing['space/16'] },
+  center: { alignItems: 'center' },
+  section: { gap: spacing['space/16'] },
+  sentText: { paddingVertical: spacing['space/24'], gap: spacing['space/8'], alignItems: 'center' },
+  outcome: { paddingVertical: spacing['space/8'], gap: spacing['space/8'], alignItems: 'center' },
+  mark: { borderRadius: radius['radius/full'], alignItems: 'center', justifyContent: 'center' },
+  markCenter: { width: markSize, height: markSize },
+  successMark: { width: markSize + spacing['space/40'], height: markSize + spacing['space/40'] },
+  warning: {
+    flexDirection: 'row', alignItems: 'flex-start', gap: spacing['space/12'],
+    padding: spacing['space/16'], borderRadius: radius['radius/16'],
+  },
+  shrink: { flexShrink: 1 },
+  suggestionBody: { gap: spacing['space/12'] },
+  suggestionHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing['space/12'] },
+});

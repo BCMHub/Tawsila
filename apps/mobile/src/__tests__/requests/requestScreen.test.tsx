@@ -34,7 +34,7 @@
  *   router.push({ pathname: '/ride/[id]/requests', params: { id: rideId } }); phone_unverified →
  *   NotVerifiedRide (features/rides) with purpose 'request'; ride_unavailable → the empty state with
  *   "See other rides" → router.push('/'); already_declined → the declined copy with "See other
- *   rides"; already_requested → router.push to the first entry of requests; a profile_incomplete
+ *   rides"; already_requested → router.replace to the first entry of requests; a profile_incomplete
  *   raise → router.replace('/(onboarding)'). "Send request" (7): savePendingAttempt with a fresh
  *   uuid key and the normalised payload (texts trimmed, empty → null), then sendPendingAttempt;
  *   created → the request detail; refused (a 5.2 steps 5–9 code) → settled and the entry rules
@@ -157,7 +157,7 @@ afterEach(() => { clearPendingAttempts(); });
 test('6.2/F68 direct entry: R1 renders from get_my_ride_status alone and never calls get_ride', async () => {
   const { getRide, getMyRideStatus } = await start(riderStatus());
   expect(await screen.findByRole('header', { name: 'Request a seat' })).toBeTruthy();
-  for (const text of ['Maadi', 'New Cairo', 'Pickup preference', 'Message']) expect(screen.getByText(text)).toBeTruthy();
+  for (const text of ['Maadi → New Cairo', 'Sherif E. · Sun 22 Nov · 7:30 AM', '2 available', 'Pickup preference', "Sherif's pickup note", 'Message to Sherif (optional)']) expect(screen.getByText(text)).toBeTruthy();
   expect(screen.getAllByText(/7:30 AM/).length).toBeGreaterThan(0);
   expect(screen.getAllByText(/Weekdays/).length).toBeGreaterThan(0);
   expect(screen.getAllByText(/Gate 2/).length).toBeGreaterThan(0);
@@ -201,6 +201,21 @@ test('11.2 dev 18/F79: a null pickup note shows the suggest line, not the helper
   expect(screen.getByRole('button', { name: 'Edit' })).not.toBeDisabled();
 });
 
+test('R1 shows the edited pickup suggestion and keeps the pickup and message limits', async () => {
+  await start(riderStatus());
+  const message = await screen.findByRole('textbox', { name: 'Message to Sherif (optional)' });
+  expect(message.props.maxLength).toBe(200);
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Edit' }));
+  const pickup = screen.getByRole('textbox', { name: 'Pickup preference' });
+  expect(pickup.props.maxLength).toBe(80);
+  await fireEvent.changeText(pickup, 'Gate 3');
+  expect(screen.getByText('Gate 3')).toBeTruthy();
+  expect(screen.getByText('Your suggestion')).toBeTruthy();
+  expect(screen.getByText('6/80')).toBeTruthy();
+  expect(screen.getByText('Keep it short. Don’t add phone numbers or contact details.')).toBeTruthy();
+});
+
 test('6.2 R1 entry: own_ride routes to R4 for that ride', async () => {
   await start(riderStatus({ is_owner: true, can_request: 'own_ride' }));
   await waitFor(() => expect(mockPush).toHaveBeenCalledWith({ pathname: '/ride/[id]/requests', params: { id: 'ride-1' } }));
@@ -236,9 +251,10 @@ test('6.2 R1 entry: already_declined shows the declined copy with See other ride
   expect(screen.queryByRole('button', { name: 'Send request' })).toBeNull();
 });
 
-test('6.2 R1 entry: already_requested opens the existing request (the first entry of requests)', async () => {
+test('6.2 R1 entry: already_requested replaces R1 with the existing request (the first entry of requests)', async () => {
   await start(riderStatus({ can_request: 'already_requested', requests: [riderRequest()] }));
-  await waitFor(() => expect(mockPush).toHaveBeenCalledWith({ pathname: '/request/[id]', params: { id: 'req-1' } }));
+  await waitFor(() => expect(mockReplace).toHaveBeenCalledWith({ pathname: '/request/[id]', params: { id: 'req-1' } }));
+  expect(mockPush).not.toHaveBeenCalled();
   expect(screen.queryByRole('button', { name: 'Send request' })).toBeNull();
 });
 
@@ -282,7 +298,8 @@ test('6.2 resume / 7: a not-found lookup re-sends the same key and payload once 
   mockReconcileOutcome = { kind: 'not_found' };
   mockSendOutcome = { kind: 'created', requestId: 'req-2', state: 'pending', replayed: false };
   const { getMyRideStatus } = await start(riderStatus());
-  await waitFor(() => expect(mockPush).toHaveBeenCalledWith({ pathname: '/request/[id]', params: { id: 'req-2' } }));
+  await waitFor(() => expect(mockReplace).toHaveBeenCalledWith({ pathname: '/request/[id]', params: { id: 'req-2' } }));
+  expect(mockPush).not.toHaveBeenCalled();
   expect(jest.mocked(sendPendingAttempt)).toHaveBeenCalledTimes(1);
   expect(jest.mocked(sendPendingAttempt)).toHaveBeenCalledWith('ride-1', mockSession);
   expect(jest.mocked(savePendingAttempt)).not.toHaveBeenCalled();
@@ -345,11 +362,12 @@ test('7 settlement / 6.2: a send refused after the key lookup settles the attemp
   expect(getPendingAttempt('user-a', 'ride-1')).toBeNull();
 });
 
-test('5.2 / 7: a created send settles the attempt and opens the request detail', async () => {
+test('5.2 / 7: a created send settles the attempt and replaces R1 with the request detail', async () => {
   mockSendOutcome = { kind: 'created', requestId: 'req-1', state: 'pending', replayed: false };
   await start(riderStatus());
   await fireEvent.press(await screen.findByRole('button', { name: 'Send request' }));
-  await waitFor(() => expect(mockPush).toHaveBeenCalledWith({ pathname: '/request/[id]', params: { id: 'req-1' } }));
+  await waitFor(() => expect(mockReplace).toHaveBeenCalledWith({ pathname: '/request/[id]', params: { id: 'req-1' } }));
+  expect(mockPush).not.toHaveBeenCalled();
   expect(jest.mocked(sendPendingAttempt)).toHaveBeenCalledWith('ride-1', mockSession);
   expect(jest.mocked(savePendingAttempt).mock.calls[0][0]).toEqual({
     rideId: 'ride-1', clientRequestId: expect.stringMatching(/^[0-9a-f-]{36}$/),

@@ -223,8 +223,13 @@ test('11.2 dev 2: R1 explains how the pickup note and suggestion work', async ()
 
 test('11.2 dev 3: R2 shows review and confirmation steps only', async () => {
   await startDetail();
-  expect(await screen.findByText('Sherif reviews your request. You can cancel it any time before then.')).toBeTruthy();
-  expect(screen.getByText('Sherif confirms your seat. Phone numbers stay hidden.')).toBeTruthy();
+  expect(await screen.findByRole('header', { name: 'What happens next' })).toBeTruthy();
+  expect(screen.getByText('1')).toBeTruthy();
+  expect(screen.getByText('Sherif reviews your request')).toBeTruthy();
+  expect(screen.getByText('You can cancel it any time before then.')).toBeTruthy();
+  expect(screen.getByText('2')).toBeTruthy();
+  expect(screen.getByText('Sherif confirms your seat')).toBeTruthy();
+  expect(screen.getByText('Phone numbers stay hidden.')).toBeTruthy();
   expect(screen.queryByText(/confirm after the ride|rate each other/i)).toBeNull();
 });
 
@@ -275,7 +280,7 @@ test('11.2 dev 8: R7 shows the catalogue car label without colour', async () => 
 
 test('11.2 dev 9: R2 and P2 point to My trips without promising push', async () => {
   const detail = await startDetail();
-  expect(await screen.findByText("Check My trips for Sherif's reply.")).toBeTruthy();
+  expect(await screen.findByText("Check My trips for Sherif's reply.", { exact: false })).toBeTruthy();
   expect(screen.queryByText(/we'll notify you/i)).toBeNull();
   await detail.unmount();
 

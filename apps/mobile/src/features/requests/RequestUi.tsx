@@ -1,10 +1,12 @@
 import { SymbolView } from 'expo-symbols';
 import { Fragment, useMemo, useRef, type PropsWithChildren, type ReactNode } from 'react';
-import { Modal, PanResponder, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Modal, PanResponder, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Icon } from '../../components/Icon';
+import { strings } from '../../strings';
 import { dark, radius, spacing, useTheme } from '../../theme';
 import { RideDivider, RideSymbol } from '../rides/RidePresentation';
-import { RideSegments, RideText } from '../rides/RideScreen';
+import { RideCard, RideSegments, RideText } from '../rides/RideScreen';
 
 const actionHeight = spacing['space/40'] + spacing['space/12'];
 
@@ -42,6 +44,84 @@ export function DestructiveButton(props: ButtonProps) {
 
 export function PlainButton(props: ButtonProps) {
   return <ActionButton {...props} />;
+}
+
+export function RequestButton({ label, onPress, disabled = false, busy = false, variant = 'primary', small, testID }:
+  Omit<ButtonProps, 'onPress'> & { onPress?: () => void; variant?: 'primary' | 'outline'; small?: boolean }) {
+  const theme = useTheme();
+  const outline = variant === 'outline';
+  const color = outline ? 'brand/primary' : 'brand/on-primary';
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled, busy }}
+    disabled={disabled} onPress={onPress} testID={testID}
+    style={({ pressed }) => [styles.button, styles.filledButton, small && styles.smallButton, {
+      backgroundColor: outline ? undefined : theme[pressed ? 'brand/primary-pressed' : 'brand/primary'],
+      borderColor: theme['brand/primary'], borderWidth: outline ? 1.5 : 0, opacity: disabled ? 0.5 : 1,
+    }]}>
+    {busy && <ActivityIndicator color={theme[color]} />}
+    <View style={styles.shrink}>
+      <RideText kind={small ? 'subheadlineSemibold' : 'headline'} align="center" color={color}>{label}</RideText>
+    </View>
+  </Pressable>;
+}
+
+const backSize = spacing['space/40'] + spacing['space/4'];
+
+export function InlineRequestNav({ title, onBack }: { title: string; onBack: () => void }) {
+  const theme = useTheme();
+  return <View style={styles.nav}>
+    <Pressable accessibilityRole="button" accessibilityLabel={strings.back} onPress={onBack}
+      style={[styles.back, { backgroundColor: theme['bg/elevated'], borderColor: theme.separator }]}>
+      <Icon name="back" size={spacing['space/20']} color={theme['label/primary']} />
+    </Pressable>
+    <View style={styles.flex}><RideText kind="headline" header align="center">{title}</RideText></View>
+    <View style={{ width: backSize }} />
+  </View>;
+}
+
+export function SectionCard({ title, children }: PropsWithChildren<{ title?: string }>) {
+  return <RideCard>
+    {title && <RideText kind="headline" header>{title}</RideText>}
+    {children}
+  </RideCard>;
+}
+
+export function PhoneVerifiedPill() {
+  const theme = useTheme();
+  return <View style={[styles.pill, { backgroundColor: theme['brand/tint'] }]}>
+    <RideSymbol name="verified" size={spacing['space/12']} />
+    <RideText kind="footnoteSemibold" color="brand/primary">{strings.rides.phoneVerified}</RideText>
+  </View>;
+}
+
+export function PinBox({ title, caption, onEdit, editDisabled }: {
+  title?: string; caption?: string; onEdit?: () => void; editDisabled?: boolean;
+}) {
+  const theme = useTheme();
+  return <View style={[styles.pinBox, { backgroundColor: theme['fill/tertiary'] }]}>
+    <RideSymbol name="pin" size={spacing['space/16'] + spacing['space/4'] / 2} />
+    <View style={styles.flex}>
+      {title && <RideText kind="subheadlineSemibold">{title}</RideText>}
+      {caption && <RideText kind="footnote" muted>{caption}</RideText>}
+    </View>
+    {onEdit && <Pressable accessibilityRole="button" accessibilityLabel={strings.requests.edit}
+      accessibilityState={{ disabled: editDisabled }} disabled={editDisabled} onPress={onEdit}
+      hitSlop={spacing['space/8']} style={{ opacity: editDisabled ? 0.5 : 1 }}>
+      <RideText kind="subheadlineSemibold" color="brand/primary">{strings.requests.edit}</RideText>
+    </Pressable>}
+  </View>;
+}
+
+export function NumberedStep({ number, title, body }: { number: number; title: string; body: string }) {
+  const theme = useTheme();
+  return <View style={styles.step}>
+    <View style={[styles.stepNumber, { backgroundColor: theme['brand/tint'] }]}>
+      <RideText kind="footnoteSemibold" color="brand/primary">{number}</RideText>
+    </View>
+    <View style={styles.flex}>
+      <RideText kind="subheadlineSemibold">{title}</RideText>
+      <RideText kind="footnote" muted>{body}</RideText>
+    </View>
+  </View>;
 }
 
 export function SheetFrame({ title, subtitle, headerAction, footer, dismissDisabled, onDismiss, testID, children }:
@@ -192,6 +272,34 @@ const styles = StyleSheet.create({
   button: {
     minHeight: actionHeight, borderRadius: radius['radius/full'], paddingHorizontal: spacing['space/24'],
     justifyContent: 'center',
+  },
+  filledButton: { flexDirection: 'row', alignItems: 'center', gap: spacing['space/8'], paddingVertical: spacing['space/8'] },
+  smallButton: {
+    minHeight: spacing['space/32'] + spacing['space/4'], alignSelf: 'flex-start',
+    paddingHorizontal: spacing['space/16'], paddingVertical: spacing['space/4'],
+  },
+  shrink: { flexShrink: 1 },
+  nav: {
+    flexDirection: 'row', alignItems: 'center', minHeight: spacing['space/40'] + spacing['space/8'],
+    paddingHorizontal: spacing['space/16'],
+  },
+  back: {
+    height: backSize, width: backSize, borderRadius: radius['radius/full'], borderWidth: 1,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  pill: {
+    minHeight: 26, borderRadius: radius['radius/full'], alignSelf: 'flex-start',
+    flexDirection: 'row', alignItems: 'center', gap: spacing['space/4'],
+    paddingLeft: spacing['space/8'], paddingRight: spacing['space/12'],
+  },
+  pinBox: {
+    flexDirection: 'row', alignItems: 'center', gap: spacing['space/12'],
+    padding: spacing['space/12'], borderRadius: radius['radius/16'],
+  },
+  step: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing['space/12'] },
+  stepNumber: {
+    width: spacing['space/24'] + spacing['space/4'], height: spacing['space/24'] + spacing['space/4'],
+    borderRadius: radius['radius/full'], alignItems: 'center', justifyContent: 'center',
   },
   capsLabel: { paddingLeft: spacing['space/4'] },
   segment: {

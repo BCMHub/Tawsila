@@ -45,10 +45,10 @@ import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { RidesApiProvider } from '../../features/rides/RidesApiProvider';
 import { RidesError, type RideProjection, type RidesApi } from '../../features/rides/api';
-// eslint-disable-next-line import/no-unresolved
 import { RequestDetailScreen } from '../../features/requests/RequestDetailScreen';
 import { RequestsError, type DecideResult, type OwnerRequestView, type RequestDecision, type RequestsApi, type RequestView, type RiderCancelReason } from '../../features/requests/api';
 import { RequestsApiProvider } from '../../features/requests/RequestsApiProvider';
+import * as theme from '../../theme';
 
 const mockPush = jest.fn<(href: unknown) => void>();
 const mockReplace = jest.fn<(href: unknown) => void>();
@@ -164,7 +164,9 @@ test('5.7 / 11.1 R2 reads the rider pending request and opens My trips', async (
   await f.start();
   const trips = await screen.findByRole('button', { name: 'View my trips' });
   expect(f.getSeatRequest).toHaveBeenCalledWith('req-1');
-  expect(screen.getByText("Check My trips for Sherif's reply.")).toBeTruthy();
+  expect(screen.getByText("Sherif will review it. Check My trips for Sherif's reply. Requests expire if the ride leaves.")).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Go back' })).toBeNull();
+  expect(screen.queryByText(ride.from_name)).toBeNull();
   await fireEvent.press(trips);
   expect(mockPush).toHaveBeenCalledWith('/(tabs)/trips');
 });
@@ -250,7 +252,13 @@ test('5.5 / 11.1 R7 confirmed cancellable seat opens R9a and submits the rider r
   const f = fixture(confirmed);
   f.getSeatRequest.mockResolvedValueOnce(confirmed).mockResolvedValue(riderCancelled);
   await f.start();
-  expect(await screen.findByText('Seat confirmed')).toBeTruthy();
+  expect(await screen.findByRole('header', { name: 'Seat confirmed' })).toBeTruthy();
+  expect(screen.getByText('Sherif accepted your request. Your seat is confirmed.')).toBeTruthy();
+  expect(screen.getByText('Sun 22 Nov · 7:30 AM · Corner of 9th')).toBeTruthy();
+  expect(screen.getByText('about 45 min')).toBeTruthy();
+  expect(screen.getByText('Seats')).toBeTruthy();
+  expect(screen.getByText('Car')).toBeTruthy();
+  expect(screen.getByText('You can cancel any time before departure. Phone numbers stay hidden on both sides.')).toBeTruthy();
   expect(screen.getByText('Catalogue car · Sedan')).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Message Sherif' })).toBeDisabled();
   expect(screen.getByText('Chat is coming soon')).toBeTruthy();
@@ -335,6 +343,62 @@ test.each([
 
   expect(await screen.findByText(heading)).toBeTruthy();
   expect(f.listRides).toHaveBeenCalledWith(expect.objectContaining({ routeId: 'route-1', direction: 'a_to_b', day }));
+});
+
+test.each([
+  { description: 'empty', options: [] },
+  { description: 'only the request’s own ride', options: [ride] },
+])('findings 1–2: R8 hides a suggestions section with $description', async ({ options }) => {
+  const f = fixture(declined);
+  f.listRides.mockResolvedValue(options);
+  await f.start();
+  await waitFor(() => expect(f.listRides).toHaveBeenCalled());
+  expect(screen.getByRole('header', { name: 'Request update' })).toBeTruthy();
+  expect(screen.queryByText(/^Other rides/)).toBeNull();
+  expect(screen.queryByText(ride.from_name)).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Request seat' })).toBeNull();
+});
+
+test('findings 2–3: R8 filters its own ride and shows a suggestion with separate detail and request actions', async () => {
+  const f = fixture(declined);
+  f.listRides.mockResolvedValue([ride, {
+    ...ride, ride_id: 'other-ride', owner_display: 'Karim S.', owner_initials: 'KS', seats_left: 1,
+    to_area: 'Fifth Settlement',
+  }]);
+  await f.start();
+
+  expect(await screen.findByText('Karim S.')).toBeTruthy();
+  expect(screen.queryByText(ride.owner_display)).toBeNull();
+  expect(screen.getByText('KS')).toBeTruthy();
+  expect(screen.getByText('Phone verified')).toBeTruthy();
+  expect(screen.getByText('Sun 22 Nov · 7:30 AM · 1 seat')).toBeTruthy();
+  expect(screen.getByText('Leaves 7:30 AM · Gate 2')).toBeTruthy();
+  expect(screen.getByText('Fifth Settlement · about 45 min')).toBeTruthy();
+  expect(screen.queryByText(/^View ride from /)).toBeNull();
+
+  await fireEvent.press(screen.getByRole('button', { name: /Karim S.*Maadi.*New Cairo.*1 seat/ }));
+  expect(mockPush).toHaveBeenLastCalledWith({ pathname: '/ride/[id]', params: { id: 'other-ride' } });
+  await fireEvent.press(screen.getByRole('button', { name: 'Request seat' }));
+  expect(mockPush).toHaveBeenLastCalledWith({ pathname: '/ride/[id]/request', params: { id: 'other-ride' } });
+});
+
+test.each(['light', 'dark'] as const)('R8 uses the %s theme for its suggestion and Board actions', async scheme => {
+  const colors = scheme === 'light' ? theme.light : theme.dark;
+  const useTheme = jest.spyOn(theme, 'useTheme').mockReturnValue(colors);
+  try {
+    const f = fixture(declined);
+    f.listRides.mockResolvedValue([{ ...ride, ride_id: 'other-ride' }]);
+    await f.start();
+
+    expect(await screen.findByRole('button', { name: 'Request seat' }))
+      .toHaveStyle({ backgroundColor: colors['brand/primary'] });
+    expect(screen.getByRole('button', { name: 'See all rides' }))
+      .toHaveStyle({ borderColor: colors['brand/primary'], borderWidth: 1.5 });
+    expect(screen.getByRole('button', { name: 'Go back' }))
+      .toHaveStyle({ backgroundColor: colors['bg/elevated'], borderColor: colors.separator });
+  } finally {
+    useTheme.mockRestore();
+  }
 });
 
 test('11.1 R8 / 13 F105 deactivated route suppresses suggestions and See all rides still opens the Board', async () => {

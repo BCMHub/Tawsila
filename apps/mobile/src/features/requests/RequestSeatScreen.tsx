@@ -8,13 +8,14 @@ import { RideDetail } from '../rides/RideDetail';
 import { NotVerifiedRide } from '../rides/NotVerifiedRide';
 import { RideButton } from '../rides/RidePresentation';
 import { RideCard, RideText } from '../rides/RideScreen';
-import { RequestsError, type MyRideStatus, type RequestsErrorCode } from './api';
+import { RequestsError, type MyRideStatus, type RequestsErrorCode, type RequestState } from './api';
 import { getAttemptSession } from './attemptSession';
 import {
   getPendingAttempt, reconcilePendingAttempt, savePendingAttempt, sendPendingAttempt,
   type PendingAttemptInput,
 } from './pendingAttempt';
-import { driverFirstName, RequestRideSummary, RequestSeatForm, RequestSeatLayout, type RequestDraft } from './RequestSeatForm';
+import { driverFirstName, RequestSeatForm, RequestSeatLayout, RequestTripSummary, type RequestDraft } from './RequestSeatForm';
+import { CtaBar, RequestButton } from './RequestUi';
 import { useRequestsApi } from './RequestsApiProvider';
 
 const copy = strings.requests;
@@ -40,6 +41,10 @@ function openBoard() {
   router.push('/');
 }
 
+function isOpenRequest(state: RequestState) {
+  return state === 'pending' || state === 'accepted';
+}
+
 export function RequestSeatScreen({ rideId }: { rideId: string }) {
   return <RequestSeat key={rideId} rideId={rideId} />;
 }
@@ -59,9 +64,11 @@ function RequestSeat({ rideId }: { rideId: string }) {
     running.current = true;
     if (fromPull) setPulling(true);
 
-    function navigateToRequest(id: string) {
+    function navigateToRequest(id: string, replace: boolean) {
       setState({ kind: 'redirecting' });
-      router.push({ pathname: '/request/[id]', params: { id } });
+      const href = { pathname: '/request/[id]', params: { id } } as const;
+      if (replace) router.replace(href);
+      else router.push(href);
     }
 
     function showGate(code: Gate) {
@@ -86,7 +93,7 @@ function RequestSeat({ rideId }: { rideId: string }) {
           router.push({ pathname: '/ride/[id]/requests', params: { id: rideId } });
           return;
         case 'already_requested':
-          if (status.requests[0]) navigateToRequest(status.requests[0].request_id);
+          if (status.requests[0]) navigateToRequest(status.requests[0].request_id, true);
           else setState({ kind: 'error' });
           return;
         default:
@@ -153,7 +160,7 @@ function RequestSeat({ rideId }: { rideId: string }) {
         if (!mounted.current) return false;
         if (result.kind === 'found') {
           if (gate === 'profile_incomplete') showGate(gate);
-          else navigateToRequest(result.request.request_id);
+          else navigateToRequest(result.request.request_id, isOpenRequest(result.request.state));
         } else if (result.kind === 'not_found') {
           if (gate) showGate(gate);
           else return true;
@@ -172,7 +179,7 @@ function RequestSeat({ rideId }: { rideId: string }) {
       if (!mounted.current) return;
       switch (result.kind) {
         case 'created':
-          navigateToRequest(result.requestId);
+          navigateToRequest(result.requestId, isOpenRequest(result.state));
           break;
         case 'refused':
           await readStatus(result.code);
@@ -220,6 +227,10 @@ function RequestSeat({ rideId }: { rideId: string }) {
 
   const status = state.kind === 'status' || state.kind === 'locked' ? state.status : undefined;
   const ride = status?.ride;
+  const ready = state.kind === 'status' && state.status.can_request === 'ok';
+  function send() {
+    if (ready) void run({ kind: 'submit', draft, status: state.status });
+  }
   const message = (() => {
     if (status?.can_request === 'already_declined') return copy.declinedForDay(driverFirstName(status.ride));
     if (status?.can_request === 'ride_unavailable') {
@@ -227,7 +238,10 @@ function RequestSeat({ rideId }: { rideId: string }) {
     }
   })();
 
-  return <RequestSeatLayout onBack={backToBoard} refresh={() => void run({ kind: 'refresh' }, true)} refreshing={pulling}>
+  return <RequestSeatLayout onBack={backToBoard} refresh={() => void run({ kind: 'refresh' }, true)} refreshing={pulling}
+    footer={(ready || state.kind === 'locked') && <CtaBar>
+      <RequestButton label={copy.send} disabled={!ready || busy} busy={state.kind === 'locked' && busy} onPress={send} />
+    </CtaBar>}>
     {(state.kind === 'loading' || state.kind === 'redirecting') && <LoadingState />}
     {state.kind === 'error' && <RideCard>
       <RideText>{state.message ?? copy.statusError}</RideText>
@@ -237,18 +251,17 @@ function RequestSeat({ rideId }: { rideId: string }) {
       <RideText>{copy.checking}</RideText>
       {!busy && <RideButton label={copy.retry} onPress={() => { void run({ kind: 'retry', locked: state }); }} />}
     </RideCard>}
-    {ride && <RequestRideSummary ride={ride} />}
+    {ride && <RequestTripSummary ride={ride} />}
     {message && <RideCard>
       <RideText kind="headline" header>{message}</RideText>
       <RideButton label={copy.seeOtherRides} onPress={openBoard} />
     </RideCard>}
-    {state.kind === 'status' && state.status.can_request === 'ok' && <>
+    {ready && <>
       {state.refusal && <Banner text={copy.errors[state.refusal]} tone="warning" />}
       <RequestSeatForm ride={ride} seatsLeft={state.status.seats_left} draft={draft}
-        changeDraft={patch => setDraft(current => ({ ...current, ...patch }))} locked={busy} busy={false}
-        onSend={() => { void run({ kind: 'submit', draft, status: state.status }); }} />
+        changeDraft={patch => setDraft(current => ({ ...current, ...patch }))} locked={busy} />
     </>}
-    {state.kind === 'locked' && <RequestSeatForm ride={ride} seatsLeft={state.draft.seats} draft={state.draft}
-      changeDraft={() => {}} locked busy={busy} onSend={() => {}} />}
+    {state.kind === 'locked' && <RequestSeatForm ride={ride} seatsLeft={status?.seats_left} draft={state.draft}
+      changeDraft={() => {}} locked />}
   </RequestSeatLayout>;
 }

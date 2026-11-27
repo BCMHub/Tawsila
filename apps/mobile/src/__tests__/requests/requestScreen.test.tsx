@@ -69,12 +69,12 @@ import type { RideProjection, RidesApi } from '../../features/rides/api';
 // Remove the remaining disable comments when the T7 modules land.
 import { RequestsError, type MyRideStatus, type RequestsApi, type RequestView } from '../../features/requests/api';
 import { RequestsApiProvider } from '../../features/requests/RequestsApiProvider';
-// eslint-disable-next-line import/no-unresolved
 import { RequestSeatScreen } from '../../features/requests/RequestSeatScreen';
 import { clearPendingAttempts, getPendingAttempt, reconcilePendingAttempt, savePendingAttempt, sendPendingAttempt, type AttemptSession, type PendingAttemptInput, type ReconcileOutcome, type SendOutcome } from '../../features/requests/pendingAttempt';
 
 const mockPush = jest.fn<(href: unknown) => void>();
 const mockReplace = jest.fn<(href: unknown) => void>();
+jest.mock('expo-crypto', () => ({ randomUUID: () => '00000000-0000-4000-8000-000000000002' }));
 jest.mock('expo-router', () => ({
   useFocusEffect: () => {},
   router: { push: (href: unknown) => mockPush(href), replace: (href: unknown) => mockReplace(href), back: () => {}, canGoBack: () => false },
@@ -278,6 +278,7 @@ test('6.2 resume / 8.2 scenario 24: a committed attempt that a second session wi
 
 test('6.2 resume / 7: a not-found lookup re-sends the same key and payload once and the created result opens the detail', async () => {
   savePendingAttempt(attemptInput, mockSession);
+  jest.mocked(savePendingAttempt).mockClear();
   mockReconcileOutcome = { kind: 'not_found' };
   mockSendOutcome = { kind: 'created', requestId: 'req-2', state: 'pending', replayed: false };
   const { getMyRideStatus } = await start(riderStatus());
@@ -336,8 +337,8 @@ test('7: after an uncertain send the inputs stay locked with Checking your reque
 
 test('7 settlement / 6.2: a send refused after the key lookup settles the attempt and re-applies the entry rules', async () => {
   mockSendOutcome = { kind: 'refused', code: 'ride_unavailable' };
-  const { getMyRideStatus } = await start(riderStatus({ day_state: 'full', seats_left: 0, can_request: 'ride_unavailable' }));
-  getMyRideStatus.mockResolvedValueOnce(riderStatus());
+  const { getMyRideStatus } = await start(riderStatus());
+  getMyRideStatus.mockResolvedValueOnce(riderStatus({ day_state: 'full', seats_left: 0, can_request: 'ride_unavailable' }));
   await fireEvent.press(await screen.findByRole('button', { name: 'Send request' }));
   expect(await screen.findByText('This ride has no free seats now')).toBeTruthy();
   await waitFor(() => expect(getMyRideStatus).toHaveBeenCalledTimes(2));

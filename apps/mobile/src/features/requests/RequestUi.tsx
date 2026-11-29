@@ -1,7 +1,7 @@
 import { SymbolView } from 'expo-symbols';
 import { createContext, Fragment, useCallback, useContext, useEffect, useEffectEvent, useMemo, useState, type PropsWithChildren, type ReactNode } from 'react';
 import { ActivityIndicator, Animated, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { Icon } from '../../components/Icon';
 import { strings } from '../../strings';
 import { dark, radius, spacing, useTheme } from '../../theme';
@@ -122,7 +122,7 @@ export function PinBox({ title, caption, onEdit, editDisabled }: {
 }) {
   const theme = useTheme();
   return <View style={[styles.pinBox, { backgroundColor: theme[theme === dark ? 'bg/elevated-2' : 'fill/tertiary'] }]}>
-    <RideSymbol name="mapPin" size={spacing['space/16'] + spacing['space/4'] / 2} />
+    <RideSymbol name="pin" size={spacing['space/16'] + spacing['space/4'] / 2} />
     <View style={styles.flex}>
       {title && <RideText kind="subheadlineSemibold">{title}</RideText>}
       {caption && <RideText kind="footnote" muted>{caption}</RideText>}
@@ -222,7 +222,7 @@ export function SheetFrame({ title, subtitle, footer, dismissDisabled, onDismiss
   }), [closing, dismiss, dismissDisabled, springBack, translateY]);
 
   return <Modal transparent animationType="none" presentationStyle="overFullScreen" onShow={enter} onRequestClose={dismiss}>
-    <View style={styles.overlay}>
+    <SafeAreaProvider style={styles.overlay}>
       <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: theme['overlay/scrim'], opacity }]}>
         <Pressable testID={`${testID}-scrim`} accessible={false} focusable={false} importantForAccessibility="no"
           disabled={dismissDisabled || closing} onPress={dismiss} style={StyleSheet.absoluteFill} />
@@ -247,7 +247,7 @@ export function SheetFrame({ title, subtitle, footer, dismissDisabled, onDismiss
           {footer(dismiss, closing)}
         </SheetSurface.Provider>
       </Animated.View>
-    </View>
+    </SafeAreaProvider>
   </Modal>;
 }
 

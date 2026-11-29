@@ -1,3 +1,4 @@
+import { Image } from 'expo-image';
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import type { PropsWithChildren, ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
@@ -5,8 +6,6 @@ import { radius, spacing, useTheme } from '../../theme';
 import { RideText, rideStyles } from './RideScreen';
 
 const symbols = {
-  pin: { ios: 'mappin.circle', android: 'location_on', web: 'location_on' },
-  mapPin: { ios: 'mappin', android: 'location_on', web: 'location_on' },
   down: { ios: 'chevron.down', android: 'expand_more', web: 'expand_more' },
   forward: { ios: 'chevron.forward', android: 'chevron_right', web: 'chevron_right' },
   bell: { ios: 'bell', android: 'notifications', web: 'notifications' },
@@ -25,12 +24,18 @@ const symbols = {
   group: { ios: 'person.2', android: 'group', web: 'group' },
 } satisfies Record<string, SymbolViewProps['name']>;
 
-export type RideGlyph = keyof typeof symbols;
+const pinIcon = require('../../../assets/icons/pin.png');
+
+export type RideGlyph = keyof typeof symbols | 'pin';
 type ThemeColor = keyof ReturnType<typeof useTheme>;
 
 export function RideSymbol({ name, size = spacing['space/16'], color = 'brand/primary' }:
   { name: RideGlyph; size?: number; color?: ThemeColor }) {
   const t = useTheme();
+  if (name === 'pin') {
+    return <Image source={pinIcon} tintColor={t[color]} contentFit="contain"
+      style={{ width: size, height: size }} accessible={false} />;
+  }
   return <SymbolView name={symbols[name]} size={size} tintColor={t[color]} accessible={false} />;
 }
 

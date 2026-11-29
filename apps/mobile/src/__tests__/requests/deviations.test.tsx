@@ -79,6 +79,7 @@ import { RequestsApiProvider } from '../../features/requests/RequestsApiProvider
 import { RideRequestsScreen } from '../../features/requests/RideRequestsScreen';
 import { TripsScreen } from '../../features/requests/TripsScreen';
 import { type MyRideStatus, type MySeriesResult, type OwnerRequestView, type RequestsApi, type RequestTab, type RequestView, type RideRequestsPage, type TripsResult } from '../../features/requests/api';
+import { WithSafeArea } from './withSafeArea';
 
 const mockPush = jest.fn<(href: unknown) => void>();
 jest.mock('expo-router', () => ({
@@ -174,7 +175,7 @@ function start(element: ReactElement, readers: Partial<RequestsApi> = {}) {
   } as unknown as RequestsApi;
   return render(<RidesApiProvider api={ridesApi}>
     <RequestsApiProvider api={api}>{element}</RequestsApiProvider>
-  </RidesApiProvider>);
+  </RidesApiProvider>, { wrapper: WithSafeArea });
 }
 
 function startDetail(view: RequestView | OwnerRequestView = pending) {

@@ -41,6 +41,7 @@ import { createRequestsApi, type CancelMyRideInput, type CancelMyRideResult, typ
 import { RequestsApiProvider } from '../../features/requests/RequestsApiProvider';
 import { clearPendingAttempts, savePendingAttempt, type AttemptSession, type PendingAttemptInput } from '../../features/requests/pendingAttempt';
 import { dark, light } from '../../theme';
+import { WithSafeArea } from './withSafeArea';
 
 type FocusEffect = () => void | (() => void);
 let mockFocus: FocusEffect | undefined;
@@ -143,6 +144,7 @@ function fixture(upcoming = page(), past = page(), series: MySeriesResult = { se
     ...api,
     start: (overrides: Partial<RequestsApi> = {}) => render(
       <RequestsApiProvider api={{ ...api, ...overrides } as unknown as RequestsApi}><TripsScreen /></RequestsApiProvider>,
+      { wrapper: WithSafeArea },
     ),
   };
 }

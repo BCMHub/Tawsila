@@ -49,6 +49,7 @@ import { RequestDetailScreen } from '../../features/requests/RequestDetailScreen
 import { RequestsError, type DecideResult, type OwnerRequestView, type RequestDecision, type RequestsApi, type RequestView, type RiderCancelReason } from '../../features/requests/api';
 import { RequestsApiProvider } from '../../features/requests/RequestsApiProvider';
 import * as theme from '../../theme';
+import { WithSafeArea } from './withSafeArea';
 
 const mockPush = jest.fn<(href: unknown) => void>();
 const mockReplace = jest.fn<(href: unknown) => void>();
@@ -146,6 +147,7 @@ function fixture(view: RequestView | OwnerRequestView = riderRequest()) {
       <RidesApiProvider api={ridesApi}>
         <RequestsApiProvider api={requestsApi}><RequestDetailScreen requestId="req-1" /></RequestsApiProvider>
       </RidesApiProvider>,
+      { wrapper: WithSafeArea },
     ),
   };
 }

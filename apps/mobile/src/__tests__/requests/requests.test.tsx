@@ -33,6 +33,7 @@ import { RideRequestsScreen } from '../../features/requests/RideRequestsScreen';
 import { type DecideResult, type OwnerRequestView, type RequestsApi, type RideRequestsPage } from '../../features/requests/api';
 import { RequestsApiProvider } from '../../features/requests/RequestsApiProvider';
 import * as theme from '../../theme';
+import { WithSafeArea } from './withSafeArea';
 
 const mockPush = jest.fn<(href: unknown) => void>();
 
@@ -93,6 +94,7 @@ function fixture(initial: RideRequestsPage) {
     listRideRequests, decideRequest,
     start: () => render(
       <RequestsApiProvider api={api}><RideRequestsScreen rideId="ride-1" /></RequestsApiProvider>,
+      { wrapper: WithSafeArea },
     ),
   };
 }

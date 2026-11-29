@@ -184,7 +184,6 @@ export const strings = {
     openWhatsApp: 'Open WhatsApp',
     developmentLink: 'Development link',
     shareError: 'We could not open sharing. Try again.',
-    close: 'Close',
     notVerifiedTitle: 'Verify your phone to post rides',
     notVerifiedBody: 'Posting is open to members with a verified phone number. Phone verification is coming to Tawsila soon.',
     errors: {

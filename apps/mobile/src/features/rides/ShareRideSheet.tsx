@@ -63,8 +63,6 @@ export function ShareRideSheet({ message, developmentLink, link, onClose }: {
     disabled={busy || closing} onPress={() => void openWhatsApp()} />;
 
   if (onClose) return <SheetFrame title={copy.shareTitle} testID="share-sheet" onDismiss={onClose} dismissDisabled={busy}
-    headerAction={(dismiss, closing) => <RideButton label={copy.close} variant="text" compact
-      disabled={busy || closing} onPress={dismiss} />}
     footer={(_, closing) => <CtaBar>{shareButton(closing)}</CtaBar>}>
     {content}
   </SheetFrame>;

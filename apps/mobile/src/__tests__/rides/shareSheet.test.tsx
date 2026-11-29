@@ -9,7 +9,7 @@ import { WithSafeArea } from '../requests/withSafeArea';
 const message = 'Arabic عربي & ? # +\nMaadi → New Cairo';
 afterEach(() => { jest.restoreAllMocks(); jest.useRealTimers(); });
 
-test('the modal share sheet has a gesture region and Close waits for the exit animation', async () => {
+test('the modal share sheet has no Close button and scrim dismissal waits for the exit animation', async () => {
   jest.useFakeTimers();
   const timing = Animated.timing;
   // Run the actual animation on the JS driver so Jest can advance its frames.
@@ -22,7 +22,8 @@ test('the modal share sheet has a gesture region and Close waits for the exit an
   expect(container.queryAll(node => node.type === 'Modal')).toHaveLength(1);
   const header = within(screen.getByTestId('share-sheet-gesture'));
   expect(header.getByRole('header', { name: 'Share this ride' })).toBeTruthy();
-  await fireEvent.press(header.getByRole('button', { name: 'Close' }));
+  expect(screen.queryByRole('button', { name: 'Close' })).toBeNull();
+  await fireEvent.press(screen.getByTestId('share-sheet-scrim', { includeHiddenElements: true }));
 
   await act(() => { jest.advanceTimersByTime(199); });
   expect(onClose).not.toHaveBeenCalled();
@@ -40,19 +41,15 @@ test('Open WhatsApp URL-encodes the whole message exactly once', async () => {
   const opening = new Promise<void>(resolve => { finishOpening = resolve; });
   const open = jest.spyOn(Linking, 'openURL').mockReturnValue(opening);
   await render(<ShareRideSheet message={message} developmentLink={false} onClose={jest.fn()} />, { wrapper: WithSafeArea });
-  const close = screen.getByRole('button', { name: 'Close' });
   const share = screen.getByRole('button', { name: 'Open WhatsApp' });
 
-  expect(close).toBeEnabled();
   await fireEvent.press(share);
   expect(open).toHaveBeenCalledWith(`https://wa.me/?text=${encodeURIComponent(message)}`);
   expect(open).toHaveBeenCalledTimes(1);
   expect(share).toBeDisabled();
-  expect(close).toBeDisabled();
 
   await act(finishOpening);
   expect(share).toBeEnabled();
-  expect(close).toBeEnabled();
 });
 test('opening failure falls back to the system share with identical text and no visible error', async () => {
  jest.spyOn(Linking, 'openURL').mockRejectedValue(Error('unavailable')); const share = jest.spyOn(Share, 'share').mockResolvedValue({ action: Share.sharedAction, activityType: undefined });

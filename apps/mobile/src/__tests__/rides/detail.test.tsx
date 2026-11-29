@@ -1,10 +1,11 @@
 import { expect, jest, test } from '@jest/globals';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen, within } from '@testing-library/react-native';
 import { ListRideRoute } from '../../features/rides/RideDetailRoute';
 import { RidesApiProvider } from '../../features/rides/RidesApiProvider';
 import type { RideProjection, RidesApi } from '../../features/rides/api';
 import type { MyRideStatus, RequestsApi } from '../../features/requests/api';
 import { RequestsApiProvider } from '../../features/requests/RequestsApiProvider';
+import { WithSafeArea } from '../requests/withSafeArea';
 
 jest.mock('expo-router', () => ({
  useFocusEffect: () => {},
@@ -32,7 +33,7 @@ async function start(statusRide = ride) {
  } as unknown as RequestsApi;
  return render(<RidesApiProvider api={ridesApi}>
   <RequestsApiProvider api={requestsApi}><ListRideRoute /></RequestsApiProvider>
- </RidesApiProvider>);
+ </RidesApiProvider>, { wrapper: WithSafeArea });
 }
 
 test('D2 shows route, owner privacy details and only approved actions', async () => {
@@ -44,7 +45,8 @@ test('D2 shows route, owner privacy details and only approved actions', async ()
  expect(screen.queryByRole('button', { name: 'More options' })).toBeNull();
  await fireEvent.press(share);
  // Spec 7 line 404 keeps Share usable for this available ride status.
- expect(screen.getByRole('button', { name: 'Open WhatsApp' })).toBeTruthy(); // TAW-30 T7 checkpoint
+ const sheet = within(screen.getByTestId('share-sheet'));
+ expect(sheet.getByRole('button', { name: 'Open WhatsApp' })).toBeTruthy(); // TAW-30 T7 checkpoint
 });
 test('full detail shows the D4a banner and does not offer sharing', async () => {
  await start({ ...ride, state: 'full', seats_left: 0 });

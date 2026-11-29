@@ -153,10 +153,11 @@ const nativeDriver = Platform.OS !== 'web';
 const sheetEntrance = { duration: 240, useNativeDriver: nativeDriver };
 const sheetExit = { duration: 200, useNativeDriver: nativeDriver };
 
-export function SheetFrame({ title, subtitle, footer, dismissDisabled, onDismiss, testID, children }:
+export function SheetFrame({ title, subtitle, headerAction, footer, dismissDisabled, onDismiss, testID, children }:
   PropsWithChildren<{
     title: string;
     subtitle?: string;
+    headerAction?: (dismiss: () => void, closing: boolean) => ReactNode;
     footer: (dismiss: () => void, closing: boolean) => ReactNode;
     dismissDisabled: boolean;
     onDismiss: () => void;
@@ -221,6 +222,11 @@ export function SheetFrame({ title, subtitle, footer, dismissDisabled, onDismiss
     onPanResponderTerminate: springBack,
   }), [closing, dismiss, dismissDisabled, springBack, translateY]);
 
+  const heading = <>
+    <RideText kind="title2" header>{title}</RideText>
+    {subtitle && <RideText kind="subheadline" muted>{subtitle}</RideText>}
+  </>;
+
   return <Modal transparent animationType="none" presentationStyle="overFullScreen" onShow={enter} onRequestClose={dismiss}>
     <SafeAreaProvider style={styles.overlay}>
       <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: theme['overlay/scrim'], opacity }]}>
@@ -236,9 +242,11 @@ export function SheetFrame({ title, subtitle, footer, dismissDisabled, onDismiss
             <View style={styles.handleRow}>
               <View testID={`${testID}-handle`} style={[styles.handle, { backgroundColor: theme['label/quaternary'] }]} />
             </View>
-            <View style={styles.header}>
-              <RideText kind="title2" header>{title}</RideText>
-              {subtitle && <RideText kind="subheadline" muted>{subtitle}</RideText>}
+            <View style={[styles.header, headerAction && styles.headerWithAction]}>
+              {headerAction ? <>
+                <View style={styles.headerCopy}>{heading}</View>
+                {headerAction(dismiss, closing)}
+              </> : heading}
             </View>
           </View>
           <ScrollView bounces={false} overScrollMode="never" style={styles.scroll}>
@@ -332,6 +340,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing['space/20'], paddingTop: spacing['space/4'], paddingBottom: spacing['space/8'],
     gap: spacing['space/4'],
   },
+  headerWithAction: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  headerCopy: { flex: 1, gap: spacing['space/4'] },
   scroll: { flexGrow: 0, flexShrink: 1 },
   body: {
     paddingHorizontal: spacing['space/16'], paddingTop: spacing['space/4'], paddingBottom: spacing['space/8'],

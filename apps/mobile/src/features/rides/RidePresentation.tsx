@@ -6,6 +6,7 @@ import { RideText, rideStyles } from './RideScreen';
 
 const symbols = {
   pin: { ios: 'mappin.circle', android: 'location_on', web: 'location_on' },
+  mapPin: { ios: 'mappin', android: 'location_on', web: 'location_on' },
   down: { ios: 'chevron.down', android: 'expand_more', web: 'expand_more' },
   forward: { ios: 'chevron.forward', android: 'chevron_right', web: 'chevron_right' },
   bell: { ios: 'bell', android: 'notifications', web: 'notifications' },

@@ -175,12 +175,12 @@ function CancelSheetContent({ target, onClose, onCancelled }: Props) {
 
   return <SheetFrame testID="cancel-sheet" title={title} subtitle={subtitle}
     dismissDisabled={busy} onDismiss={close}
-    footer={<CtaBar>
-      {choosingDays && <DestructiveButton label={selectedDayLabel} disabled={!chosenIds.length}
+    footer={(dismiss, closing) => <CtaBar>
+      {choosingDays && <DestructiveButton label={selectedDayLabel} disabled={!chosenIds.length || closing}
         onPress={() => setStage('reason')} />}
       {stage === 'reason' && !blocked && <DestructiveButton testID="cancel-sheet-submit"
-        label={confirmLabel} busy={busy} disabled={!canSubmit || !reason || busy} onPress={() => void submit()} />}
-      <PlainButton label={keepLabel} disabled={busy} onPress={close} />
+        label={confirmLabel} busy={busy} disabled={!canSubmit || !reason || busy || closing} onPress={() => void submit()} />}
+      <PlainButton label={keepLabel} disabled={busy || closing} onPress={dismiss} outlined />
     </CtaBar>}>
     {error && <Banner text={error} tone="warning" />}
     {weekdays && !blocked && <View style={rideStyles.stack}>

@@ -40,12 +40,13 @@
 import { afterEach, expect, jest, test } from '@jest/globals';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import type { ComponentProps } from 'react';
-import { PanResponder, type GestureResponderEvent, type PanResponderGestureState } from 'react-native';
+import { Animated, PanResponder, type GestureResponderEvent, type PanResponderGestureState } from 'react-native';
 import * as theme from '../../theme';
 import type { RideProjection } from '../../features/rides/api';
 import { CancelSheet } from '../../features/requests/CancelSheet';
 import { RequestsError, type CancelMyRideInput, type CancelMyRideResult, type MySeriesResult, type OwnerCancelReason, type RequestView, type RequestsApi, type RideRequestsPage, type RiderCancelReason } from '../../features/requests/api';
 import { RequestsApiProvider } from '../../features/requests/RequestsApiProvider';
+import { PinBox } from '../../features/requests/RequestUi';
 
 const first = { ride_id: 'ride-1', ride_date: '2026-11-22', departure_time: '07:30', seats_taken: 2 };
 const second = { ...first, ride_id: 'ride-2', ride_date: '2026-11-23', seats_taken: 0 };
@@ -140,7 +141,10 @@ function expectOnlyOwnerReasons(sheet: ReturnType<typeof within>) {
   expect(sheet.queryByText('The owner changed the plan')).toBeNull();
 }
 
-afterEach(() => { jest.restoreAllMocks(); });
+afterEach(() => {
+  jest.restoreAllMocks();
+  jest.useRealTimers();
+});
 
 const auditNote = 'No penalty; the reason and time are recorded.';
 
@@ -362,6 +366,7 @@ test('5.6 step 4 F65 / 5.7 / 7 lines 427–428 / 11.4 refetches a stopped series
 });
 
 test('R9a shows the grab handle, header, unselected reasons and pinned actions without scope or Close', async () => {
+  jest.useFakeTimers();
   const f = fixture();
   await f.start(riderTarget);
   const sheet = within(await screen.findByTestId('cancel-sheet'));
@@ -380,12 +385,14 @@ test('R9a shows the grab handle, header, unselected reasons and pinned actions w
   expect(sheet.getByRole('radio', { name: 'Change of plans', checked: true, selected: true })).toBeTruthy();
   expect(sheet.getByRole('button', { name: 'Cancel my seat' })).toBeEnabled();
   await fireEvent.press(sheet.getByRole('button', { name: 'Keep my seat' }));
-  expect(f.onClose).toHaveBeenCalledTimes(1);
+  expect(f.onClose).not.toHaveBeenCalled();
+  await waitFor(() => expect(f.onClose).toHaveBeenCalledTimes(1));
   expect(f.onCancelled).not.toHaveBeenCalled();
   expect(f.cancelMySeat).not.toHaveBeenCalled();
 });
 
-test('the owner can tap the scrim to close with a reason selected without confirming', async () => {
+test.each(['scrim', 'Android back'] as const)('%s closes without confirming even with a reason selected', async (source) => {
+  jest.useFakeTimers();
   const f = fixture();
   await f.start(ownerTarget);
   const sheet = within(await screen.findByTestId('cancel-sheet'));
@@ -394,14 +401,19 @@ test('the owner can tap the scrim to close with a reason selected without confir
   await fireEvent.press(sheet.getByRole('radio', { name: 'Change of plans' }));
   expect(sheet.getByRole('button', { name: 'Keep the ride' })).toBeEnabled();
   expect(sheet.queryByText('Close')).toBeNull();
-  await fireEvent.press(screen.getByTestId('cancel-sheet-scrim', { includeHiddenElements: true }));
+  if (source === 'scrim') {
+    await fireEvent.press(screen.getByTestId('cancel-sheet-scrim', { includeHiddenElements: true }));
+  } else {
+    await fireEvent(screen.root!, 'requestClose');
+  }
 
-  expect(f.onClose).toHaveBeenCalledTimes(1);
+  expect(f.onClose).not.toHaveBeenCalled();
+  await waitFor(() => expect(f.onClose).toHaveBeenCalledTimes(1));
   expect(f.onCancelled).not.toHaveBeenCalled();
   expect(f.cancelMyRide).not.toHaveBeenCalled();
 });
 
-test('Keep, scrim, swipe and another confirmation are ignored during an in-flight cancel', async () => {
+test('Keep, scrim, Android back, swipe and another confirmation are ignored during an in-flight cancel', async () => {
   const responder = jest.spyOn(PanResponder, 'create');
   const f = fixture();
   let finishCancel!: (request: RequestView) => void;
@@ -415,6 +427,7 @@ test('Keep, scrim, swipe and another confirmation are ignored during an in-fligh
   expect(sheet.getByRole('button', { name: 'Keep my seat' })).toBeDisabled();
   await fireEvent.press(sheet.getByRole('button', { name: 'Keep my seat' }));
   await fireEvent.press(screen.getByTestId('cancel-sheet-scrim', { includeHiddenElements: true }));
+  await fireEvent(screen.root!, 'requestClose');
   const [pan] = responder.mock.lastCall!;
   expect(pan.onStartShouldSetPanResponder?.(gestureEvent, downwardSwipe)).toBe(false);
   expect(pan.onMoveShouldSetPanResponder?.(gestureEvent, downwardSwipe)).toBe(false);
@@ -452,6 +465,11 @@ function headerTouch(x: number, y: number, timeStamp: number) {
 }
 
 test('only a qualifying swipe on the handle or header closes without confirming', async () => {
+  jest.useFakeTimers();
+  const springAnimation = Animated.spring;
+  // The native Jest driver reports completion without rendering animation frames.
+  const spring = jest.spyOn(Animated, 'spring').mockImplementation((value, config) =>
+    springAnimation(value, { ...config, useNativeDriver: false }));
   const f = fixture();
   await f.start(riderTarget);
   const sheet = screen.getByTestId('cancel-sheet');
@@ -468,15 +486,20 @@ test('only a qualifying swipe on the handle or header closes without confirming'
     expect(header.props.onStartShouldSetResponder(start)).toBe(true);
     await fireEvent(header, 'responderGrant', start);
     await fireEvent(header, 'responderMove', move);
+    expect(sheet).toHaveStyle({ transform: [{ translateY: Math.max(0, dy) }] });
     await fireEvent(header, 'responderRelease', move);
   }
 
   await swipe(2, 39);
+  expect(spring).toHaveBeenCalledWith(expect.any(Animated.Value), expect.objectContaining({ toValue: 0 }));
+  await waitFor(() => expect(sheet).toHaveStyle({ transform: [{ translateY: 0 }] }));
+  expect(f.onClose).not.toHaveBeenCalled();
   await swipe(2, -60);
   await swipe(65, 60);
   expect(f.onClose).not.toHaveBeenCalled();
   await swipe(2, 40);
-  expect(f.onClose).toHaveBeenCalledTimes(1);
+  expect(f.onClose).not.toHaveBeenCalled();
+  await waitFor(() => expect(f.onClose).toHaveBeenCalledTimes(1));
   expect(f.onCancelled).not.toHaveBeenCalled();
   expect(f.cancelMySeat).not.toHaveBeenCalled();
 });
@@ -491,9 +514,21 @@ test.each([
     await f.start(riderTarget);
     const sheet = await screen.findByTestId('cancel-sheet');
     const content = within(sheet);
+    const keep = content.getByRole('button', { name: 'Keep my seat' });
+    const confirm = content.getByRole('button', { name: 'Cancel my seat' });
     expect(sheet).toHaveStyle({ backgroundColor: tokens[surface] });
-    expect(content.getByRole('button', { name: 'Keep my seat' }).parent)
-      .toHaveStyle({ backgroundColor: tokens[surface] });
+    expect(keep.parent).toHaveStyle({ backgroundColor: tokens[surface] });
+    expect(keep).toHaveStyle({ borderWidth: 1, borderColor: tokens['brand/primary'], borderRadius: 999, minHeight: 52 });
+    expect(confirm).toHaveStyle({ minHeight: 52 });
     expect(content.getByRole('radio', { name: 'Change of plans' }).parent)
       .toHaveStyle({ backgroundColor: tokens[cardSurface] });
   });
+
+test.each([
+  ['dark', theme.dark, 'bg/elevated-2'],
+  ['light', theme.light, 'fill/tertiary'],
+] as const)('PinBox uses the %s fill', async (_scheme, tokens, fill) => {
+  jest.spyOn(theme, 'useTheme').mockReturnValue(tokens);
+  await render(<PinBox title="Gate 2" />);
+  expect(screen.getByText('Gate 2').parent?.parent).toHaveStyle({ backgroundColor: tokens[fill] });
+});

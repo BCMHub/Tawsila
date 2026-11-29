@@ -1,11 +1,11 @@
 import { SymbolView } from 'expo-symbols';
-import { createContext, Fragment, useContext, useMemo, type PropsWithChildren, type ReactNode } from 'react';
-import { ActivityIndicator, Modal, PanResponder, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { createContext, Fragment, useCallback, useContext, useEffect, useEffectEvent, useMemo, useState, type PropsWithChildren, type ReactNode } from 'react';
+import { ActivityIndicator, Animated, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Icon } from '../../components/Icon';
 import { strings } from '../../strings';
 import { dark, radius, spacing, useTheme } from '../../theme';
-import { RideDivider, RideSymbol } from '../rides/RidePresentation';
+import { RideSymbol } from '../rides/RidePresentation';
 import { RideCard, RideSegments, RideText } from '../rides/RideScreen';
 
 const actionHeight = spacing['space/40'] + spacing['space/12'];
@@ -27,15 +27,15 @@ type ButtonProps = {
   testID?: string;
 };
 
-function ActionButton({ label, onPress, disabled = false, busy, testID, destructive, accessibilityLabel }:
-  ButtonProps & { destructive?: boolean; accessibilityLabel?: string }) {
+function ActionButton({ label, onPress, disabled = false, busy, testID, destructive, outlined, accessibilityLabel }:
+  ButtonProps & { destructive?: boolean; outlined?: boolean; accessibilityLabel?: string }) {
   const theme = useTheme();
   return <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityState={{ disabled, busy }}
     disabled={disabled} onPress={onPress} testID={testID}
     style={[styles.button, {
       backgroundColor: destructive ? theme['system/red-tint'] : undefined,
       opacity: disabled ? 0.5 : 1,
-    }]}>
+    }, outlined && { borderWidth: 1, borderColor: theme['brand/primary'] }]}>
     <RideText kind="headline" align="center" color={destructive ? 'system/red' : 'brand/primary'}>{label}</RideText>
   </Pressable>;
 }
@@ -44,7 +44,7 @@ export function DestructiveButton(props: ButtonProps & { accessibilityLabel?: st
   return <ActionButton {...props} destructive />;
 }
 
-export function PlainButton(props: ButtonProps) {
+export function PlainButton(props: ButtonProps & { outlined?: boolean }) {
   return <ActionButton {...props} />;
 }
 
@@ -121,8 +121,8 @@ export function PinBox({ title, caption, onEdit, editDisabled }: {
   title?: string; caption?: string; onEdit?: () => void; editDisabled?: boolean;
 }) {
   const theme = useTheme();
-  return <View style={[styles.pinBox, { backgroundColor: theme['fill/tertiary'] }]}>
-    <RideSymbol name="pin" size={spacing['space/16'] + spacing['space/4'] / 2} />
+  return <View style={[styles.pinBox, { backgroundColor: theme[theme === dark ? 'bg/elevated-2' : 'fill/tertiary'] }]}>
+    <RideSymbol name="mapPin" size={spacing['space/16'] + spacing['space/4'] / 2} />
     <View style={styles.flex}>
       {title && <RideText kind="subheadlineSemibold">{title}</RideText>}
       {caption && <RideText kind="footnote" muted>{caption}</RideText>}
@@ -148,34 +148,89 @@ export function NumberedStep({ number, title, body }: { number: number; title: s
   </View>;
 }
 
+const scrimOpacity = 0.4;
+const nativeDriver = Platform.OS !== 'web';
+const sheetEntrance = { duration: 240, useNativeDriver: nativeDriver };
+const sheetExit = { duration: 200, useNativeDriver: nativeDriver };
+
 export function SheetFrame({ title, subtitle, footer, dismissDisabled, onDismiss, testID, children }:
   PropsWithChildren<{
     title: string;
     subtitle?: string;
-    footer: ReactNode;
+    footer: (dismiss: () => void, closing: boolean) => ReactNode;
     dismissDisabled: boolean;
     onDismiss: () => void;
     testID: string;
   }>) {
   const theme = useTheme();
   const surface = theme === dark ? 'bg/elevated' : 'bg/base';
-  const dismissPan = useMemo(() => PanResponder.create({
-    onStartShouldSetPanResponder: (_, { numberActiveTouches }) => !dismissDisabled && numberActiveTouches === 1,
-    onMoveShouldSetPanResponder: (_, { dx, dy, numberActiveTouches }) =>
-      !dismissDisabled && numberActiveTouches === 1
-      && dy > spacing['space/12'] && dy > Math.abs(dx),
-    onPanResponderRelease: (_, { dx, dy }) => {
-      if (!dismissDisabled && dy >= spacing['space/40'] && dy > Math.abs(dx)) onDismiss();
-    },
-  }), [dismissDisabled, onDismiss]);
+  const { height } = useWindowDimensions();
+  const [translateY] = useState(() => new Animated.Value(height));
+  const [opacity] = useState(() => new Animated.Value(0));
+  const [closing, setClosing] = useState(false);
+  const finishDismiss = useEffectEvent(onDismiss);
 
-  return <Modal transparent animationType="slide" presentationStyle="overFullScreen" onRequestClose={onDismiss}>
+  useEffect(() => () => {
+    translateY.stopAnimation();
+    opacity.stopAnimation();
+  }, [translateY, opacity]);
+
+  function enter() {
+    if (closing) return;
+    Animated.timing(translateY, { ...sheetEntrance, toValue: 0 }).start();
+    Animated.timing(opacity, { ...sheetEntrance, toValue: scrimOpacity }).start();
+  }
+
+  const dismiss = useCallback(() => {
+    if (!dismissDisabled) setClosing(true);
+  }, [dismissDisabled]);
+
+  useEffect(() => {
+    if (!closing) return;
+    const exit = Animated.parallel([
+      Animated.timing(translateY, { ...sheetExit, toValue: height }),
+      Animated.timing(opacity, { ...sheetExit, toValue: 0 }),
+    ]);
+    exit.start(({ finished }) => {
+      if (finished) finishDismiss();
+    });
+    return () => exit.stop();
+  }, [closing, height, opacity, translateY]);
+
+  const springBack = useCallback(() => {
+    if (closing) return;
+    Animated.spring(translateY, {
+      toValue: 0, overshootClamping: true, useNativeDriver: nativeDriver,
+    }).start();
+  }, [closing, translateY]);
+
+  const dismissPan = useMemo(() => PanResponder.create({
+    onStartShouldSetPanResponder: (_, { numberActiveTouches }) =>
+      !dismissDisabled && !closing && numberActiveTouches === 1,
+    onMoveShouldSetPanResponder: (_, { dx, dy, numberActiveTouches }) =>
+      !dismissDisabled && !closing && numberActiveTouches === 1
+      && dy > spacing['space/12'] && dy > Math.abs(dx),
+    onPanResponderGrant: () => translateY.stopAnimation(),
+    onPanResponderMove: (_, { dy }) => {
+      if (!dismissDisabled && !closing) translateY.setValue(Math.max(0, dy));
+    },
+    onPanResponderRelease: (_, { dx, dy }) => {
+      if (!dismissDisabled && dy >= spacing['space/40'] && dy > Math.abs(dx)) dismiss();
+      else springBack();
+    },
+    onPanResponderTerminate: springBack,
+  }), [closing, dismiss, dismissDisabled, springBack, translateY]);
+
+  return <Modal transparent animationType="none" presentationStyle="overFullScreen" onShow={enter} onRequestClose={dismiss}>
     <View style={styles.overlay}>
-      <Pressable testID={`${testID}-scrim`} accessible={false} focusable={false} importantForAccessibility="no"
-        disabled={dismissDisabled} onPress={onDismiss}
-        style={[StyleSheet.absoluteFill, { backgroundColor: theme['overlay/scrim'], opacity: 0.4 }]} />
-      <View testID={testID} accessibilityViewIsModal
-        style={[styles.sheet, { backgroundColor: theme[surface] }]}>
+      <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: theme['overlay/scrim'], opacity }]}>
+        <Pressable testID={`${testID}-scrim`} accessible={false} focusable={false} importantForAccessibility="no"
+          disabled={dismissDisabled || closing} onPress={dismiss} style={StyleSheet.absoluteFill} />
+      </Animated.View>
+      <Animated.View testID={testID} accessibilityViewIsModal
+        style={[styles.sheet, {
+          backgroundColor: theme[surface], transform: [{ translateY }], pointerEvents: closing ? 'none' : 'auto',
+        }]}>
         <SheetSurface.Provider value={surface}>
           <View testID={`${testID}-gesture`} {...dismissPan.panHandlers}>
             <View style={styles.handleRow}>
@@ -189,9 +244,9 @@ export function SheetFrame({ title, subtitle, footer, dismissDisabled, onDismiss
           <ScrollView bounces={false} overScrollMode="never" style={styles.scroll}>
             <View style={styles.body}>{children}</View>
           </ScrollView>
-          {footer}
+          {footer(dismiss, closing)}
         </SheetSurface.Provider>
-      </View>
+      </Animated.View>
     </View>
   </Modal>;
 }
@@ -229,11 +284,14 @@ export function ChoiceListCard<T extends string>({ options, isChecked, onChange,
   { options: readonly Option<T>[]; isChecked: (value: T) => boolean; onChange: (value: T) => void; role?: 'radio' | 'checkbox' }) {
   const theme = useTheme();
   const sheetSurface = useContext(SheetSurface);
-  return <View style={[styles.card, { backgroundColor: theme[sheetSurface === 'bg/elevated' ? 'bg/elevated-2' : 'bg/elevated'] }]}>
+  const raised = sheetSurface === 'bg/elevated';
+  return <View style={[styles.card, { backgroundColor: theme[raised ? 'bg/elevated-2' : 'bg/elevated'] }]}>
     {options.map(({ value, label }, index) => {
       const checked = isChecked(value);
       return <Fragment key={value}>
-        {index > 0 && <RideDivider />}
+        {index > 0 && <View style={{
+          height: StyleSheet.hairlineWidth, backgroundColor: theme[raised ? 'label/tertiary' : 'separator'],
+        }} />}
         <Pressable accessibilityRole={role} accessibilityLabel={label}
           accessibilityState={role === 'radio' ? { checked, selected: checked } : { checked, disabled: false }}
           onPress={() => onChange(value)} style={styles.choiceRow}>

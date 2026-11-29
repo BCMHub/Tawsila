@@ -90,8 +90,8 @@ export function RequestSeatForm({ ride, seatsLeft, draft, changeDraft, locked }:
     </SectionCard>
     <SectionCard title={copy.pickupPreference}>
       {name && note !== null && <RideText kind="footnote" muted>{copy.pickupHelper(name)}</RideText>}
-      <PinBox title={suggestion || note || (name && copy.suggestPickup(name))}
-        caption={suggestion ? copy.yourSuggestion : name && note ? copy.driverPickupNote(name) : undefined}
+      <PinBox title={suggestion || note || (name && copy.suggestPickupTitle(name))}
+        caption={suggestion ? copy.yourSuggestion : name && (note ? copy.driverPickupNote(name) : copy.suggestPickupCaption)}
         onEdit={() => changeDraft({ editingPickup: true })} editDisabled={locked} />
       {editing && <>
         <TextField label={copy.pickupPreference} value={draft.pickupText} maxLength={pickupLimit} editable={!locked}

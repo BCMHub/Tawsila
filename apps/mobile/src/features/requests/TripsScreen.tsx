@@ -1,6 +1,6 @@
 import { router, useFocusEffect } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LoadingState } from '../../components/States';
@@ -67,17 +67,17 @@ function openTrip(item: TripItem) {
   }
 }
 
-function TripStatusPill({ item, elevated }: { item: TripItem; elevated?: boolean }) {
+function tripStatus(item: TripItem, elevated = false): ComponentProps<typeof RideStatusPill> {
   if (item.type === 'drive') {
     const driving = isNext(item);
-    return <RideStatusPill label={driving ? copy.tripDriving : driveLabel(item)} open={driving}
-      variant={elevated ? 'elevated' : undefined} />;
+    return { label: driving ? copy.tripDriving : driveLabel(item), open: driving,
+      variant: elevated ? 'elevated' : undefined };
   }
   const { request } = item;
   const pending = request.state === 'pending';
   const confirmed = request.state === 'accepted' && request.hold?.state === 'confirmed';
-  return <RideStatusPill label={pending ? copy.tripPending : confirmed ? copy.tripConfirmed : tripLabel(request)}
-    open={confirmed} variant={elevated ? 'elevated' : pending ? 'pending' : undefined} />;
+  return { label: pending ? copy.tripPending : confirmed ? copy.tripConfirmed : tripLabel(request),
+    open: confirmed, variant: elevated ? 'elevated' : pending ? 'pending' : undefined };
 }
 
 function TripCardHeader({ title, subtitle, initials, status }: {
@@ -99,6 +99,7 @@ function TripRow({ item }: { item: TripItem }) {
   const date = formatRideDate(ride.ride_date);
   const time = formatRideTime(ride.departure_time);
   const label = item.type === 'trip' ? tripLabel(item.request) : driveLabel(item);
+  const status = tripStatus(item);
   const footer = item.type === 'drive'
     ? [driveSeats(item), item.pending_count > 0 ? copy.tripRequests(item.pending_count) : null].filter(Boolean).join(' · ')
     : request?.state === 'pending' ? copy.waitingForReply(firstName(request.driver.display)) : label;
@@ -108,8 +109,8 @@ function TripRow({ item }: { item: TripItem }) {
     onPress={() => openTrip(item)}>
     <SectionCard>
       <TripCardHeader title={rides.toDestination(ride.to_name)} subtitle={`${date} · ${time}`}
-        initials={request?.driver.initials ?? ride.owner_initials} status={<TripStatusPill item={item} />} />
-      <RideText kind="footnote" muted>{footer}</RideText>
+        initials={request?.driver.initials ?? ride.owner_initials} status={<RideStatusPill {...status} />} />
+      {footer !== status.label && <RideText kind="footnote" muted>{footer}</RideText>}
     </SectionCard>
   </Pressable>;
 }
@@ -127,7 +128,7 @@ function NextRide({ item }: { item: TripItem }) {
       <View style={rideStyles.grow}>
         <RideText kind="footnoteSemibold" color="brand/on-primary" header>{copy.nextRide}</RideText>
       </View>
-      <View style={styles.status}><TripStatusPill item={item} elevated /></View>
+      <View style={styles.status}><RideStatusPill {...tripStatus(item, true)} /></View>
     </View>
     <RideText kind="title2" color="brand/on-primary">{ride.from_name} → {ride.to_name}</RideText>
     <RideText kind="subheadline" color="brand/on-primary">{date} · {time} · {detail}</RideText>

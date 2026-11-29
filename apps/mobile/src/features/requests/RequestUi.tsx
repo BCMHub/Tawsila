@@ -1,5 +1,5 @@
 import { SymbolView } from 'expo-symbols';
-import { Fragment, useMemo, useRef, type PropsWithChildren, type ReactNode } from 'react';
+import { createContext, Fragment, useContext, useMemo, type PropsWithChildren, type ReactNode } from 'react';
 import { ActivityIndicator, Modal, PanResponder, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Icon } from '../../components/Icon';
@@ -9,10 +9,12 @@ import { RideDivider, RideSymbol } from '../rides/RidePresentation';
 import { RideCard, RideSegments, RideText } from '../rides/RideScreen';
 
 const actionHeight = spacing['space/40'] + spacing['space/12'];
+const SheetSurface = createContext<'bg/base' | 'bg/elevated'>('bg/base');
 
 export function CtaBar({ children }: PropsWithChildren) {
   const theme = useTheme();
-  return <SafeAreaView edges={['bottom']} style={[styles.ctaBar, { backgroundColor: theme['bg/base'] }]}>
+  const surface = useContext(SheetSurface);
+  return <SafeAreaView edges={['bottom']} style={[styles.ctaBar, { backgroundColor: theme[surface] }]}>
     {children}
   </SafeAreaView>;
 }
@@ -146,23 +148,21 @@ export function NumberedStep({ number, title, body }: { number: number; title: s
   </View>;
 }
 
-export function SheetFrame({ title, subtitle, headerAction, footer, dismissDisabled, onDismiss, testID, children }:
+export function SheetFrame({ title, subtitle, footer, dismissDisabled, onDismiss, testID, children }:
   PropsWithChildren<{
     title: string;
     subtitle?: string;
-    headerAction?: ReactNode;
     footer: ReactNode;
     dismissDisabled: boolean;
     onDismiss: () => void;
     testID: string;
   }>) {
   const theme = useTheme();
-  const scrollOffset = useRef(0);
-  const startedInScrolledContent = useRef(false);
-  // eslint-disable-next-line react-hooks/refs -- PanResponder stores callbacks to invoke on touch events.
+  const surface = theme === dark ? 'bg/elevated' : 'bg/base';
   const dismissPan = useMemo(() => PanResponder.create({
-    onMoveShouldSetPanResponderCapture: (_, { dx, dy, numberActiveTouches }) =>
-      !dismissDisabled && !startedInScrolledContent.current && numberActiveTouches === 1
+    onStartShouldSetPanResponder: (_, { numberActiveTouches }) => !dismissDisabled && numberActiveTouches === 1,
+    onMoveShouldSetPanResponder: (_, { dx, dy, numberActiveTouches }) =>
+      !dismissDisabled && numberActiveTouches === 1
       && dy > spacing['space/12'] && dy > Math.abs(dx),
     onPanResponderRelease: (_, { dx, dy }) => {
       if (!dismissDisabled && dy >= spacing['space/40'] && dy > Math.abs(dx)) onDismiss();
@@ -175,33 +175,22 @@ export function SheetFrame({ title, subtitle, headerAction, footer, dismissDisab
         disabled={dismissDisabled} onPress={onDismiss}
         style={[StyleSheet.absoluteFill, { backgroundColor: theme['overlay/scrim'], opacity: 0.4 }]} />
       <View testID={testID} accessibilityViewIsModal
-        style={[styles.sheet, { backgroundColor: theme[theme === dark ? 'bg/elevated' : 'bg/base'] }]}
-        {...dismissPan.panHandlers}
-        onStartShouldSetResponderCapture={event => {
-          startedInScrolledContent.current = false;
-          return dismissPan.panHandlers.onStartShouldSetResponderCapture(event);
-        }}>
-        <View style={styles.handleRow}>
-          <View testID={`${testID}-handle`} style={[styles.handle, { backgroundColor: theme['label/quaternary'] }]} />
-        </View>
-        <View style={styles.header}>
-          <View style={styles.titleRow}>
-            <View style={styles.flex}><RideText kind="title2" header>{title}</RideText></View>
-            {headerAction}
+        style={[styles.sheet, { backgroundColor: theme[surface] }]}>
+        <SheetSurface.Provider value={surface}>
+          <View testID={`${testID}-gesture`} {...dismissPan.panHandlers}>
+            <View style={styles.handleRow}>
+              <View testID={`${testID}-handle`} style={[styles.handle, { backgroundColor: theme['label/quaternary'] }]} />
+            </View>
+            <View style={styles.header}>
+              <RideText kind="title2" header>{title}</RideText>
+              {subtitle && <RideText kind="subheadline" muted>{subtitle}</RideText>}
+            </View>
           </View>
-          {subtitle && <RideText kind="subheadline" muted>{subtitle}</RideText>}
-        </View>
-        <ScrollView bounces={false} overScrollMode="never" style={styles.scroll} scrollEventThrottle={16}
-          onScroll={event => { scrollOffset.current = event.nativeEvent.contentOffset.y; }}>
-          <View style={styles.body} onStartShouldSetResponderCapture={() => {
-            // A drag that started in a scrolled list can return to the top without dismissing.
-            startedInScrolledContent.current = scrollOffset.current > 0;
-            return false;
-          }}>
-            {children}
-          </View>
-        </ScrollView>
-        {footer}
+          <ScrollView bounces={false} overScrollMode="never" style={styles.scroll}>
+            <View style={styles.body}>{children}</View>
+          </ScrollView>
+          {footer}
+        </SheetSurface.Provider>
       </View>
     </View>
   </Modal>;
@@ -239,7 +228,8 @@ export function CapsLabel({ children }: PropsWithChildren) {
 export function ChoiceListCard<T extends string>({ options, isChecked, onChange, role = 'radio' }:
   { options: readonly Option<T>[]; isChecked: (value: T) => boolean; onChange: (value: T) => void; role?: 'radio' | 'checkbox' }) {
   const theme = useTheme();
-  return <View style={[styles.card, { backgroundColor: theme['bg/elevated'] }]}>
+  const sheetSurface = useContext(SheetSurface);
+  return <View style={[styles.card, { backgroundColor: theme[sheetSurface === 'bg/elevated' ? 'bg/elevated-2' : 'bg/elevated'] }]}>
     {options.map(({ value, label }, index) => {
       const checked = isChecked(value);
       return <Fragment key={value}>
@@ -284,7 +274,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing['space/20'], paddingTop: spacing['space/4'], paddingBottom: spacing['space/8'],
     gap: spacing['space/4'],
   },
-  titleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing['space/8'] },
   scroll: { flexGrow: 0, flexShrink: 1 },
   body: {
     paddingHorizontal: spacing['space/16'], paddingTop: spacing['space/4'], paddingBottom: spacing['space/8'],

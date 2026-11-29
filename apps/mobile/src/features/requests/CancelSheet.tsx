@@ -4,7 +4,6 @@ import { Banner } from '../../components/Banner';
 import { strings } from '../../strings';
 import type { RideRepeat } from '../rides/api';
 import { formatRideDate } from '../rides/format';
-import { RideButton } from '../rides/RidePresentation';
 import { rideStyles } from '../rides/RideScreen';
 import {
   RequestsError, type CancelScope, type OwnerCancelReason, type RiderCancelReason, type RideRequestsPage,
@@ -67,7 +66,11 @@ function CancelSheetContent({ target, onClose, onCancelled }: Props) {
     : !owner || !!currentDay);
 
   function openScope(next: CancelScope) {
-    if (running.current || (stage !== 'scope' && next === scope)) return;
+    if (running.current) return;
+    if (stage !== 'scope' && next === scope) {
+      if (stage === 'reason' && next === 'chosen_days') setStage('days');
+      return;
+    }
     setScope(next);
     setSelectedDays([]);
     setOwnerReason(undefined);
@@ -172,9 +175,6 @@ function CancelSheetContent({ target, onClose, onCancelled }: Props) {
 
   return <SheetFrame testID="cancel-sheet" title={title} subtitle={subtitle}
     dismissDisabled={busy} onDismiss={close}
-    headerAction={weekdays && stage !== 'scope' && !blocked && <RideButton
-      label={strings.back} variant="text" compact disabled={busy}
-      onPress={() => setStage(stage === 'reason' && chosenWeekdays ? 'days' : 'scope')} />}
     footer={<CtaBar>
       {choosingDays && <DestructiveButton label={selectedDayLabel} disabled={!chosenIds.length}
         onPress={() => setStage('reason')} />}

@@ -308,7 +308,15 @@ test('S4 R3 trip cards show the destination, schedule, pill and footer', async (
   await fireEvent.press(screen.getByRole('button', { name: 'Past' }));
   const past = within(await screen.findByTestId('trip:req-1'));
   expect(past.getByText('To New Cairo')).toBeTruthy();
-  expect(past.getAllByText('Ride left')).toHaveLength(2);
+  expect(past.getAllByText('Ride left')).toHaveLength(1);
+});
+
+test('R3 shows Request declined once on the closed trip row', async () => {
+  await fixture(page(), page([trip(declined)])).start();
+  await fireEvent.press(screen.getByRole('button', { name: 'Past' }));
+
+  const row = within(await screen.findByTestId('trip:req-1'));
+  expect(row.getAllByText('Request declined')).toHaveLength(1);
 });
 
 test.each([

@@ -373,7 +373,8 @@ test('11.2 dev 17: R1 has no Days segment for a weekday ride', async () => {
 
 test('11.2 dev 18: R1 and R5 render their empty pickup states', async () => {
   const form = await startRequest({ ...status, ride: { ...ride, pickup_note: null } });
-  expect(await screen.findByText('No pickup point from Sherif yet. Suggest one.')).toBeTruthy();
+  expect(await screen.findByText('No pickup point from Sherif yet.')).toBeTruthy();
+  expect(screen.getByText('Suggest one.')).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Edit' })).not.toBeDisabled();
   expect(screen.queryByText(/pickup note is the meeting point/)).toBeNull();
   await form.unmount();

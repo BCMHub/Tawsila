@@ -218,6 +218,13 @@ test('5.6 step 5 / 5.7 / 11.1 R9e lets the owner choose only reader days and sub
   await fireEvent.press(sheet.getByText('Cancel 2 days'));
   expect(f.cancelMyRide).not.toHaveBeenCalled();
   expect(sheet.getByRole('button', { name: 'Cancel 2 days' })).toBeDisabled();
+  await fireEvent.press(sheet.getByRole('button', { name: 'Choose days', selected: true }));
+  expect(sheet.getByRole('checkbox', { name: 'Mon 23 Nov', checked: true })).toBeTruthy();
+  expect(sheet.getByRole('checkbox', { name: 'Tue 24 Nov', checked: true })).toBeTruthy();
+  expect(sheet.getByRole('checkbox', { name: 'Wed 25 Nov', checked: false })).toBeTruthy();
+  expect(sheet.queryByRole('radio')).toBeNull();
+  await fireEvent.press(sheet.getByRole('button', { name: 'Cancel 2 days' }));
+  expect(sheet.queryByRole('button', { name: 'Go back' })).toBeNull();
   await fireEvent.press(await sheet.findByText('Not enough riders'));
   await fireEvent.press(sheet.getByTestId('cancel-sheet-submit'));
 
@@ -409,7 +416,8 @@ test('Keep, scrim, swipe and another confirmation are ignored during an in-fligh
   await fireEvent.press(sheet.getByRole('button', { name: 'Keep my seat' }));
   await fireEvent.press(screen.getByTestId('cancel-sheet-scrim', { includeHiddenElements: true }));
   const [pan] = responder.mock.lastCall!;
-  expect(pan.onMoveShouldSetPanResponderCapture?.(gestureEvent, downwardSwipe)).toBe(false);
+  expect(pan.onStartShouldSetPanResponder?.(gestureEvent, downwardSwipe)).toBe(false);
+  expect(pan.onMoveShouldSetPanResponder?.(gestureEvent, downwardSwipe)).toBe(false);
   pan.onPanResponderRelease?.(gestureEvent, downwardSwipe);
   await fireEvent.press(sheet.getByTestId('cancel-sheet-submit'));
 
@@ -424,27 +432,68 @@ test('Keep, scrim, swipe and another confirmation are ignored during an in-fligh
 const gestureEvent = {} as GestureResponderEvent;
 const downwardSwipe = { dx: 2, dy: 60, numberActiveTouches: 1 } as PanResponderGestureState;
 
-test('a downward swipe closes without confirming, while an upward swipe does not', async () => {
-  const responder = jest.spyOn(PanResponder, 'create');
+function headerTouch(x: number, y: number, timeStamp: number) {
+  return {
+    nativeEvent: { touches: [{}] },
+    touchHistory: {
+      numberActiveTouches: 1,
+      indexOfSingleActiveTouch: 0,
+      mostRecentTimeStamp: timeStamp,
+      touchBank: [{
+        touchActive: true,
+        currentPageX: x,
+        currentPageY: y,
+        currentTimeStamp: timeStamp,
+        previousPageX: 0,
+        previousPageY: 0,
+      }],
+    },
+  };
+}
+
+test('only a qualifying swipe on the handle or header closes without confirming', async () => {
   const f = fixture();
   await f.start(riderTarget);
-  const [pan] = responder.mock.lastCall!;
-  const upwardSwipe = { ...downwardSwipe, dy: -60 };
+  const sheet = screen.getByTestId('cancel-sheet');
+  const header = within(sheet).getByTestId('cancel-sheet-gesture');
+  expect(within(header).getByTestId('cancel-sheet-handle')).toBeTruthy();
+  expect(within(header).getByRole('header', { name: 'Cancel your seat?' })).toBeTruthy();
+  expect(within(header).queryByRole('radio')).toBeNull();
+  expect(sheet.props.onResponderRelease).toBeUndefined();
 
-  expect(pan.onMoveShouldSetPanResponderCapture?.(gestureEvent, upwardSwipe)).toBe(false);
-  expect(pan.onMoveShouldSetPanResponderCapture?.(gestureEvent, downwardSwipe)).toBe(true);
-  pan.onPanResponderRelease?.(gestureEvent, downwardSwipe);
+  async function swipe(dx: number, dy: number) {
+    const start = headerTouch(0, 0, 1);
+    const move = headerTouch(dx, dy, 2);
+    header.props.onStartShouldSetResponderCapture(start);
+    expect(header.props.onStartShouldSetResponder(start)).toBe(true);
+    await fireEvent(header, 'responderGrant', start);
+    await fireEvent(header, 'responderMove', move);
+    await fireEvent(header, 'responderRelease', move);
+  }
+
+  await swipe(2, 39);
+  await swipe(2, -60);
+  await swipe(65, 60);
+  expect(f.onClose).not.toHaveBeenCalled();
+  await swipe(2, 40);
   expect(f.onClose).toHaveBeenCalledTimes(1);
   expect(f.onCancelled).not.toHaveBeenCalled();
   expect(f.cancelMySeat).not.toHaveBeenCalled();
 });
 
 test.each([
-  ['light', theme.light, 'bg/base'],
-  ['dark', theme.dark, 'bg/elevated'],
-] as const)('the %s sheet uses its theme surface', async (_scheme, tokens, surface) => {
-  jest.spyOn(theme, 'useTheme').mockReturnValue(tokens);
-  const f = fixture();
-  await f.start(riderTarget);
-  expect(await screen.findByTestId('cancel-sheet')).toHaveStyle({ backgroundColor: tokens[surface] });
-});
+  ['light', theme.light, 'bg/base', 'bg/elevated'],
+  ['dark', theme.dark, 'bg/elevated', 'bg/elevated-2'],
+] as const)('the %s sheet and footer share a surface and the choice card has its own surface',
+  async (_scheme, tokens, surface, cardSurface) => {
+    jest.spyOn(theme, 'useTheme').mockReturnValue(tokens);
+    const f = fixture();
+    await f.start(riderTarget);
+    const sheet = await screen.findByTestId('cancel-sheet');
+    const content = within(sheet);
+    expect(sheet).toHaveStyle({ backgroundColor: tokens[surface] });
+    expect(content.getByRole('button', { name: 'Keep my seat' }).parent)
+      .toHaveStyle({ backgroundColor: tokens[surface] });
+    expect(content.getByRole('radio', { name: 'Change of plans' }).parent)
+      .toHaveStyle({ backgroundColor: tokens[cardSurface] });
+  });

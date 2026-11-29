@@ -196,7 +196,8 @@ test('11.2 dev 17: the Days segment is not shown (one-day requests, O2)', async 
 
 test('11.2 dev 18/F79: a null pickup note shows the suggest line, not the helper, and Edit stays available', async () => {
   await start(riderStatus({ ride: { ...projection, pickup_note: null } }));
-  expect(await screen.findByText('No pickup point from Sherif yet. Suggest one.')).toBeTruthy();
+  expect(await screen.findByText('No pickup point from Sherif yet.')).toBeTruthy();
+  expect(screen.getByText('Suggest one.')).toBeTruthy();
   expect(screen.queryByText(/pickup note is the meeting point/)).toBeNull();
   expect(screen.getByRole('button', { name: 'Edit' })).not.toBeDisabled();
 });

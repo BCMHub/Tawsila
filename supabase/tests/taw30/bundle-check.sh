@@ -15,7 +15,10 @@
 #      Hermes bytecode packs strings without separators, so a key-shaped regex
 #      cannot tell a key from neighbouring strings there; the sb_secret_ key-value
 #      pattern runs on the plain-JS exports, where every string keeps its quotes.
-#      The shipped bytecode exports keep every other check unchanged.
+#      The shipped bytecode exports keep every other check unchanged, and their
+#      Global String Tables are decoded string by string (pinned hermesc
+#      -dump-bytecode + hbc-strings.awk, dist/<platform>-strings) so the key-value
+#      pattern also runs on the shipped strings with their own boundaries.
 # Prints "bundle check: PASS" only when every step passes.
 set -euo pipefail
 set +x  # never trace: the local keys below must not reach the terminal or a log
@@ -77,6 +80,31 @@ for platform in ios android; do
   [[ -z $(find "$dir" -type f -name '*.hbc' -print -quit) ]] || harness "bytecode in $dir"
 done
 
+# R-29: decode the shipped bytecode string tables (one string per line).
+case $(uname -s) in
+  Darwin) hermesc="$app/node_modules/hermes-compiler/hermesc/osx-bin/hermesc" ;;
+  Linux) hermesc="$app/node_modules/hermes-compiler/hermesc/linux64-bin/hermesc" ;;
+  *) harness 'unsupported OS for hermesc' ;;
+esac
+[[ -x $hermesc ]] || harness 'pinned hermesc missing'
+strings_awk="$root/supabase/tests/taw30/hbc-strings.awk"
+[[ -r $strings_awk ]] || harness 'hbc-strings.awk missing'
+for platform in ios android; do
+  out="$app/dist/$platform-strings"
+  mkdir -p "$out" || harness "mkdir $out"
+  n=0
+  while IFS= read -r -d '' f; do
+    set +e
+    "$hermesc" -dump-bytecode "$f" 2>/dev/null | awk -f "$strings_awk" >> "$out/strings.txt"
+    ps=("${PIPESTATUS[@]}")
+    set -e
+    ((ps[0] == 0 && ps[1] == 0)) || harness "string table of $platform bytecode not decoded (${ps[0]}/${ps[1]})"
+    n=$((n + 1))
+  done < <(find "$app/dist/$platform" -type f -name '*.hbc' -print0)
+  ((n > 0)) || harness "no bytecode in the shipped $platform export"
+  [[ -s $out/strings.txt ]] || harness "empty string table for $platform"
+done
+
 # 3. Effective key present (in the shipped and in the plain-JS exports).
 for platform in ios android ios-js android-js; do
   set +e
@@ -91,7 +119,7 @@ done
 # 4. Absence of secrets and service paths.
 # Patterns reach grep through a pipe (-f /dev/stdin, written by the printf builtin):
 # never as process arguments and never on disk.
-absent() {  # absent <mode> <pattern> <label> [<dir suffix>: '' shipped, -js plain JS]
+absent() {  # absent <mode> <pattern> <label> [<dir suffix>: '' shipped, -js plain JS, -strings decoded bytecode strings]
   local mode=$1 pattern=$2 label=$3 suffix=${4:-} platform st
   for platform in ios android; do
     set +e
@@ -110,12 +138,14 @@ absent -F "$XK" 'secret key value' -js
 # R-29: the five service-path patterns stay on the shipped bytecode exports; the
 # sb_secret_ alternative becomes a key-value pattern (prefix plus a key body, not
 # the bare prefix literal @supabase/supabase-js uses for key-format detection)
-# checked on the plain-JS exports. bundle-check-selftest.sh reads both assignment
+# checked on the plain-JS exports and on the decoded shipped string tables. bundle-check-selftest.sh reads both assignment
 # lines below; keep each a single literal assignment.
 service_path_re='SUPABASE_SERVICE_ROLE_KEY|SERVICE_ROLE_KEY|ownerSql|execFileSync|psql'
 secret_key_re='sb_secret_[A-Za-z0-9_-]{16,}'
 absent -E "$service_path_re" 'service-path pattern'
 absent -E "$secret_key_re" 'secret key pattern' -js
+absent -E "$secret_key_re" 'secret key pattern' -strings
+absent -E "$service_path_re" 'service-path pattern' -strings
 absent -E "$service_path_re" 'service-path pattern' -js
 unset PK SK XK U
 

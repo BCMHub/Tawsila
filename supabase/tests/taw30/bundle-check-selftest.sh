@@ -8,7 +8,12 @@
 # binary) and by the key-value pattern in plain JS; the bare supabase-js prefix
 # literal is not flagged in plain JS; the packed-string bytecode case that made
 # the key-value pattern unusable on .hbc is not flagged by the bytecode patterns;
-# each service-path pattern still matches. Fake values only; needs no Supabase
+# each service-path pattern still matches; the regex boundary (16-char body with
+# - and _ matches, 15 does not); hbc-strings.awk decodes a dump string by string
+# (ASCII, UTF-16, empty, fails closed on a count mismatch); and, with the pinned
+# hermesc, a fake key that Metro's minifier would fold away (`"...".length`) is
+# kept in real bytecode and found by the decoded-string scan (review R-29 P2).
+# Fake values only; needs the app's node_modules (pinned hermesc) but no Supabase
 # stack and no export. Exit 0 = PASS, 1 = a case failed, 2 = harness error.
 # Takes no options.
 set -euo pipefail
@@ -31,10 +36,19 @@ uses() {  # the script must contain this exact call line once
 uses 'absent -E "$service_path_re" '"'service-path pattern'"
 uses 'absent -E "$secret_key_re" '"'secret key pattern'"' -js'
 uses 'absent -E "$service_path_re" '"'service-path pattern'"' -js'
-[[ $(grep -c 'absent -E "$secret_key_re"' "$script") == 1 ]] || harness 'secret_key_re must be applied only to the plain-JS exports'
+uses 'absent -E "$secret_key_re" '"'secret key pattern'"' -strings'
+uses 'absent -E "$service_path_re" '"'service-path pattern'"' -strings'
+[[ $(grep -c 'absent -E "$secret_key_re"' "$script") == 2 ]] || harness 'secret_key_re must be applied only to the plain-JS exports and the decoded string tables'
 grep -q -- '--no-bytecode --output-dir "dist/$platform-js"' "$script" || harness 'plain-JS export missing'
+grep -qF -- '"$hermesc" -dump-bytecode "$f" 2>/dev/null | awk -f "$strings_awk"' "$script" || harness 'string-table decoding missing'
+awkf="$here/hbc-strings.awk"
+[[ -r $awkf ]] || harness 'hbc-strings.awk missing'
+hermesc="$here/../../../apps/mobile/node_modules/hermes-compiler/hermesc/osx-bin/hermesc"
+[[ $(uname -s) == Linux ]] && hermesc="$here/../../../apps/mobile/node_modules/hermes-compiler/hermesc/linux64-bin/hermesc"
+[[ -x $hermesc ]] || harness 'pinned hermesc missing (install the app dependencies)'
 
-tmp=$(mktemp -d)
+tmp=$(mktemp -d) || harness 'mktemp failed'
+[[ -n $tmp && -d $tmp ]] || harness 'mktemp gave no directory'
 trap 'rm -rf "$tmp"' EXIT
 fails=0
 
@@ -59,10 +73,23 @@ expect() {  # expect <name> <found|absent> <mode> <pattern> <dir>
   fi
 }
 fixture() {  # fixture <name> <content> -> dir holding index.js with that content
-  mkdir -p "$tmp/$1"; printf '%s\n' "$2" > "$tmp/$1/index.js"; echo "$tmp/$1"
+  mkdir -p "$tmp/$1" || harness "mkdir $1"
+  printf '%s\n' "$2" > "$tmp/$1/index.js" || harness "write $1"
+  echo "$tmp/$1"
 }
 hbc() {  # hbc <name> <bytes as printf format> -> dir holding a Hermes-like binary
-  mkdir -p "$tmp/$1"; printf "HBC\\0\\0\\001$2\\0\\002" > "$tmp/$1/entry.hbc"; echo "$tmp/$1"
+  mkdir -p "$tmp/$1" || harness "mkdir $1"
+  printf "HBC\\0\\0\\001$2\\0\\002" > "$tmp/$1/entry.hbc" || harness "write $1"
+  echo "$tmp/$1"
+}
+decode() {  # decode <name> <dump text> -> dir holding strings.txt; prints the awk status
+  local st
+  mkdir -p "$tmp/$1" || harness "mkdir $1"
+  set +e
+  printf '%s\n' "$2" | awk -f "$awkf" > "$tmp/$1/strings.txt" 2>/dev/null
+  st=$?
+  set -e
+  echo "$st"
 }
 
 fake_secret='sb_secret_FAKEselftestFAKEselftest_0123-xyz'
@@ -77,6 +104,11 @@ d_clean=$(fixture clean 'console.log("hello");')
 d_packed=$(hbc packed 'currentLegalVersionsb_secret__extendsWithistlebuildShareMessage')
 d_hkey=$(hbc hkey "$fake_secret")
 
+# regex boundary (review R-29 P3)
+d=$(fixture b16 'x="sb_secret_Ab-_Cd-_Ef-_Gh-_";')
+expect 'JS: 16-char body with - and _ is a key'             found  -E "$re_key" "$d"
+d=$(fixture b15 'x="sb_secret_Ab-_Cd-_Ef-_Gh-";')
+expect 'JS: 15-char body is not a key'                      absent -E "$re_key" "$d"
 # key-value pattern, plain JS
 expect 'JS: library prefix literal is not a key'            absent -E "$re_key" "$d_lib"
 expect 'JS: planted quoted secret key is caught'            found  -E "$re_key" "$d_key"
@@ -98,6 +130,40 @@ for tok in SUPABASE_SERVICE_ROLE_KEY SERVICE_ROLE_KEY ownerSql execFileSync psql
   d=$(hbc "htok-$tok" "abc${tok}def")
   expect "HBC: pattern $tok still matches" found -E "$re_svc" "$d"
 done
+
+# hbc-strings.awk on synthetic dumps
+key_hex=''
+for ((i = 0; i < ${#fake_secret}; i++)); do key_hex+=$(printf '\\x%02X\\x00' "'${fake_secret:i:1}"); done
+dump=$(printf '%s\n' 'Bytecode File Information:' '  String count: 5' 'Global String Table:' \
+  'i0[ASCII, 0..-1] #00000000: ' \
+  's1[ASCII, 10..19]: sb_secret_' \
+  's2[ASCII, 20..40]: _extendsWithistlebuildShareMessage' \
+  "s3[ASCII, 41..80]: $fake_secret" \
+  "s4[UTF-16, 81..160]: $key_hex" \
+  '' 'Literal Value Buffer:')
+st=$(decode dec "$dump")
+if [[ $st == 0 && $(wc -l < "$tmp/dec/strings.txt" | tr -d ' ') == 5 ]]; then echo 'ok   decode: 5 of 5 strings'; else echo "FAIL decode: status $st"; fails=$((fails + 1)); fi
+printf '%s\n' 'sb_secret_' '_extendsWithistlebuildShareMessage' > "$tmp/packed.txt" || harness 'write packed'
+mkdir -p "$tmp/dec-lib" && mv "$tmp/packed.txt" "$tmp/dec-lib/strings.txt" || harness 'move packed'
+expect 'decoded: separated library literal is not a key'   absent -E "$re_key" "$tmp/dec-lib"
+[[ $(grep -cxF "$fake_secret" "$tmp/dec/strings.txt") == 2 ]] && echo 'ok   decode: ASCII and UTF-16 key decoded' || { echo 'FAIL decode: key not decoded twice'; fails=$((fails + 1)); }
+dump_bad=$(printf '%s\n' '  String count: 3' 'Global String Table:' 's0[ASCII, 0..3]: abcd' '')
+st=$(decode bad "$dump_bad")
+[[ $st == 3 ]] && echo 'ok   decode: count mismatch fails closed' || { echo "FAIL decode: count mismatch gave $st"; fails=$((fails + 1)); }
+st=$(decode none 'no table here')
+[[ $st == 3 ]] && echo 'ok   decode: missing table fails closed' || { echo "FAIL decode: missing table gave $st"; fails=$((fails + 1)); }
+
+# real bytecode from the pinned hermesc (review R-29 P2: a key Metro would fold away)
+mkdir -p "$tmp/real" || harness 'mkdir real'
+printf 'var n = "%s".length; print(n);\n' "$fake_secret" > "$tmp/real/in.js" || harness 'write real js'
+"$hermesc" -O -emit-binary -out "$tmp/real/in.hbc" "$tmp/real/in.js" >/dev/null 2>&1 || harness 'hermesc compile failed'
+set +e
+"$hermesc" -dump-bytecode "$tmp/real/in.hbc" 2>/dev/null | awk -f "$awkf" > "$tmp/real/strings.txt"
+ps=("${PIPESTATUS[@]}")
+set -e
+((ps[0] == 0 && ps[1] == 0)) || harness "real bytecode not decoded (${ps[0]}/${ps[1]})"
+rm -f "$tmp/real/in.js" "$tmp/real/in.hbc"
+expect 'real hbc: folded-away key is found in decoded strings' found -E "$re_key" "$tmp/real"
 
 if ((fails)); then
   echo "bundle-check self-test: FAIL ($fails)"; exit 1

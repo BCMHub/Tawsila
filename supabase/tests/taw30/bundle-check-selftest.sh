@@ -37,6 +37,8 @@ uses 'absent -E "$service_path_re" '"'service-path pattern'"
 uses 'absent -E "$secret_key_re" '"'secret key pattern'"' -js'
 uses 'absent -E "$service_path_re" '"'service-path pattern'"' -js'
 uses 'absent -E "$secret_key_re" '"'secret key pattern'"' -strings'
+uses 'absent -F "$SK" '"'service role key value'"' -strings'
+uses 'absent -F "$XK" '"'secret key value'"' -strings'
 uses 'absent -E "$service_path_re" '"'service-path pattern'"' -strings'
 [[ $(grep -c 'absent -E "$secret_key_re"' "$script") == 2 ]] || harness 'secret_key_re must be applied only to the plain-JS exports and the decoded string tables'
 grep -q -- '--no-bytecode --output-dir "dist/$platform-js"' "$script" || harness 'plain-JS export missing'
@@ -177,6 +179,9 @@ reject early 'table before the count' "$(printf '%s\n' 'Global String Table:' 's
 reject dupid 'repeated entry id' "$(printf '%s\n' '  String count: 2' 'Global String Table:' 's0[ASCII, 0..3]: abcd' 's0[ASCII, 0..3]: abcd' '' 'Literal Value Buffer:')"
 reject gapid 'entry id gap' "$(printf '%s\n' '  String count: 2' 'Global String Table:' 's0[ASCII, 0..3]: abcd' 's2[ASCII, 4..7]: efgh' '' 'Literal Value Buffer:')"
 reject shortascii 'ASCII payload shorter than declared' "$(printf '%s\n' '  String count: 1' 'Global String Table:' 's0[ASCII, 0..3]: a' '' 'Literal Value Buffer:')"
+reject oddascii 'ASCII width not a multiple of 3 from the printed length' "$(printf '%s\n' '  String count: 1' 'Global String Table:' 's0[ASCII, 0..1]: \x00' '' 'Literal Value Buffer:')"
+reject twoblank 'second blank line after the table' "$(printf '%s\n' '  String count: 1' 'Global String Table:' 's0[ASCII, 0..3]: abcd' '' '' 'Literal Value Buffer:')"
+reject lateentry 'entry row after the table' "$(printf '%s\n' '  String count: 1' 'Global String Table:' 's0[ASCII, 0..3]: abcd' '' 's1[ASCII, 4..7]: efgh' 'Literal Value Buffer:')"
 reject longascii 'ASCII payload longer than declared' "$(printf '%s\n' '  String count: 1' 'Global String Table:' 's0[ASCII, 0..1]: abcd' '' 'Literal Value Buffer:')"
 st=$(decode litbs "$(printf '%s\n' '  String count: 2' 'Global String Table:' 's0[ASCII, 0..11]: [^\x00-\x7f]' 's1[ASCII, 12..14]: a\x0Ab' '' 'Literal Value Buffer:')")
 [[ $st == 0 ]] && echo 'ok   decode: literal backslash text and \xHH escapes accepted' || { echo "FAIL decode: literal backslash case gave $st"; fails=$((fails + 1)); }

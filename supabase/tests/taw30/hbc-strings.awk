@@ -8,9 +8,11 @@
 # become "?". A UTF-16 payload must be exactly (b - a + 1) valid \xHH bytes, an
 # even number. ASCII values print control bytes as \xHH but backslashes as is,
 # so an ASCII payload of printed length L with E \xHH-shaped runs must declare a
-# width between L - 3E and L. Entry ids (s<n>/i<n> share one sequence) must run
+# width W between L - 3E and L with (L - W) a multiple of 3 (each escape is
+# 4 printed characters for 1 byte). Entry ids (s<n>/i<n> share one sequence) must run
 # 0, 1, 2, ... Fails closed (exit 3) on a malformed or out-of-sequence entry, on
-# any other line inside the table, on a repeated "String count" or table header,
+# any other line inside the table, on a blank line right after the terminator, on
+# an entry-shaped line outside the table, on a repeated "String count" or table header,
 # on a table before the count, unless exactly one table ends with a blank line
 # and the number of parsed entries equals the header's "String count".
 function hexval(h,   i, c, v) {
@@ -46,13 +48,15 @@ t && /^[is][0-9]+\[(ASCII|UTF-16), [0-9]+\.\.-?[0-9]+\]( #[0-9A-F]+)?: / {
     r = $0; sub(/^[is][0-9]+\[ASCII, /, "", r); sub(/\].*$/, "", r)
     split(r, ab, /\.\./); bytes = ab[2] - ab[1] + 1
     x = v; e = gsub(/\\x[0-9A-Fa-f][0-9A-Fa-f]/, "&", x)
-    if (bytes < 0 || bytes > length(v) || bytes < length(v) - 3 * e) { bad = 1; exit 3 }
+    if (bytes < 0 || bytes > length(v) || bytes < length(v) - 3 * e || (length(v) - bytes) % 3 != 0) { bad = 1; exit 3 }
   }
   print (u ? utf16(v) : v)
   n++
   next
 }
-t && $0 == "" { t = 0; done++; next }
+t && $0 == "" { t = 0; done++; after = 1; next }
+after { after = 0; if ($0 == "") { bad = 1; exit 3 } }
+!t && /^[is][0-9]+\[(ASCII|UTF-16), / { bad = 1; exit 3 }
 t { bad = 1; exit 3 }
 END {
   if (bad || want == "" || tables != 1 || done != 1 || n != want) {

@@ -143,6 +143,8 @@ absent -F "$SK" 'service role key value'
 absent -F "$XK" 'secret key value'
 absent -F "$SK" 'service role key value' -js
 absent -F "$XK" 'secret key value' -js
+absent -F "$SK" 'service role key value' -strings
+absent -F "$XK" 'secret key value' -strings
 # R-29: the five service-path patterns stay on the shipped bytecode exports; the
 # sb_secret_ alternative becomes a key-value pattern (prefix plus a key body, not
 # the bare prefix literal @supabase/supabase-js uses for key-format detection)

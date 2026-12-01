@@ -76,8 +76,10 @@ for platform in ios android; do
   [[ -n $(find "$dir" -type f \( -name '*.js' -o -name '*.hbc' \) -print -quit) ]] || harness "no bundle in $dir"
   dir="$app/dist/$platform-js"
   [[ -d $dir && -r $dir ]] || harness "missing $dir"
-  [[ -n $(find "$dir" -type f -name '*.js' -print -quit) ]] || harness "no plain-JS bundle in $dir"
-  [[ -z $(find "$dir" -type f -name '*.hbc' -print -quit) ]] || harness "bytecode in $dir"
+  js_found=$(find "$dir" -type f -name '*.js' -print -quit) || harness "listing $dir failed"
+  [[ -n $js_found ]] || harness "no plain-JS bundle in $dir"
+  hbc_found=$(find "$dir" -type f -name '*.hbc' -print -quit) || harness "listing $dir failed"
+  [[ -z $hbc_found ]] || harness "bytecode in $dir"
 done
 
 # R-29: decode the shipped bytecode string tables (one string per line).
@@ -92,7 +94,7 @@ strings_awk="$root/supabase/tests/taw30/hbc-strings.awk"
 for platform in ios android; do
   out="$app/dist/$platform-strings"
   mkdir -p "$out" || harness "mkdir $out"
-  manifest="$out/hbc-files"
+  manifest="$app/dist/$platform-hbc-files"  # outside every scanned directory
   find "$app/dist/$platform" -type f -name '*.hbc' -print0 > "$manifest" \
     || harness "listing the $platform bytecode failed"
   n=0
@@ -105,7 +107,9 @@ for platform in ios android; do
     n=$((n + 1))
   done < "$manifest"
   ((n > 0)) || harness "no bytecode in the shipped $platform export"
-  [[ $n == $(tr -cd '\0' < "$manifest" | wc -c | tr -d ' ') ]] || harness "bytecode listing for $platform not fully read"
+  listed=$(set -o pipefail; tr -cd '\0' < "$manifest" | wc -c) || harness "counting the $platform bytecode listing failed"
+  listed=${listed//[[:space:]]/}
+  [[ $listed =~ ^[0-9]+$ && $n == "$listed" ]] || harness "bytecode listing for $platform not fully read"
   [[ -s $out/strings.txt ]] || harness "empty string table for $platform"
 done
 

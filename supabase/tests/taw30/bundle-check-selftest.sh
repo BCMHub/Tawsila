@@ -141,8 +141,8 @@ for ((i = 0; i < ${#fake_secret}; i++)); do key_hex+=$(printf '\\x%02X\\x00' "'$
 dump=$(printf '%s\n' 'Bytecode File Information:' '  String count: 5' 'Global String Table:' \
   'i0[ASCII, 0..-1] #00000000: ' \
   's1[ASCII, 10..19]: sb_secret_' \
-  's2[ASCII, 20..40]: _extendsWithistlebuildShareMessage' \
-  "s3[ASCII, 41..80]: $fake_secret" \
+  's2[ASCII, 20..53]: _extendsWithistlebuildShareMessage' \
+  "s3[ASCII, 54..$((54 + ${#fake_secret} - 1))]: $fake_secret" \
   "s4[UTF-16, 81..$((81 + 2 * ${#fake_secret} - 1))]: $key_hex" \
   '' 'Literal Value Buffer:')
 st=$(decode dec "$dump")
@@ -151,21 +151,35 @@ printf '%s\n' 'sb_secret_' '_extendsWithistlebuildShareMessage' > "$tmp/packed.t
 mkdir -p "$tmp/dec-lib" && mv "$tmp/packed.txt" "$tmp/dec-lib/strings.txt" || harness 'move packed'
 expect 'decoded: separated library literal is not a key'   absent -E "$re_key" "$tmp/dec-lib"
 [[ $(grep -cxF "$fake_secret" "$tmp/dec/strings.txt") == 2 ]] && echo 'ok   decode: ASCII and UTF-16 key decoded' || { echo 'FAIL decode: key not decoded twice'; fails=$((fails + 1)); }
-dump_bad=$(printf '%s\n' '  String count: 3' 'Global String Table:' 's0[ASCII, 0..3]: abcd' '')
+dump_bad=$(printf '%s\n' '  String count: 3' 'Global String Table:' 's0[ASCII, 0..3]: abcd' '' 'Literal Value Buffer:')
 st=$(decode bad "$dump_bad")
 [[ $st == 3 ]] && echo 'ok   decode: count mismatch fails closed' || { echo "FAIL decode: count mismatch gave $st"; fails=$((fails + 1)); }
-bad16=$(printf '%s\n' '  String count: 1' 'Global String Table:' 's0[UTF-16, 0..3]: \x41\x00\xZZ\x00' '')
+bad16=$(printf '%s\n' '  String count: 1' 'Global String Table:' 's0[UTF-16, 0..3]: \x41\x00\xZZ\x00' '' 'Literal Value Buffer:')
 st=$(decode bad16 "$bad16")
 [[ $st == 3 ]] && echo 'ok   decode: malformed UTF-16 fails closed' || { echo "FAIL decode: malformed UTF-16 gave $st"; fails=$((fails + 1)); }
-short16=$(printf '%s\n' '  String count: 1' 'Global String Table:' 's0[UTF-16, 0..3]: \x41\x00' '')
+short16=$(printf '%s\n' '  String count: 1' 'Global String Table:' 's0[UTF-16, 0..3]: \x41\x00' '' 'Literal Value Buffer:')
 st=$(decode short16 "$short16")
 [[ $st == 3 ]] && echo 'ok   decode: truncated UTF-16 fails closed' || { echo "FAIL decode: truncated UTF-16 gave $st"; fails=$((fails + 1)); }
 noend=$(printf '%s\n' '  String count: 1' 'Global String Table:' 's0[ASCII, 0..3]: abcd')
 st=$(decode noend "$noend")
 [[ $st == 3 ]] && echo 'ok   decode: table without blank terminator fails closed' || { echo "FAIL decode: no terminator gave $st"; fails=$((fails + 1)); }
-junk=$(printf '%s\n' '  String count: 1' 'Global String Table:' 's0[ASCII, 0..3]: abcd' 'garbage line' '')
+junk=$(printf '%s\n' '  String count: 1' 'Global String Table:' 's0[ASCII, 0..3]: abcd' 'garbage line' '' 'Literal Value Buffer:')
 st=$(decode junk "$junk")
 [[ $st == 3 ]] && echo 'ok   decode: unexpected line in table fails closed' || { echo "FAIL decode: unexpected line gave $st"; fails=$((fails + 1)); }
+reject() {  # reject <name> <description> <dump text>: decoder must exit 3
+  local st
+  st=$(decode "$1" "$3")
+  [[ $st == 3 ]] && echo "ok   decode: $2 fails closed" || { echo "FAIL decode: $2 gave $st"; fails=$((fails + 1)); }
+}
+reject dupcount 'repeated String count' "$(printf '%s\n' '  String count: 1' '  String count: 2' 'Global String Table:' 's0[ASCII, 0..3]: abcd' '' 'Literal Value Buffer:')"
+reject duptable 'second table' "$(printf '%s\n' '  String count: 1' 'Global String Table:' 's0[ASCII, 0..3]: abcd' '' 'Global String Table:' 's1[ASCII, 0..3]: efgh')"
+reject early 'table before the count' "$(printf '%s\n' 'Global String Table:' 's0[ASCII, 0..3]: abcd' '' '  String count: 1')"
+reject dupid 'repeated entry id' "$(printf '%s\n' '  String count: 2' 'Global String Table:' 's0[ASCII, 0..3]: abcd' 's0[ASCII, 0..3]: abcd' '' 'Literal Value Buffer:')"
+reject gapid 'entry id gap' "$(printf '%s\n' '  String count: 2' 'Global String Table:' 's0[ASCII, 0..3]: abcd' 's2[ASCII, 4..7]: efgh' '' 'Literal Value Buffer:')"
+reject shortascii 'ASCII payload shorter than declared' "$(printf '%s\n' '  String count: 1' 'Global String Table:' 's0[ASCII, 0..3]: a' '' 'Literal Value Buffer:')"
+reject longascii 'ASCII payload longer than declared' "$(printf '%s\n' '  String count: 1' 'Global String Table:' 's0[ASCII, 0..1]: abcd' '' 'Literal Value Buffer:')"
+st=$(decode litbs "$(printf '%s\n' '  String count: 2' 'Global String Table:' 's0[ASCII, 0..11]: [^\x00-\x7f]' 's1[ASCII, 12..14]: a\x0Ab' '' 'Literal Value Buffer:')")
+[[ $st == 0 ]] && echo 'ok   decode: literal backslash text and \xHH escapes accepted' || { echo "FAIL decode: literal backslash case gave $st"; fails=$((fails + 1)); }
 st=$(decode none 'no table here')
 [[ $st == 3 ]] && echo 'ok   decode: missing table fails closed' || { echo "FAIL decode: missing table gave $st"; fails=$((fails + 1)); }
 

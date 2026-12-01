@@ -19,7 +19,8 @@ insert into auth.users(id) values
 
 select set_eq(
   $$select column_name from information_schema.columns where table_schema = 'public' and table_name = 'pilot_events'$$,
-  $$values ('id'),('event_type'),('user_id'),('series_id'),('ride_id'),('source'),('ride_state'),('repeat'),('ride_count'),('event_day'),('occurred_at')$$,
+  $$values ('id'),('event_type'),('user_id'),('series_id'),('ride_id'),('source'),('ride_state'),('repeat'),('ride_count'),('event_day'),('occurred_at'),
+    ('request_id'),('seats'),('scope'),('reason'),('day_count'),('cause')$$,
   'schema:events:columns pilot_events has exactly the specified columns');
 select is((select identity_generation from information_schema.columns where table_schema = 'public' and table_name = 'pilot_events' and column_name = 'id'), 'ALWAYS',
   'schema:events:id-identity event id is generated always as identity');
@@ -264,7 +265,7 @@ select throws_ok($$select * from public.pilot_events$$, '42501', null, 'schema:e
 select throws_ok($$insert into public.pilot_events(event_type,user_id,event_day) values ('ride_viewed','a29a4000-0000-4000-8000-000000000002',current_date)$$, '42501', null, 'schema:events:pilot_events:anon:insert anon cannot insert events');
 reset role;
 set local role service_role;
-select lives_ok($$select * from public.pilot_events$$, 'schema:events:pilot_events:service_role:select service_role can select events');
+select throws_ok($$select * from public.pilot_events$$, '42501', null, 'schema:events:pilot_events:service_role:select service_role cannot select events (TAW-30 F25)');
 select throws_ok($$insert into public.pilot_events(event_type,user_id,event_day) values ('ride_viewed','a29a4000-0000-4000-8000-000000000002',current_date)$$, '42501', null, 'schema:events:pilot_events:service_role:insert service_role cannot insert events');
 select throws_ok($$update public.pilot_events set event_day = event_day$$, '42501', null, 'schema:events:pilot_events:service_role:update service_role cannot update events');
 select throws_ok($$delete from public.pilot_events$$, '42501', null, 'schema:events:pilot_events:service_role:delete service_role cannot delete events');

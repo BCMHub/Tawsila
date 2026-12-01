@@ -2,8 +2,9 @@ import { EmptyState } from '../../components/States';
 import { strings } from '../../strings';
 import { RideScreen } from './RideScreen';
 
-export function NotVerifiedRide({ onBack }: { onBack: () => void }) {
-  return <RideScreen title={strings.rides.post} onBack={onBack}>
-    <EmptyState title={strings.rides.notVerifiedTitle} body={strings.rides.notVerifiedBody} />
+export function NotVerifiedRide({ onBack, purpose = 'post' }: { onBack: () => void; purpose?: 'post' | 'request' }) {
+  const copy = purpose === 'request' ? strings.requests : strings.rides;
+  return <RideScreen title={purpose === 'request' ? strings.rides.requestASeat : strings.rides.post} onBack={onBack}>
+    <EmptyState title={copy.notVerifiedTitle} body={copy.notVerifiedBody} />
   </RideScreen>;
 }

@@ -1,0 +1,102 @@
+-- TAW-30 plan section 3 upgrade path: TAW-29 data on the schema of migration
+-- 20261120090200, committed through owner SQL before the TAW-30 migrations.
+-- Users, profiles, cars, a once and a weekdays series with rides, a cancelled
+-- ride, and pilot_events rows of both TAW-29 types; then a fingerprint of the
+-- rows and keys in schema taw30_upgrade (removed by the final reset).
+\set ON_ERROR_STOP on
+begin;
+insert into auth.users(id) values
+  ('a30a0000-0000-4000-8000-000000000001'), ('a30a0000-0000-4000-8000-000000000002'),
+  ('a30a0000-0000-4000-8000-000000000003');
+insert into public.communities(id, name) values ('a30a0000-0000-4000-8000-000000000010', 'TAW-30 upgrade');
+update public.legal_documents set is_current = false where is_current;
+insert into public.legal_documents(kind, version, is_current) values
+  ('terms', 'taw30-upgrade-v1', true), ('privacy', 'taw30-upgrade-v1', true);
+insert into public.car_types(id, code, name, passenger_seats)
+values ('a30a0000-0000-4000-8000-000000000011', 'taw30-upgrade', 'TAW-30 upgrade car type', 4);
+insert into public.places(id, name) values
+  ('a30a0000-0000-4000-8000-000000000012', 'TAW-30 upgrade origin'),
+  ('a30a0000-0000-4000-8000-000000000013', 'TAW-30 upgrade destination');
+insert into public.routes(id, place_a_id, place_b_id, duration_minutes) values
+  ('a30a0000-0000-4000-8000-000000000014', 'a30a0000-0000-4000-8000-000000000012',
+   'a30a0000-0000-4000-8000-000000000013', 50);
+do $$
+declare u uuid;
+begin
+  foreach u in array array['a30a0000-0000-4000-8000-000000000001', 'a30a0000-0000-4000-8000-000000000002',
+    'a30a0000-0000-4000-8000-000000000003']::uuid[] loop
+    perform set_config('request.jwt.claims', jsonb_build_object('sub', u, 'role', 'authenticated')::text, true);
+    perform public.complete_profile('Upgrade', 'Fixture', 'a30a0000-0000-4000-8000-000000000010',
+      case when u = 'a30a0000-0000-4000-8000-000000000003' then 'rider' else 'car_owner' end,
+      true, 'taw30-upgrade-v1', 'taw30-upgrade-v1');
+  end loop;
+  foreach u in array array['a30a0000-0000-4000-8000-000000000001', 'a30a0000-0000-4000-8000-000000000002']::uuid[] loop
+    perform set_config('request.jwt.claims', jsonb_build_object('sub', u, 'role', 'authenticated')::text, true);
+    perform public.submit_car(gen_random_uuid(), null, 'Upgrade brand', null, 'Upgrade model',
+      'a30a0000-0000-4000-8000-000000000011', 2020, 'ب4' || right(u::text, 1));
+  end loop;
+  perform set_config('request.jwt.claims', '{}', true);
+  perform public.review_item('a30a0000-0000-4000-8000-000000000001', 'car_owner', 1, 'approved', null);
+  perform public.review_item('a30a0000-0000-4000-8000-000000000002', 'car_owner', 1, 'approved', null);
+end
+$$;
+update public.accounts set phone_e164 = '+20100310000' || right(user_id::text, 1), phone_verified = true
+where user_id::text like 'a30a0000-0000-4000-8000-00000000000_';
+
+-- Series 21 once (owner 1); series 22 weekdays (owner 2) with three days, one cancelled.
+insert into public.ride_series(id, owner_id, request_id, route_id, direction, first_date,
+  departure_time, flex_minutes, seats_offered, repeat, published_ride_id, published_ride_count)
+values
+  ('a30a0000-0000-4000-8000-000000000021', 'a30a0000-0000-4000-8000-000000000001',
+   'a30a0000-0000-4000-8000-000000000031', 'a30a0000-0000-4000-8000-000000000014', 'a_to_b',
+   (now() at time zone 'Africa/Cairo')::date + 3, '08:00', 0, 3, 'once', 'a30a0000-0000-4000-8000-000000000041', 1),
+  ('a30a0000-0000-4000-8000-000000000022', 'a30a0000-0000-4000-8000-000000000002',
+   'a30a0000-0000-4000-8000-000000000032', 'a30a0000-0000-4000-8000-000000000014', 'b_to_a',
+   (now() at time zone 'Africa/Cairo')::date + 2, '09:00', 0, 3, 'weekdays', 'a30a0000-0000-4000-8000-000000000042', 3);
+insert into public.rides(id, series_id, owner_id, route_id, direction, ride_date, departs_at, seats_offered, share_code)
+select v.id::uuid, v.series::uuid, v.owner::uuid, 'a30a0000-0000-4000-8000-000000000014', v.direction, v.d,
+  (v.d + v.t) at time zone 'Africa/Cairo', 3, v.code
+from (values
+  ('a30a0000-0000-4000-8000-000000000041', 'a30a0000-0000-4000-8000-000000000021', 'a30a0000-0000-4000-8000-000000000001',
+   'a_to_b', (now() at time zone 'Africa/Cairo')::date + 3, time '08:00', 'GR000041'),
+  ('a30a0000-0000-4000-8000-000000000042', 'a30a0000-0000-4000-8000-000000000022', 'a30a0000-0000-4000-8000-000000000002',
+   'b_to_a', (now() at time zone 'Africa/Cairo')::date + 2, time '09:00', 'GR000042'),
+  ('a30a0000-0000-4000-8000-000000000043', 'a30a0000-0000-4000-8000-000000000022', 'a30a0000-0000-4000-8000-000000000002',
+   'b_to_a', (now() at time zone 'Africa/Cairo')::date + 4, time '09:00', 'GR000043'),
+  ('a30a0000-0000-4000-8000-000000000044', 'a30a0000-0000-4000-8000-000000000022', 'a30a0000-0000-4000-8000-000000000002',
+   'b_to_a', (now() at time zone 'Africa/Cairo')::date + 5, time '09:00', 'GR000044')
+) v(id, series, owner, direction, d, t, code);
+update public.rides set status = 'cancelled', cancelled_at = now() - interval '1 hour'
+where id = 'a30a0000-0000-4000-8000-000000000044';
+
+insert into public.pilot_events(event_type, user_id, series_id, ride_id, repeat, ride_count, event_day, occurred_at)
+values
+  ('ride_posted', 'a30a0000-0000-4000-8000-000000000001', 'a30a0000-0000-4000-8000-000000000021', null,
+   'once', 1, (now() at time zone 'Africa/Cairo')::date, now()),
+  ('ride_posted', 'a30a0000-0000-4000-8000-000000000002', 'a30a0000-0000-4000-8000-000000000022', null,
+   'weekdays', 3, (now() at time zone 'Africa/Cairo')::date, now());
+insert into public.pilot_events(event_type, user_id, series_id, ride_id, source, ride_state, event_day, occurred_at)
+values
+  ('ride_viewed', 'a30a0000-0000-4000-8000-000000000003', 'a30a0000-0000-4000-8000-000000000021',
+   'a30a0000-0000-4000-8000-000000000041', 'list', 'available', (now() at time zone 'Africa/Cairo')::date, now()),
+  ('ride_viewed', 'a30a0000-0000-4000-8000-000000000003', 'a30a0000-0000-4000-8000-000000000022',
+   'a30a0000-0000-4000-8000-000000000044', 'link', 'cancelled', (now() at time zone 'Africa/Cairo')::date, now());
+
+-- Fingerprint of rows and keys. A SQL function body is resolved at call time
+-- and is not a dependency of the tables, so it cannot block a migration.
+create schema taw30_upgrade;
+create function taw30_upgrade.fingerprint() returns table(name text, n bigint, digest text)
+language sql stable as $f$
+  select 'accounts', count(*), md5(string_agg(concat_ws('|', user_id, phone_e164, phone_verified, profile_completed_at), ',' order by user_id)) from public.accounts
+  union all select 'profiles', count(*), md5(string_agg(concat_ws('|', user_id, first_name, last_name, community_id, role), ',' order by user_id)) from public.profiles
+  union all select 'vehicles', count(*), md5(string_agg(concat_ws('|', user_id, type_id, plate_number), ',' order by user_id)) from public.vehicles
+  union all select 'verification_items', count(*), md5(string_agg(concat_ws('|', user_id, kind, status, revision), ',' order by user_id, kind)) from public.verification_items
+  union all select 'ride_series', count(*), md5(string_agg(concat_ws('|', id, owner_id, route_id, direction, first_date, departure_time, seats_offered, repeat, status, cancelled_at, published_ride_id), ',' order by id)) from public.ride_series
+  union all select 'rides', count(*), md5(string_agg(concat_ws('|', id, series_id, owner_id, ride_date, departs_at, seats_offered, seats_taken, status, cancelled_at, share_code), ',' order by id)) from public.rides
+  union all select 'pilot_events', count(*), md5(string_agg(concat_ws('|', id, event_type, user_id, series_id, ride_id, source, ride_state, repeat, ride_count, event_day, occurred_at), ',' order by id)) from public.pilot_events
+$f$;
+create table taw30_upgrade.snapshot as select * from taw30_upgrade.fingerprint();
+create table taw30_upgrade.checks as
+select conname, pg_get_constraintdef(oid) as def from pg_constraint
+where conrelid = 'public.pilot_events'::regclass and contype = 'c';
+commit;

@@ -223,7 +223,7 @@ pilot_events,table,authenticated,TRUNCATE,false,schema:cell:pilot_events:authent
 pilot_events,table,authenticated,REFERENCES,false,schema:cell:pilot_events:authenticated:REFERENCES|schema:grant:pilot_events:authenticated:references|schema:bypass:pilot_events:authenticated:references
 pilot_events,table,authenticated,TRIGGER,false,schema:cell:pilot_events:authenticated:TRIGGER|schema:grant:pilot_events:authenticated:trigger
 pilot_events,table,authenticated,MAINTAIN,false,schema:cell:pilot_events:authenticated:MAINTAIN|schema:grant:pilot_events:authenticated:maintain
-pilot_events,table,service_role,SELECT,true,
+pilot_events,table,service_role,SELECT,false,schema:cell:pilot_events:service_role:SELECT|schema:grant:pilot_events:service_role:select|schema:bypass:pilot_events:service_role:select
 pilot_events,table,service_role,INSERT,false,schema:cell:pilot_events:service_role:INSERT|schema:grant:pilot_events:service_role:insert|schema:bypass:pilot_events:service_role:insert
 pilot_events,table,service_role,UPDATE,false,schema:cell:pilot_events:service_role:UPDATE|schema:grant:pilot_events:service_role:update|schema:bypass:pilot_events:service_role:update
 pilot_events,table,service_role,DELETE,false,schema:cell:pilot_events:service_role:DELETE|schema:grant:pilot_events:service_role:delete|schema:bypass:pilot_events:service_role:delete

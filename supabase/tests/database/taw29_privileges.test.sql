@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path=public,extensions;
-select plan(949);
+select plan(950);
 
 -- PUBLIC is an ACL grantee, never a has_*_privilege role name.
 -- This role has no memberships, so execution observes only PUBLIC privileges.
@@ -308,7 +308,7 @@ insert into taw29_expected values
   ('pilot_events','table','authenticated','REFERENCES',false),
   ('pilot_events','table','authenticated','TRIGGER',false),
   ('pilot_events','table','authenticated','MAINTAIN',false),
-  ('pilot_events','table','service_role','SELECT',true),
+  ('pilot_events','table','service_role','SELECT',false),
   ('pilot_events','table','service_role','INSERT',false),
   ('pilot_events','table','service_role','UPDATE',false),
   ('pilot_events','table','service_role','DELETE',false),
@@ -841,6 +841,7 @@ select pg_temp.check_probe('schema:grant:pilot_events:authenticated:trigger expe
 select pg_temp.check_probe('schema:bypass:pilot_events:authenticated:trigger expected 42501', 'authenticated', $sql$create trigger taw29_trigger_probe before insert on public.pilot_events for each row execute function pg_temp.probe_trigger()$sql$, '42501', null, null, false);
 select pg_temp.check_probe('schema:grant:pilot_events:authenticated:maintain expected 42501', 'authenticated', $sql$reindex table public.pilot_events$sql$, '42501', null, 'pilot_events', false);
 select pg_temp.check_probe('schema:bypass:pilot_events:authenticated:maintain expected 42501', 'authenticated', $sql$reindex table public.pilot_events$sql$, '42501', null, null, false);
+select pg_temp.check_probe('schema:grant:pilot_events:service_role:select expected 42501', 'service_role', $sql$select count(*) from public.pilot_events$sql$, '42501', null, 'pilot_events', false);
 select pg_temp.check_probe('schema:grant:pilot_events:service_role:insert expected 42501', 'service_role', $sql$insert into public.pilot_events (id,event_type,user_id,event_day) overriding system value values (9291001,'ride_posted','a29e1000-0000-4000-8000-000000000002',current_date)$sql$, '42501', null, 'pilot_events', false);
 select pg_temp.check_probe('schema:bypass:pilot_events:service_role:insert expected 42501', 'service_role', $sql$insert into public.pilot_events (id,event_type,user_id,event_day) overriding system value values (9291001,'ride_posted','a29e1000-0000-4000-8000-000000000002',current_date)$sql$, '42501', null, null, false);
 select pg_temp.check_probe('schema:grant:pilot_events:service_role:update expected 42501', 'service_role', $sql$update public.pilot_events set source='list'$sql$, '42501', null, 'pilot_events', false);
@@ -971,7 +972,7 @@ select pg_temp.check_probe('schema:bypass:routes:service_role:update operation s
 select pg_temp.check_probe('schema:bypass:routes:service_role:delete operation succeeds', 'service_role', $sql$do $op$ declare target uuid; begin insert into public.routes (place_a_id,place_b_id,duration_minutes) values ('a29e1000-0000-4000-8000-000000000103','a29e1000-0000-4000-8000-000000000102',50) returning id into target; delete from public.routes where id=target; if not found then raise exception 'delete did not affect row'; end if; end $op$$sql$, '00000', null, null, false);
 select pg_temp.check_probe('schema:bypass:ride_series:service_role:select operation succeeds', 'service_role', $sql$select count(*) from public.ride_series$sql$, '00000', null, null, false);
 select pg_temp.check_probe('schema:bypass:rides:service_role:select operation succeeds', 'service_role', $sql$select count(*) from public.rides$sql$, '00000', null, null, false);
-select pg_temp.check_probe('schema:bypass:pilot_events:service_role:select operation succeeds', 'service_role', $sql$select count(*) from public.pilot_events$sql$, '00000', null, null, false);
+select pg_temp.check_probe('schema:bypass:pilot_events:service_role:select expected 42501', 'service_role', $sql$select count(*) from public.pilot_events$sql$, '42501', null, null, false);
 select pg_temp.check_probe('schema:bypass:car_types:authenticated:select operation succeeds', 'authenticated', $sql$select count(*) from public.car_types where id='a29e1000-0000-4000-8000-000000000107'$sql$, '00000', '1', null, false);
 select pg_temp.check_probe('schema:bypass:car_types:service_role:update-capacity operation succeeds', 'service_role', $sql$with changed as (update public.car_types set passenger_seats=8 where id='a29e1000-0000-4000-8000-000000000107' returning passenger_seats) select passenger_seats from changed$sql$, '00000', '8', null, false);
 select pg_temp.check_probe('schema:bypass:car_types:owner:update-capacity operation succeeds', 'owner', $sql$with changed as (update public.car_types set passenger_seats=8 where id='a29e1000-0000-4000-8000-000000000107' returning passenger_seats) select passenger_seats from changed$sql$, '00000', '8', null, false);

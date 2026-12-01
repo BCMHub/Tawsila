@@ -2,7 +2,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 set constraints all deferred;
-select plan(145);
+select plan(146);
 
 -- T1: schema-only databases must reach finish(); absent schema must fail.
 -- Only calls to TAW-29 functions are exception-trapped. TAW-4 fixture errors
@@ -612,16 +612,26 @@ select ok((select result ? 'value' from extension_result where label = 'duplicat
 -- Non-concurrent window rules: an old active series has no end date. Seed only
 -- its historical published row; extension must create the entire future set,
 -- omit elapsed departures, weekends and dates beyond today+13, ignoring limits.
+-- TAW-30 F115: the departure is 07:00, or 19:00 when Cairo time is within two
+-- hours of 07:00 (circularly), so a short run never crosses the chosen time.
+create function pg_temp.window_time() returns time language sql stable as $$
+  select case when least(d, 86400 - d) < 7200 then time '19:00' else time '07:00' end
+  from (select abs(extract(epoch from ((now() at time zone 'Africa/Cairo')::time - time '07:00'))) as d) x
+$$;
+select ok((select least(d, 86400 - d) >= 7200
+    from (select abs(extract(epoch from ((now() at time zone 'Africa/Cairo')::time - pg_temp.window_time()))) as d) x)
+  and pg_temp.window_time() in (time '07:00', time '19:00'),
+  'series:extension:window-time chosen departure is at least two hours from the Cairo time of now()');
 create temp table window_expected as
 select w.today + i as ride_date from window_dates w cross join generate_series(0,13) i
 where extract(dow from w.today + i) in (0,1,2,3,4)
-  and ((w.today + i + time '07:00') at time zone 'Africa/Cairo') > now();
+  and ((w.today + i + pg_temp.window_time()) at time zone 'Africa/Cairo') > now();
 insert into public.ride_series(id, owner_id, request_id, route_id, direction, first_date,
   departure_time, flex_minutes, seats_offered, repeat, published_ride_id, published_ride_count)
 values (pg_temp.uid(40212), pg_temp.uid(212), pg_temp.uid(50212), pg_temp.uid(51), 'a_to_b',
-  date '2020-01-05', '07:00', 10, 8, 'weekdays', pg_temp.uid(90212), 1),
+  date '2020-01-05', pg_temp.window_time(), 10, 8, 'weekdays', pg_temp.uid(90212), 1),
   (pg_temp.uid(40211), pg_temp.uid(211), pg_temp.uid(50211), pg_temp.uid(51), 'a_to_b',
-  date '2020-01-05', '07:00', 10, 8, 'once', pg_temp.uid(90211), 1);
+  date '2020-01-05', pg_temp.window_time(), 10, 8, 'once', pg_temp.uid(90211), 1);
 insert into public.rides(id, series_id, owner_id, route_id, direction, ride_date, departs_at, seats_offered, share_code)
 select s.published_ride_id, s.id, s.owner_id, s.route_id, s.direction, s.first_date,
   (s.first_date + s.departure_time) at time zone 'Africa/Cairo', s.seats_offered,

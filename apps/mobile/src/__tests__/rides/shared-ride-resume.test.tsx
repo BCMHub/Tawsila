@@ -5,6 +5,7 @@ import { createContext, useEffect } from 'react';
 import { Text } from 'react-native';
 import { AuthRoutes } from '../../app/_layout';
 import { redirectSystemPath } from '../../app/+native-intent';
+import RideRoute from '../../app/ride/[id]/index';
 import type { AuthState } from '../../features/auth/AuthProvider';
 import { clearPendingSharedRide } from '../../features/rides/pendingSharedRide';
 
@@ -38,7 +39,8 @@ test('real router resumes a pending link after the protected route redirects', a
     './post/_layout.tsx': { default: Slot },
     './post/index.tsx': { default: () => null },
     './ride/_layout.tsx': { default: Slot },
-    './ride/[id].tsx': { default: () => null },
+    // Spec 11.3 line 704 moves the ride detail route into the [id] directory.
+    './ride/[id]/index.tsx': { default: RideRoute }, // TAW-30 T6 checkpoint
     './r/_layout.tsx': { default: Slot },
     './r/[code].tsx': { default: SharedRide },
   };

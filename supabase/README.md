@@ -8,12 +8,15 @@ Install the Supabase CLI and Docker. On macOS, Colima is one option: start it wi
 
 ```sh
 supabase start
-supabase db reset
-supabase test db
-supabase/tests/concurrency/first-signin.sh
+supabase/tests/taw30/run-db-suite.sh pgtap
+supabase/tests/taw30/run-db-suite.sh first-signin
 ```
 
-`db reset` rebuilds the local database and applies migrations; it discards local test data. The concurrency script uses the local `supabase_db_tawsila` container, inserts 20 distinct synthetic auth users concurrently, checks one account per user, and cleans up its own records. Its success message is `PASS 20 users, 20 account rows`.
+**Database suites run only through `supabase/tests/taw30/run-db-suite.sh <suite>`.** Do not call `supabase test db` or a suite script directly: the wrapper resets the local database, establishes the quiet state (both writer jobs inactive, no job run in flight; `quiesce.sh`), runs the suite, and resets again on every exit path. The suites are `pgtap` (all pgTAP files), `taw30-mutation`, `taw29-concurrency`, `taw29-mutation` and `first-signin` (20 synthetic auth users created concurrently, one account each; success prints `PASS 20 users, 20 account rows`). `pgtap-red` and `pgtap-schema` are historical TAW-30 checkpoints.
+
+These scripts reset the database themselves (reset first, reset trap on every exit) and are run directly: `supabase/tests/taw30/concurrency.sh` (standalone), `concurrency-mutations.sh`, `cron-run.sh`, `upgrade.sh` and `runbook-snippet.sh`. `supabase/tests/taw30/integration.sh` also resets the database at start but leaves the integration fixtures loaded on exit (it is run by the implementing agent, not as an operator step). `runbook-check.sh` only reads this README.
+
+Every reset discards local test data. The scripts use the local `supabase_db_tawsila` container and stop with exit 2 when `SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID` is not exported in the shell (see below); that check runs after the first reset, so local data is already gone when it fails.
 
 Copy `apps/mobile/.env.example` to an ignored `apps/mobile/.env`. Set `EXPO_PUBLIC_SUPABASE_URL` to the local API URL and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` to the local publishable key reported by the CLI. For a physical iPhone, use a reachable development machine address rather than the phone's loopback address. Set `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` and `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` to the owner's public OAuth client IDs. Export `SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID` in the shell running the Supabase CLI, with the authorized Web client first and iOS client second, comma-separated. The mobile `.env` does not export server configuration into that shell. Keep all keys and environment files local; never commit or log them.
 
@@ -67,11 +70,10 @@ The approved sign-in design is TAW-11, Figma section `174:365`. Approved deviati
 
 `my_verification` returns only the car-owner status, revision, reviewer note and a boolean indicating car details exist. `can_request_rides` checks profile completion; `can_post_rides` requires the owner/both role and approval bound to the current revision. `review_item` is executable only by the service role (and the database owner); triggers block direct decision changes, including by the service role, and prevent changes to submission history.
 
-Run the database checks from the repository root against the local stack:
+Run the database checks from the repository root against the local stack, through the wrapper (see Setup):
 
 ```sh
-supabase db reset
-supabase test db
+supabase/tests/taw30/run-db-suite.sh pgtap
 ```
 
 The review suite’s single-session lock probe proves lock acquisition and item/history consistency, not scheduling between two backends. A real two-session car-submission check remains a verification gap; it could not be validated in the sandbox with Docker access denied. The separate first-signin concurrency script covers account creation only.
@@ -80,7 +82,7 @@ Reset discards local test data and applies both migrations. The pgTAP suites inc
 
 ### Owner review procedure
 
-Verification itself happens outside the app. Only the outcome and reviewer note are stored as the review record. Use the local dashboard SQL editor for this procedure, running the statements as `service_role`. If the editor connection uses the database owner, wrap the chosen statements in `begin; set local role service_role;` and `commit;`. Never put service credentials in the app.
+Verification itself happens outside the app. Only the outcome and reviewer note are stored as the review record. Use the local dashboard SQL editor for this procedure, running the statements as `service_role`. If the editor connection uses the database owner, wrap the chosen statements in `begin; set local role service_role;` and `commit;`, with one `review_item` call per transaction (see the [transaction rules for manual SQL](#transaction-rules-for-manual-sql-taw-30)). Never put service credentials in the app.
 
 List pending items:
 
@@ -171,7 +173,7 @@ Generated input counts: 11,543 source rows, 66 base brands and 1,456 normalized 
 
 Until TAW-5 is DONE, manually verify only internal test accounts listed in the evidence log outside the repository. Keep user IDs and phone numbers in that external log. Each verified test account needs a distinct phone number because of the verified-number unique index.
 
-Use the Supabase dashboard SQL editor as the database owner, or service-role SQL, to verify the account. Replace the placeholders using the external evidence log.
+The only supported manual path is the Supabase dashboard SQL editor connected as the database owner, or local `psql` as the owner (the local stack; on the hosted project only after the owner has authorised the hosted apply of TAW-30). `service_role` cannot write `accounts` (TAW-30 revoked those privileges; it keeps `SELECT`), so service-key SQL cannot verify an account. Replace the placeholders using the external evidence log.
 
 ```sql
 update public.accounts
@@ -179,17 +181,74 @@ set phone_e164 = '<+20 test number>', phone_verified = true
 where user_id = '<uuid>';
 ```
 
-To undo manual verification, set `phone_verified = false` for that account. No function or client path sets `phone_verified`. TAW-29 adds no privilege on `accounts`.
+To undo manual verification, set `phone_verified = false` for that account. No function or client path sets `phone_verified`. Riders need `phone_verified = true` and a completed profile to request seats; they need no car.
+
+#### Transaction rules for manual SQL (TAW-30)
+
+- **One writer call per transaction.** Never call two TAW-30 functions (for example `cancel_my_ride` for two series) in one SQL transaction; run each in its own `begin; … commit;`.
+- **One admin change per service-key transaction.** Never combine a catalogue table lock (`car_types`, `car_brands`, `car_models`, `places`, `routes`) with TAW-4 function calls, or changes for several users, in one transaction: an inherited deadlock would abort one of the transactions.
+
+#### Admin procedures
 
 - **Approve a test car.** Use the existing TAW-4 `review_item` as the service role. Follow the [owner review procedure](#owner-review-procedure). Test data must never edit `vehicles` directly.
 - **Change the pilot route (AC2).** Update or insert rows in `places` and `routes`. Deactivating a route hides its rides from `list_rides` and blocks new posts on that route.
-- **Stop a series until TAW-30.** In one transaction in the SQL editor, first set `status = 'cancelled', cancelled_at = now()` on the selected `ride_series` row to take the series lock. Then set the same fields on its rides with `departs_at > now()`. Existing links show the D4b cancelled state.
+- **Stop a series.** The owner cancels it in the app. When an admin must stop a series, act through the same function, as the series owner: replace `<owner uuid>` and `<series uuid>`, and run the block below on its own in the SQL editor connected as the database owner (local stack; hosted only after the owner has authorised the hosted apply). It cancels every future day, releases the held seats, expires the pending requests and records the cancellation and events, exactly as the in-app cancel does. Existing links show the D4b cancelled state. If the series is already stopped the call raises `series_not_active`, and for a once series whose day has departed it raises `invalid_days`; in both cases nothing is changed. Never stop a series by updating `ride_series` or `rides` directly.
+
+<!-- taw30-cancel-snippet:start -->
+```sql
+begin;
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"<owner uuid>","role":"authenticated"}', true);
+select public.cancel_my_ride('<series uuid>', 'all', null, 'something_else');
+commit;
+```
+<!-- taw30-cancel-snippet:end -->
+
+`supabase/tests/taw30/runbook-snippet.sh` checks that this block equals the body tested in `taw30_cancel.test.sql` and runs it against a series with a held seat and a pending request.
+
+- **Keep test users who requested seats.** Account deletion is not a supported TAW-30 operation; owner deletion is only for local test fixtures and resets. Deleting a user who made a request, or who cancelled as a rider, fails with a foreign-key error and changes nothing; keep such test accounts. Deleting an owner whose rows are only on their own series is maintenance-only: run it with no app traffic, in one transaction that first takes the expiry lock (`select pg_advisory_xact_lock(hashtext('taw30-expire'));`), which pauses the expiry job for that transaction.
+- **Check the seat invariant after any manual data change.** Every ride's `seats_taken` equals the seats of its held seats. This query must return no rows:
+
+```sql
+select r.id, r.seats_taken, coalesce(sum(h.seats) filter (where h.status = 'held'), 0) as held_seats
+from public.rides r
+left join public.seat_holds h on h.ride_id = r.id
+group by r.id, r.seats_taken
+having r.seats_taken <> coalesce(sum(h.seats) filter (where h.status = 'held'), 0);
+```
 
 ### Pilot release checklist (AC8)
 
 - [ ] Set `EXPO_PUBLIC_SHARE_LINK_BASE_URL` to the HTTPS share base URL in `apps/mobile/.env` before handing an internal-test build to testers. With the variable unset in development, the share sheet uses `tawsila://r/<code>` and shows “Development link”.
-- [ ] Keep manual verification for internal test accounts only. Before the public pilot, list every manually verified account and either re-verify it through TAW-5 or set it back to unverified.
-- [ ] Confirm TAW-5 is DONE before opening the public pilot. This is a procedural, owner-run gate. Record in the TAW-29 card evidence that the gate is open only for internal testing until the public-pilot requirements are met.
+- [ ] Public pilot stays closed until TAW-5 is DONE; until then, manual verification is for internal test accounts only.
+- [ ] Before the public pilot, list every manually verified account and either re-verify it through TAW-5 or set it back to unverified.
+- [ ] This is a procedural, owner-run gate with no technical enforcement. Record in the card evidence that the build is for internal testing only until TAW-5 is DONE.
+
+### Writer jobs on the hosted project (owner-run)
+
+These checks are owner-run and are not authorised by TAW-30 itself; run them only after the owner authorises the hosted apply. The TAW-30 migration schedules `taw30-expire-seat-requests` (`*/5 * * * *`, `select public.expire_seat_requests()`), which expires pending requests whose day has departed or was cancelled; TAW-29 schedules `taw29-extend-weekday-series` (`select public.extend_weekday_series()`). Locally, `supabase/tests/taw30/cron-run.sh` proves both jobs.
+
+After the hosted apply, for each job:
+
+1. Look up its **current** `jobid` by name and check `command`, `username` (the migration owner role), `database` and `active`:
+
+   ```sql
+   select jobid, jobname, schedule, command, username, database, active
+   from cron.job
+   where jobname in ('taw30-expire-seat-requests', 'taw29-extend-weekday-series');
+   ```
+
+2. Require at least one succeeded run of that `jobid` that started after the migration's commit time, that is the recorded time the owner's hosted apply of the TAW-30 migrations committed (an earlier success of the TAW-29 job does not count), with no `unsupported_isolation` in `return_message`:
+
+   ```sql
+   select jobid, status, start_time, end_time, return_message
+   from cron.job_run_details
+   where jobid = <jobid> and start_time > '<migration commit time>'
+   order by start_time desc
+   limit 5;
+   ```
+
+Record the rows in the card evidence. A missing job, a different command, user or database, or no succeeded run is a failed check.
 
 ### Share domain setup
 

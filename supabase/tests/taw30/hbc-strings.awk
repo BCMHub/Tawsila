@@ -5,8 +5,10 @@
 # Entry lines: s<n>[ASCII|UTF-16, a..b]: value  or  i<n>[...] #HASH: value
 # (b is -1 for the empty string). UTF-16 values are printed by hermesc as \xHH
 # byte pairs (little endian); printable ASCII code units are decoded, others
-# become "?". Fails closed (exit 3) unless the number of parsed entries equals
-# the header's "String count".
+# become "?". A UTF-16 payload must be exactly (b - a + 1) valid \xHH bytes, an
+# even number. Fails closed (exit 3) on a malformed entry, on any other line
+# inside the table, unless the table ends with a blank line, or unless the
+# number of parsed entries equals the header's "String count".
 function hexval(h,   i, c, v) {
   v = 0
   for (i = 1; i <= 2; i++) {
@@ -30,13 +32,19 @@ t && /^[is][0-9]+\[(ASCII|UTF-16), [0-9]+\.\.-?[0-9]+\]( #[0-9A-F]+)?: / {
   u = ($0 ~ /^[is][0-9]+\[UTF-16/)
   v = $0
   sub(/^[is][0-9]+\[[^]]*\]( #[0-9A-F]+)?: /, "", v)
+  if (u) {
+    r = $0; sub(/^[is][0-9]+\[UTF-16, /, "", r); sub(/\].*$/, "", r)
+    split(r, ab, /\.\./); bytes = ab[2] - ab[1] + 1
+    if (bytes < 0 || bytes % 2 != 0 || length(v) != 4 * bytes || v !~ /^(\\x[0-9A-Fa-f][0-9A-Fa-f])*$/) { bad = 1; exit 3 }
+  }
   print (u ? utf16(v) : v)
   n++
   next
 }
-t { t = 0; done = 1 }
+t && $0 == "" { t = 0; done = 1; next }
+t { bad = 1; exit 3 }
 END {
-  if (want == "" || !(done || t) || n != want) {
+  if (bad || want == "" || !done || n != want) {
     printf "hbc-strings: parsed %d of %s strings\n", n, (want == "" ? "?" : want) > "/dev/stderr"
     exit 3
   }

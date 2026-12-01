@@ -92,6 +92,9 @@ strings_awk="$root/supabase/tests/taw30/hbc-strings.awk"
 for platform in ios android; do
   out="$app/dist/$platform-strings"
   mkdir -p "$out" || harness "mkdir $out"
+  manifest="$out/hbc-files"
+  find "$app/dist/$platform" -type f -name '*.hbc' -print0 > "$manifest" \
+    || harness "listing the $platform bytecode failed"
   n=0
   while IFS= read -r -d '' f; do
     set +e
@@ -100,8 +103,9 @@ for platform in ios android; do
     set -e
     ((ps[0] == 0 && ps[1] == 0)) || harness "string table of $platform bytecode not decoded (${ps[0]}/${ps[1]})"
     n=$((n + 1))
-  done < <(find "$app/dist/$platform" -type f -name '*.hbc' -print0)
+  done < "$manifest"
   ((n > 0)) || harness "no bytecode in the shipped $platform export"
+  [[ $n == $(tr -cd '\0' < "$manifest" | wc -c | tr -d ' ') ]] || harness "bytecode listing for $platform not fully read"
   [[ -s $out/strings.txt ]] || harness "empty string table for $platform"
 done
 

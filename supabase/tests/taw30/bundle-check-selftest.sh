@@ -82,13 +82,17 @@ hbc() {  # hbc <name> <bytes as printf format> -> dir holding a Hermes-like bina
   printf "HBC\\0\\0\\001$2\\0\\002" > "$tmp/$1/entry.hbc" || harness "write $1"
   echo "$tmp/$1"
 }
-decode() {  # decode <name> <dump text> -> dir holding strings.txt; prints the awk status
-  local st
+decode() {  # decode <name> <dump text> -> dir holding strings.txt; prints the awk status (0 or 3)
+  local st ps
   mkdir -p "$tmp/$1" || harness "mkdir $1"
+  : > "$tmp/$1/strings.txt" || harness "open $1/strings.txt"
   set +e
-  printf '%s\n' "$2" | awk -f "$awkf" > "$tmp/$1/strings.txt" 2>/dev/null
-  st=$?
+  printf '%s\n' "$2" | awk -f "$awkf" 2>/dev/null >> "$tmp/$1/strings.txt"
+  ps=("${PIPESTATUS[@]}")
   set -e
+  ((ps[0] == 0)) || harness "decode producer failed (${ps[0]})"
+  st=${ps[1]}
+  [[ $st == 0 || $st == 3 ]] || harness "decode $1: awk status $st"
   echo "$st"
 }
 
@@ -139,7 +143,7 @@ dump=$(printf '%s\n' 'Bytecode File Information:' '  String count: 5' 'Global St
   's1[ASCII, 10..19]: sb_secret_' \
   's2[ASCII, 20..40]: _extendsWithistlebuildShareMessage' \
   "s3[ASCII, 41..80]: $fake_secret" \
-  "s4[UTF-16, 81..160]: $key_hex" \
+  "s4[UTF-16, 81..$((81 + 2 * ${#fake_secret} - 1))]: $key_hex" \
   '' 'Literal Value Buffer:')
 st=$(decode dec "$dump")
 if [[ $st == 0 && $(wc -l < "$tmp/dec/strings.txt" | tr -d ' ') == 5 ]]; then echo 'ok   decode: 5 of 5 strings'; else echo "FAIL decode: status $st"; fails=$((fails + 1)); fi
@@ -150,6 +154,18 @@ expect 'decoded: separated library literal is not a key'   absent -E "$re_key" "
 dump_bad=$(printf '%s\n' '  String count: 3' 'Global String Table:' 's0[ASCII, 0..3]: abcd' '')
 st=$(decode bad "$dump_bad")
 [[ $st == 3 ]] && echo 'ok   decode: count mismatch fails closed' || { echo "FAIL decode: count mismatch gave $st"; fails=$((fails + 1)); }
+bad16=$(printf '%s\n' '  String count: 1' 'Global String Table:' 's0[UTF-16, 0..3]: \x41\x00\xZZ\x00' '')
+st=$(decode bad16 "$bad16")
+[[ $st == 3 ]] && echo 'ok   decode: malformed UTF-16 fails closed' || { echo "FAIL decode: malformed UTF-16 gave $st"; fails=$((fails + 1)); }
+short16=$(printf '%s\n' '  String count: 1' 'Global String Table:' 's0[UTF-16, 0..3]: \x41\x00' '')
+st=$(decode short16 "$short16")
+[[ $st == 3 ]] && echo 'ok   decode: truncated UTF-16 fails closed' || { echo "FAIL decode: truncated UTF-16 gave $st"; fails=$((fails + 1)); }
+noend=$(printf '%s\n' '  String count: 1' 'Global String Table:' 's0[ASCII, 0..3]: abcd')
+st=$(decode noend "$noend")
+[[ $st == 3 ]] && echo 'ok   decode: table without blank terminator fails closed' || { echo "FAIL decode: no terminator gave $st"; fails=$((fails + 1)); }
+junk=$(printf '%s\n' '  String count: 1' 'Global String Table:' 's0[ASCII, 0..3]: abcd' 'garbage line' '')
+st=$(decode junk "$junk")
+[[ $st == 3 ]] && echo 'ok   decode: unexpected line in table fails closed' || { echo "FAIL decode: unexpected line gave $st"; fails=$((fails + 1)); }
 st=$(decode none 'no table here')
 [[ $st == 3 ]] && echo 'ok   decode: missing table fails closed' || { echo "FAIL decode: missing table gave $st"; fails=$((fails + 1)); }
 

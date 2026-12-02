@@ -28,7 +28,7 @@ It is built for shared trips between places, one-off or repeated (regular commut
 
 ## 3. How it works
 
-1. **Sign in** with Google (iOS first). Create a profile and set a **home area** (the city and area you live in). Only the area name is public. You can browse before verifying your phone. Your phone number is verified with a WhatsApp code before your first ride offer or ride request.
+1. **Sign in** with Google or Apple (iOS first). Create a profile and set a **home area** (the city and area you live in). Only the area name is public. You can browse before verifying your phone. Your phone number is verified with a WhatsApp code before your first ride offer or ride request.
 2. **Pick how you use Tawsila** (rider, owner or both) and add your car if you drive.
 3. **Find or post.**
    - Rider: open a trip on the Board, tap **Request seat**.
@@ -196,7 +196,7 @@ To postpone paying for a maps API in the MVP, every user could join a **predefin
 - Two-way rating: the rider rates the driver and the driver rates the rider. Written reviews are not included.
 - Report and block.
 - Event logging for the pilot measures.
-- Sign-in with Google (iOS), profile, and phone verification by WhatsApp code before the first ride offer or request.
+- Sign-in with Google or Apple (iOS), profile, and phone verification by WhatsApp code before the first ride offer or request.
 - **Platforms:** iPhone first. Android follows once the iPhone build is finalised. The public launch happens on both together.
 
 ### Out (not in the first release)

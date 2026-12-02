@@ -1,0 +1,16 @@
+# TAW-46 spec gate (authoring card TAW-48)
+
+Append-only, one block per attempt (CLH docs/process/templates/gate-block.md). Raw reviewer outputs and briefs are kept outside the worktree in the Tawsila checkout under .clh/evidence/TAW-46/.
+
+LANE (implementation card): LANE: Critical — schema migrations, an auth.users trigger and service_role privilege changes on the shared hosted project (confirmed by the owner 2026-12-02). Authoring card TAW-48: LANE: Standard — documentation.
+
+Attempt: 1   Round: 1
+Document: docs/superpowers/specs/2026-12-02-TAW-46-design.md
+Revision: c2dfc89:5f1395210741c5b73c3abf14fa247b0f22386dca
+Card binding: authoring card TAW-48 scope revision 2; criteria snapshot TAW-46 AC1-AC9 (scope revision 2) sha256 57cf3ec360245bb260efa7c04594c748609dd1449a7677594db61601c5b8fd50; Figma n/a
+Author: Claude Opus 5.5   Reviewer: Codex CLI 0.171.0, gpt-6.2-sol, reasoning effort high (task_routing critical_plan_gate)
+Findings: P0=1 P1=18 P2=1 P3=0 (P0: F1 CLI login-role bootstrap is a hosted write before the AC4 backup. P1: F2 AC1 rationale and project-target match; F3 Checklist B and worktree binding; F4 dump coverage/consistency; F5 restore unverified; F6 effective push role and privileges checked too late; F7 service_role SELECT depends on default ACLs; F8 deletion target and signup window; F9 push failure handling vs once-only; F10 scheduler clock/window; F11 throwaway Auth proof ordering and approvals; F12 WhatsApp comparison can pass after a change; F13 evidence allowlist and personal data; F14 AC9 loads must be owner-run; F15 device flow to two usable accounts; F16 phone flag checks and exact reversal; F17 legal/catalogue reversal; F18 test ride cancellation timing; F19 close-out partial states. P2: F20 overstated facts)
+Criteria mapping: exhaustive, AC1 to AC9 each mapped once, none UNCOVERED
+Raw output: .clh/evidence/TAW-46/spec-gate-1-raw.txt (Tawsila checkout); brief spec-gate-1-brief.md; last message spec-gate-1-last.md
+Usage: 95,733 tokens (reported by Codex CLI)   Started: 2026-12-02T19:3xZ   Ended: 2026-12-02T19:47:55Z
+Verdict: FAIL

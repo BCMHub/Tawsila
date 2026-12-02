@@ -28,7 +28,7 @@ It is built for shared trips between places, one-off or repeated (regular commut
 
 ## 3. How it works
 
-1. **Sign in** with Google or Apple (iOS first). Create a profile and set a **home area** (the city and area you live in). Only the area name is public. You can browse before verifying your phone. Your phone number is verified with a WhatsApp code before your first ride offer or ride request.
+1. **Sign in** with Google or Apple on iOS (Android later, Google only). Create a profile and set a **home area** (the city and area you live in). Only the area name is public. You can browse before verifying your phone. Your phone number is verified with a WhatsApp code before your first ride offer or ride request.
 2. **Pick how you use Tawsila** (rider, owner or both) and add your car if you drive.
 3. **Find or post.**
    - Rider: open a trip on the Board, tap **Request seat**.
@@ -196,7 +196,7 @@ To postpone paying for a maps API in the MVP, every user could join a **predefin
 - Two-way rating: the rider rates the driver and the driver rates the rider. Written reviews are not included.
 - Report and block.
 - Event logging for the pilot measures.
-- Sign-in with Google or Apple (iOS), profile, and phone verification by WhatsApp code before the first ride offer or request.
+- Sign-in with Google or Apple on iOS (Android later, Google only), profile, and phone verification by WhatsApp code before the first ride offer or request.
 - **Platforms:** iPhone first. Android follows once the iPhone build is finalised. The public launch happens on both together.
 
 ### Out (not in the first release)
@@ -283,4 +283,4 @@ TAW-7 revision 7 delivers Google sign-in on iOS with an SDK-authoritative Supaba
 
 Every internal sign-out is local and verifies storage removal. An expired session offline can survive the SDK's local sign-out call (R2), so the app clears the stored manifest and chunks itself when needed. A document-directory marker distinguishes a fresh installation from an update and requires sign-in after reinstall even if Keychain credentials remain. Physical-device sign-in and reinstall/update verification is not yet verified: needs the owner's device.
 
-Android sign-in, Sign in with Apple, logout, account deletion and store-submission needs are deferred to separate cards. The design source is TAW-11, Figma section `174:365`; approved deviations are a text wordmark, no Sign out, no Choose another option and a profile hand-off screen not yet designed. See [design notes](apps/mobile/DESIGN_NOTES.md).
+Android sign-in, Sign in with Apple (TAW-14, in the pilot), logout, account deletion and store-submission needs are deferred to separate cards. The design source is TAW-11, Figma section `174:365`; approved deviations are a text wordmark, no Sign out, no Choose another option and a profile hand-off screen not yet designed. See [design notes](apps/mobile/DESIGN_NOTES.md).

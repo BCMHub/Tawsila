@@ -209,7 +209,7 @@ Promo codes are not required to qualify for Founding 1,000 Lifetime Pro.
 User:
 
 1. Installs Tawsila.
-2. Signs in with Google (first on iOS). Sign in with Apple is deferred; Android sign-in comes later. Signing in is required before browsing; there is no guest or anonymous access.
+2. Signs in with Google or Apple on iOS. Android sign-in (Google only; Apple on Android deferred) comes later. Signing in is required before browsing; there is no guest or anonymous access.
 3. Accepts Terms of Use and Privacy Policy.
 4. Creates their basic profile.
 5. Selects or confirms their community.
@@ -241,7 +241,7 @@ Phone OTP verification is intentionally deferred until the user attempts their f
 Users may complete the following before phone verification:
 
 - Install and open the app.
-- Sign in with Google.
+- Sign in with Google or Apple on iOS (Android later, Google only).
 - Accept Terms of Use and Privacy Policy.
 - Create a basic profile.
 - Select or confirm their community.
@@ -732,7 +732,7 @@ The first release is a pilot. It covers the ride flow on one configurable route 
 - **Ride flow:** post and discover rides (a ride can be repeated on weekdays), request a seat for one day or every weekday, accept or decline, cancel one day, chosen days or the whole ride, expire, push notifications, minimal chat, completion confirmation and no-show, two-way rating, report and block, share a ride link to WhatsApp, and event logging for the pilot measures.
 - **Chat:** minimal in-app 1-to-1 chat after a request is accepted: text messages and in-chat ride offers (D11). Phone numbers stay hidden. No media, polls, location or ask-for-a-ride. Report and block from chat. WhatsApp is used only to share ride links, not to coordinate.
 - **Ratings:** two-way. The rider rates the driver and the driver rates the rider. Written reviews are not included.
-- **Sign-in and verification:** Google sign-in (iOS), then phone verification by WhatsApp code before the first ride offer or request. Browsing is allowed before that.
+- **Sign-in and verification:** Google or Apple sign-in on iOS (Android later, Google only), then phone verification by WhatsApp code before the first ride offer or request. Browsing is allowed before that.
 - **Platforms:** iPhone first. Android follows once the iPhone build is finalised. The public launch happens on both together.
 - **Not in the first release:** subscriptions, ads, rewards and badges, Founding Lifetime Pro, seat diagram, tooltip tour, admin console, maps, SMS fallback, rider ride requests. Subscriptions, ads, rewards and Founding remain the long-term model. Payments between users are never part of Tawsila.
 
@@ -815,7 +815,7 @@ The approved architecture (TAW-2) is React Native + Expo + TypeScript with a Sup
 
 ## Authentication
 
-MVP requires **sign-in with Google** before browsing. Google sign-in comes first on iOS. Sign in with Apple is deferred, and Android sign-in comes later. This is separate from **mobile-number verification with OTP by WhatsApp code** (WhatsApp only; the SMS fallback is deferred), which is deferred until the user's first trust-sensitive action. No phone number is asked for at sign-up.
+MVP requires **sign-in with Google or Apple** before browsing. On iOS both are offered (Tawsila offers Sign in with Apple as the privacy-preserving alternative to Google under App Store guideline 4.8); Android sign-in (Google only; Apple on Android deferred) comes later. This is separate from **mobile-number verification with OTP by WhatsApp code** (WhatsApp only; the SMS fallback is deferred), which is deferred until the user's first trust-sensitive action. No phone number is asked for at sign-up.
 
 After signing in, the user can browse, complete basic onboarding, and create a profile before OTP verification.
 
@@ -1063,7 +1063,7 @@ Tawsila facilitates the connection but does not become the transportation provid
 | Ride-hailing | Not included |
 | Community | First-class product/data entity |
 | Notion | Source of truth for implementation cards |
-| Sign-in | Google first on iOS; Sign in with Apple deferred; Android sign-in later |
+| Sign-in | Google or Apple on iOS (Tawsila offers Sign in with Apple as the privacy-preserving alternative to Google under App Store guideline 4.8); Google-only sign-in comes to Android later; Apple on Android deferred |
 | SMS fallback | Deferred; OTP is by WhatsApp code only |
 | Trip type | Open: daily commutes and/or intercity trips (60–120 km target not decided) |
 | Platforms | iPhone first; Android after the iPhone build is finalised; public launch on both together |

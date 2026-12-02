@@ -26,3 +26,15 @@ Raw output: .clh/evidence/TAW-46/spec-gate-2-raw.txt (Tawsila checkout); brief s
 Usage: 77,360 tokens (reported by Codex CLI)   Started: 2026-12-02T19:5xZ   Ended: 2026-12-02T19:58:53Z
 Verdict: FAIL
 Owner decision after this round: D10 "Mac practice restore" (local drill proves the backup; hosted restore follows the documented procedure and stays unproven, risk accepted by the owner).
+
+Attempt: 3   Round: 3
+Document: docs/superpowers/specs/2026-12-02-TAW-46-design.md
+Revision: 6612463:b76dba598162bec662accb9b4e41b52e049beec4
+Card binding: authoring card TAW-48 scope revision 2; criteria snapshot TAW-46 AC1-AC9 (scope revision 3) sha256 8f8cec19646ad75a88d1658aed27b586987d4c192662aedd53760f63cef471af; Figma n/a
+Author: Claude Opus 5.5   Reviewer: Codex CLI 0.171.0, gpt-6.2-sol, reasoning effort high (task_routing critical_plan_gate)
+Findings: P0=1 P1=21 P2=0 P3=0 (resolved: F1, F3, F16, F19, F20. Open P1: F2, F4-F15, F17, F18, F21-F24. New: P0 F26 ride status is 'scheduled' not 'open'; P1 F25 intra-experiment FK wa_messages->wa_contacts; F27 Add user does not exercise end-user sign-up)
+Criteria mapping: exhaustive, AC1 to AC9 each mapped once, none UNCOVERED
+Raw output: .clh/evidence/TAW-46/spec-gate-3-raw.txt (Tawsila checkout); brief spec-gate-3-brief.md; last message spec-gate-3-last.md
+Usage: 85,906 tokens (reported by Codex CLI)   Started: 2026-12-02T20:2xZ   Ended: 2026-12-02T20:31:57Z
+Verdict: FAIL
+Stall rule (CLH-16 review pass rule): P1 did not fall for two consecutive rounds (18, 20, 21) and F2, F4-F15, F17, F18 stayed open after two repairs. Escalated to the owner before round 4.

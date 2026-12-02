@@ -49,3 +49,14 @@ Criteria mapping: exhaustive, AC1 to AC9 each mapped once, none UNCOVERED
 Raw output: .clh/evidence/TAW-46/spec-gate-4-raw.txt (Tawsila checkout); brief spec-gate-4-brief.md; last message spec-gate-4-last.md
 Usage: 94,297 tokens (reported by Codex CLI)   Started: 2026-12-02T20:5xZ   Ended: 2026-12-02T21:04:04Z
 Verdict: FAIL
+
+Attempt: 5   Round: 5
+Document: docs/superpowers/specs/2026-12-02-TAW-46-design.md
+Revision: 3fd9cb1:0b7aa8a215f344fbe99e055e458f2ab3963141ae
+Card binding: authoring card TAW-48 scope revision 2; criteria snapshot TAW-46 AC1-AC9 (scope revision 3) sha256 8f8cec19646ad75a88d1658aed27b586987d4c192662aedd53760f63cef471af; Figma n/a
+Author: Claude Fable (owner-requested repair)   Reviewer: Codex CLI 0.171.0, gpt-6.2-sol, reasoning effort high (task_routing critical_plan_gate)
+Findings: P0=1 P1=12 P2=0 P3=0 (open P1: F4, F5, F23, F24, F29; new: P0 F32 private folder used before it is created; P1 F33 trigger enablement and secret hash canonical form; F34 app reopen side effects; F35 SQL Editor role transitions qualified before W1; F36 bind request to the W10 rider; F37 R3/R4 retest entry states; F38 community removal or replacement at launch; F39 launch guards inside the transactions)
+Criteria mapping: exhaustive, AC1 to AC9 each mapped once, none UNCOVERED
+Raw output: .clh/evidence/TAW-46/spec-gate-5-raw.txt (Tawsila checkout); brief spec-gate-5-brief.md; last message spec-gate-5-last.md
+Usage: 85,526 tokens (reported by Codex CLI)   Started: 2026-12-02T21:0xZ   Ended: 2026-12-02T21:19:20Z
+Verdict: FAIL

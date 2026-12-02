@@ -14,3 +14,15 @@ Criteria mapping: exhaustive, AC1 to AC9 each mapped once, none UNCOVERED
 Raw output: .clh/evidence/TAW-46/spec-gate-1-raw.txt (Tawsila checkout); brief spec-gate-1-brief.md; last message spec-gate-1-last.md
 Usage: 95,733 tokens (reported by Codex CLI)   Started: 2026-12-02T19:3xZ   Ended: 2026-12-02T19:47:55Z
 Verdict: FAIL
+
+Attempt: 2   Round: 2
+Document: docs/superpowers/specs/2026-12-02-TAW-46-design.md
+Revision: fd753d2:550ce7f1d78db4975fe54308208c224c0d84343d
+Card binding: authoring card TAW-48 scope revision 2; criteria snapshot TAW-46 AC1-AC9 (scope revision 3) sha256 8f8cec19646ad75a88d1658aed27b586987d4c192662aedd53760f63cef471af; Figma n/a
+Author: Claude Opus 5.5   Reviewer: Codex CLI 0.171.0, gpt-6.2-sol, reasoning effort high (task_routing critical_plan_gate)
+Findings: P0=1 P1=20 P2=0 P3=0 (round 1: F1 (owner D9), F3, F20 resolved; F2, F4-F19 open (P1). New: P0 F21 Simulator Google sign-in before the backup is a hosted write; P1 F22 execution worktree link/toolchain paths; F23 drill isolation and disposal; F24 per-checkpoint recovery and rollback wording)
+Criteria mapping: exhaustive, AC1 to AC9 each mapped once, none UNCOVERED
+Raw output: .clh/evidence/TAW-46/spec-gate-2-raw.txt (Tawsila checkout); brief spec-gate-2-brief.md; last message spec-gate-2-last.md
+Usage: 77,360 tokens (reported by Codex CLI)   Started: 2026-12-02T19:5xZ   Ended: 2026-12-02T19:58:53Z
+Verdict: FAIL
+Owner decision after this round: D10 "Mac practice restore" (local drill proves the backup; hosted restore follows the documented procedure and stays unproven, risk accepted by the owner).

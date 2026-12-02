@@ -38,3 +38,14 @@ Raw output: .clh/evidence/TAW-46/spec-gate-3-raw.txt (Tawsila checkout); brief s
 Usage: 85,906 tokens (reported by Codex CLI)   Started: 2026-12-02T20:2xZ   Ended: 2026-12-02T20:31:57Z
 Verdict: FAIL
 Stall rule (CLH-16 review pass rule): P1 did not fall for two consecutive rounds (18, 20, 21) and F2, F4-F15, F17, F18 stayed open after two repairs. Escalated to the owner before round 4.
+
+Attempt: 4   Round: 4
+Document: docs/superpowers/specs/2026-12-02-TAW-46-design.md
+Revision: 9f5e467:8c8e2b71e92a870a8fe1c071b6ad44d245dd204b
+Card binding: authoring card TAW-48 scope revision 2; criteria snapshot TAW-46 AC1-AC9 (scope revision 3) sha256 8f8cec19646ad75a88d1658aed27b586987d4c192662aedd53760f63cef471af; Figma n/a
+Author: Claude Fable (repair dcf3b51, owner-requested one-off after the round-3 stall) and Claude Opus 5.5 (D11 edit)   Reviewer: Codex CLI 0.171.0, gpt-6.2-sol, reasoning effort high (task_routing critical_plan_gate)
+Findings: P0=0 P1=14 P2=0 P3=0 (resolved: F1, F3, F7, F8, F10, F11, F13, F15, F16, F18-F22 partly, F25-F27; open P1: F2, F4, F5, F6, F9, F12, F14, F17, F23, F24; new P1: F28 migration window before W2, F29 allowlist projections, F30 launch legal/community exact keys, F31 single-batch guarded phone update)
+Criteria mapping: exhaustive, AC1 to AC9 each mapped once, none UNCOVERED
+Raw output: .clh/evidence/TAW-46/spec-gate-4-raw.txt (Tawsila checkout); brief spec-gate-4-brief.md; last message spec-gate-4-last.md
+Usage: 94,297 tokens (reported by Codex CLI)   Started: 2026-12-02T20:5xZ   Ended: 2026-12-02T21:04:04Z
+Verdict: FAIL

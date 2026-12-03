@@ -21,3 +21,14 @@ Criteria mapping: AC1 -> 1 D1, 3.1-3.3, 3.4, 5; AC2 -> 3.2, 3.3, 3.4, 4, 5; AC3 
 Raw output: /Users/sherifehab/Developer/Tawsila/.clh/evidence/TAW-51/spec-gate-2-raw.txt (final message spec-gate-2-last.md)
 Usage: 115,987 tokens   Started: 2026-12-03T20:27:05Z  Ended: 2026-12-03T20:33:52Z
 Verdict: FAIL
+
+Attempt: 3   Round: 3
+Document: docs/superpowers/specs/2026-12-03-TAW-9-design.md
+Revision: b24a42c:9bd297994f0a6b7b2cfbe98494fe82481c6c770f
+Card binding: as attempt 1
+Author: Fable (owner direction 2026-12-03), reviewed by Claude claude-opus-5-5   Reviewer: Codex gpt-6.2-sol (effort high)
+Findings: P0=0 P1=9 P2=0 P3=0   (RESOLVED F2, F3, F6, F7, F8, F9, F11, F12, F14; OPEN F1 interrupted purge without marker, F4 cleanup/reopen ownership, F5 SDK deletes not fenced, F10 clean flag vs T9, F13 refresh restart, F15 remount after settled seal, F16 op count; NEW F17 A3 read/parse failure path, F18 sealed gate strands compensation/termination retry)
+Criteria mapping: AC1 -> 1 D1 D4, 3.1-3.5, 5; AC2 -> 3.3, 3.4, 3.5, 4, 5; AC3 -> 3.3, 3.4 L2, 5, 6; AC4 -> 5 T1-T13; AC5 -> 1, 3.4, 5
+Raw output: /Users/sherifehab/Developer/Tawsila/.clh/evidence/TAW-51/spec-gate-3-raw.txt (final message spec-gate-3-last.md)
+Usage: 87,958 tokens   Started: 2026-12-03T20:49:55Z  Ended: 2026-12-03T20:54:31Z
+Verdict: FAIL

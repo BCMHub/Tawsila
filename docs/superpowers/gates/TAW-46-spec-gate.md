@@ -93,3 +93,7 @@ Lane change (2026-12-03): owner moved TAW-46 to LANE: Standard ("Move to Standar
 - Attempt 3 8da5f11:d2305ce0: FAIL P1=1 (R9 dump output format), fixed in 2dbb5d0.
 - Attempt 4 2dbb5d0:3439afe6: FAIL P1=2 (R10 restore target, R11 job window), fixed in 4d304c8.
 - Attempt 5 4d304c8:56e29dde71a67881d62fe8b0db65ce1b25ce0212: PASS (P0=0 P1=0 P2=0 P3=0; mapping AC1-AC7 exhaustive). Raw outputs .clh/evidence/TAW-46/final-review-1..5-raw.txt.
+- Owner-requested Fable quick read-only review of 4d304c8: no blocking issues; grep -c exit-code trap and two setup gaps; owner: "yes apply the fixes and run codex". Fixed in 1f0df7f.
+- Attempt 6 1f0df7f:227d1c87: FAIL P1=1 (expo run:ios launches the app), P2=1; fixed in 85258c0.
+- Attempt 7 85258c0:a84a7d7e: FAIL P1=1 (no iOS workspace in a fresh worktree); fixed in e3d573f and 353fd07.
+- Attempt 8 353fd07:6d7681cdd52365345f7733526ce5a2dba9807041: PASS (P0=0 P1=0 P2=0 P3=1: two README citations should read supabase/README.md:55 and supabase/README.md:23; left as recorded so the approved blob stays unchanged). Mapping AC1-AC7 exhaustive. This is the runbook blob for the owner's approval.

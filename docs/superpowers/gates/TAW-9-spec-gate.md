@@ -32,3 +32,15 @@ Criteria mapping: AC1 -> 1 D1 D4, 3.1-3.5, 5; AC2 -> 3.3, 3.4, 3.5, 4, 5; AC3 ->
 Raw output: /Users/sherifehab/Developer/Tawsila/.clh/evidence/TAW-51/spec-gate-3-raw.txt (final message spec-gate-3-last.md)
 Usage: 87,958 tokens   Started: 2026-12-03T20:49:55Z  Ended: 2026-12-03T20:54:31Z
 Verdict: FAIL
+
+Attempt: 4   Round: 4
+Document: docs/superpowers/specs/2026-12-03-TAW-9-design.md
+Revision: a76a58a:e922abb8804763d7008330ee062f156da642fc91
+Card binding: as attempt 1
+Author: Fable (owner direction 2026-12-03), reviewed by Claude claude-opus-5-5   Reviewer: Codex gpt-6.2-sol (effort high)
+Findings: P0=0 P1=11 P2=0 P3=0   (RESOLVED F2-F4, F6-F14, F16; OPEN F1 non-mutating token read / bracket, F5 late failed refresh after commit, F15 remount after timed-out recovery, F17 marker finalisation vs verified absence, F18 SDK SIGNED_OUT replay loop; NEW F19 double intent-write failure (R2), F20 lastSignOut conflates outcomes, F21 persisted-but-uncommitted session, F22 pending link vs root remount, F23 real-SDK fixtures, F24 SDK auto-refresh lifecycle)
+Criteria mapping: AC1 -> 1 D1 D4, 3.1-3.5, 5; AC2 -> 3.3-3.5, 4, 5; AC3 -> 3.3, 3.4 L2, 5, 6; AC4 -> 5 T1-T15; AC5 -> 1, 3.4, 5
+Raw output: /Users/sherifehab/Developer/Tawsila/.clh/evidence/TAW-51/spec-gate-4-raw.txt (final message spec-gate-4-last.md)
+Usage: 113,910 tokens   Started: 2026-12-03T21:03:54Z  Ended: 2026-12-03T21:08:20Z
+Verdict: FAIL
+Stall note: P1 9 -> 11 (not falling); F1 and F5 open after more than two repairs. Owner standing order "continue without asking till spec and plan pass" (2026-12-03) applies; stall reported to the owner.

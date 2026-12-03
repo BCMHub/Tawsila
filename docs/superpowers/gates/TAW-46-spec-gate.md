@@ -72,3 +72,17 @@ Raw output: .clh/evidence/TAW-46/spec-gate-6-raw.txt (Tawsila checkout); brief s
 Usage: 82,972 tokens (reported by Codex CLI)   Started: 2026-12-03T05:3xZ   Ended: 2026-12-03T05:44:46Z
 Verdict: FAIL
 Stall rule: P1 rose (12 to 15) and F4, F5, F23, F24 stayed open after more than two repairs. Escalated to the owner before round 7.
+
+Owner shrink (2026-12-03): TAW-46 scope revision 4 (D12): existing tawsila-dev data is test data; simple backup, restore documented not rehearsed; WhatsApp presence check only; AC8/AC9 moved to TAW-49. Criteria snapshot rev4 sha256 d4cee294bcadcff5018b872fb914d7a1953665fb9f20d7c1ea5b3c2e038ba0ba.
+
+Attempt: 7   Round: 7
+Document: docs/superpowers/specs/2026-12-02-TAW-46-design.md
+Revision: a1b6718:be8cca4e8e56103c3279f463660344414719581e
+Card binding: authoring card TAW-48; criteria snapshot TAW-46 AC1-AC7 (scope revision 4) sha256 d4cee294bcadcff5018b872fb914d7a1953665fb9f20d7c1ea5b3c2e038ba0ba; Figma n/a
+Author: Claude Fable (owner-requested slim-down)   Reviewer: Codex CLI 0.171.0, gpt-6.2-sol, reasoning effort high (task_routing critical_plan_gate)
+Findings: P0=0 P1=14 P2=0 P3=0 (open: F5, F9, F37, F41, F42, F44, F49; new: F50 link bootstrap vs wrapper; F51 backup completeness details; F52 raw-output paths; F53 fresh run folder and ACLs; F54 cron visibility and identities; F55 Metro/env used at W3; F56 service_role schema USAGE)
+Criteria mapping: exhaustive, AC1 to AC7 each mapped once, none UNCOVERED
+Raw output: .clh/evidence/TAW-46/spec-gate-7-raw.txt (Tawsila checkout); brief spec-gate-7-brief.md; last message spec-gate-7-last.md
+Usage: 122,529 tokens (reported by Codex CLI)   Started: 2026-12-03T05:5xZ   Ended: 2026-12-03T06:08:41Z
+Verdict: FAIL
+Stall rule: F5, F9, F37, F41, F42, F44, F49 open after more than two repairs. Escalated to the owner.

@@ -10,3 +10,14 @@ Criteria mapping: AC1 -> 1 D1, 3.1, 3.2, 4, 5; AC2 -> 3.1, 3.2, 4, 5; AC3 -> 3.1
 Raw output: /Users/sherifehab/Developer/Tawsila/.clh/evidence/TAW-51/spec-gate-1-raw.txt (final message spec-gate-1-last.md)
 Usage: 80,777 tokens   Started: 2026-12-03T20:19:01Z  Ended: 2026-12-03T20:21:59Z
 Verdict: FAIL
+
+Attempt: 2   Round: 2
+Document: docs/superpowers/specs/2026-12-03-TAW-9-design.md
+Revision: 78df92c:9cc8bfbab0b6814838480d6d4c8b6cd71a54ce0b
+Card binding: as attempt 1
+Author: Claude claude-opus-5-5   Reviewer: Codex gpt-6.2-sol (effort high)
+Findings: P0=0 P1=13 P2=0 P3=0   (F8, F9, F12 RESOLVED; F1-F7, F10, F11 OPEN; new F13 auto-refresh ownership, F14 failed pre-exchange purge + Retry, F15 per-wrapper maps vs SDK singleton, F16 shared test fixture and op-count tests)
+Criteria mapping: AC1 -> 1 D1, 3.1-3.3, 3.4, 5; AC2 -> 3.2, 3.3, 3.4, 4, 5; AC3 -> 3.3 step 11, 3.4 L2, 5; AC4 -> 5 T1-T11; AC5 -> 1, 3.4, 5
+Raw output: /Users/sherifehab/Developer/Tawsila/.clh/evidence/TAW-51/spec-gate-2-raw.txt (final message spec-gate-2-last.md)
+Usage: 115,987 tokens   Started: 2026-12-03T20:26:40Z  Ended: 2026-12-03T20:33:52Z
+Verdict: FAIL

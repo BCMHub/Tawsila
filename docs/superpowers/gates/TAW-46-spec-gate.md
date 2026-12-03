@@ -86,3 +86,10 @@ Raw output: .clh/evidence/TAW-46/spec-gate-7-raw.txt (Tawsila checkout); brief s
 Usage: 122,529 tokens (reported by Codex CLI)   Started: 2026-12-03T05:5xZ   Ended: 2026-12-03T06:08:41Z
 Verdict: FAIL
 Stall rule: F5, F9, F37, F41, F42, F44, F49 open after more than two repairs. Escalated to the owner.
+
+Lane change (2026-12-03): owner moved TAW-46 to LANE: Standard ("Move to Standard lane"); no further spec/plan gate. Owner then asked: "give it final review by codex". Final runbook review (Standard-lane bar: concrete errors only), Codex CLI 0.171.0, gpt-6.2-sol, high, read-only:
+- Attempt 1 a2ad513:5cceebec: FAIL P0=2 P1=6 (R1-R8), fixed in 747fee9.
+- Attempt 2 747fee9:737a90b8: FAIL P0=1 (R1 dotenv precedence), fixed in 8da5f11.
+- Attempt 3 8da5f11:d2305ce0: FAIL P1=1 (R9 dump output format), fixed in 2dbb5d0.
+- Attempt 4 2dbb5d0:3439afe6: FAIL P1=2 (R10 restore target, R11 job window), fixed in 4d304c8.
+- Attempt 5 4d304c8:56e29dde71a67881d62fe8b0db65ce1b25ce0212: PASS (P0=0 P1=0 P2=0 P3=0; mapping AC1-AC7 exhaustive). Raw outputs .clh/evidence/TAW-46/final-review-1..5-raw.txt.

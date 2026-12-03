@@ -60,3 +60,15 @@ Criteria mapping: exhaustive, AC1 to AC9 each mapped once, none UNCOVERED
 Raw output: .clh/evidence/TAW-46/spec-gate-5-raw.txt (Tawsila checkout); brief spec-gate-5-brief.md; last message spec-gate-5-last.md
 Usage: 85,526 tokens (reported by Codex CLI)   Started: 2026-12-02T21:0xZ   Ended: 2026-12-02T21:19:20Z
 Verdict: FAIL
+
+Attempt: 6   Round: 6
+Document: docs/superpowers/specs/2026-12-02-TAW-46-design.md
+Revision: 141d5a1:ebfc9deb0ba60a7637d19b5760acc96980126b99
+Card binding: authoring card TAW-48 scope revision 2; criteria snapshot TAW-46 AC1-AC9 (scope revision 3) sha256 8f8cec19646ad75a88d1658aed27b586987d4c192662aedd53760f63cef471af; Figma n/a
+Author: Claude Fable (owner-requested repair)   Reviewer: Codex CLI 0.171.0, gpt-6.2-sol, reasoning effort high (task_routing critical_plan_gate)
+Findings: P0=1 P1=15 P2=0 P3=0 (open P1: F4, F5, F23, F24, F26, F39; new: P0 F40 drill managed-schema export carries the auth trigger without its function; P1 F41 rewrite rules and historical FK inventory; F42 W2 settlement; F43 W5/W6 guards inside the transaction; F44 W1/W7-W13 recovery branches; F45 query-role RLS visibility; F46 paused project restore before backup; F47 drill password and Docker storage; F48 manifest differences vs allowlist; F49 R1/R5 recovery wording)
+Criteria mapping: exhaustive, AC1 to AC9 each mapped once, none UNCOVERED
+Raw output: .clh/evidence/TAW-46/spec-gate-6-raw.txt (Tawsila checkout); brief spec-gate-6-brief.md; last message spec-gate-6-last.md
+Usage: 82,972 tokens (reported by Codex CLI)   Started: 2026-12-03T05:3xZ   Ended: 2026-12-03T05:44:46Z
+Verdict: FAIL
+Stall rule: P1 rose (12 to 15) and F4, F5, F23, F24 stayed open after more than two repairs. Escalated to the owner before round 7.

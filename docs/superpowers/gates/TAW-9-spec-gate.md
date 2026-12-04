@@ -92,3 +92,15 @@ Raw output: /Users/sherifehab/Developer/Tawsila/.clh/evidence/TAW-51/spec-gate-8
 Usage: 129,353 tokens   Started: 2026-12-04T08:39:42Z  Ended: 2026-12-04T08:45:18Z
 Verdict: FAIL
 Stop: P1 rose 11 -> 15 and G12 shows an architectural limit of the single-SDK-client design (one in-memory refresh promise shared across sessions). Stopped to report to the owner before another repair cycle (owner instruction 2026-12-04).
+
+Attempt: 9   Round: 10 (Option 1)
+Document: docs/superpowers/specs/2026-12-03-TAW-9-design.md
+Revision: c1848ab:0c31307efa22550e2bde19782094739f6ad808f8
+Card binding: as attempt 1 (TAW-9 scope revision 2 proposed, AC unchanged)
+Author: Claude claude-opus-5-5   Reviewer: Codex gpt-6.2-sol (effort high)
+Findings: P0=0 P1=15 P2=0 P3=0   (RESOLVED G1, G7, G12, G14, G16; N/A G15; OPEN G2 malformed stored session in initial emission, G3 verified initialize without deadline, G4 remount precedence/terminal outcomes, G5 cleanup result ownership incl. abandonment, G6 attempt ownership across awaits, G8 exact SDK classification fixtures, G9 exchange-chain head ownership, G10 seat work invalidated at tap, G11 test inventory; NEW G17 PostgREST retry re-fetching a token across logout, G18 missing-session transition in provisioning/current, G19 storage-failure flags need client/operation ownership, G20 Android legacy alias deletes, G21 AppState/ticker ownership and ordering)
+Criteria mapping: AC1 -> 1, 3.3-3.4, 3.11-3.12, 7; AC2 -> 3.2-3.11, 3.13, 4, 6, 7; AC3 -> 3.12, 5, 7; AC4 -> 7; AC5 -> 1, 3.12, 7, 9
+Raw output: /Users/sherifehab/Developer/Tawsila/.clh/evidence/TAW-51/spec-gate-9-raw.txt (final message spec-gate-9-last.md)
+Usage: 150,074 tokens   Started: 2026-12-04T09:40:26Z  Ended: 2026-12-04T09:46:16Z
+Verdict: FAIL
+Stop: stall rule — P1 count 11 (round 8), 15 (round 9), 15 (round 10): no fall for two consecutive rounds. Stopped to report to the owner (owner instruction: follow the framework's stall rule).

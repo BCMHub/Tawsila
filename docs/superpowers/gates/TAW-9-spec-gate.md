@@ -139,3 +139,15 @@ Raw output: /Users/sherifehab/Developer/Tawsila/.clh/evidence/TAW-51/spec-gate-1
 Usage: 133,642 tokens   Started: 2026-12-04T15:01:33Z  Ended: 2026-12-04T15:06:14Z
 Verdict: FAIL
 Stop: stall rule — G10 remains open after two repairs (rounds 12 and 13), and P1 did not fall (9 -> 9). Stopped to report to the owner.
+
+Attempt: 13   Round: 14 (authored by Fable on the owner's handoff after the attempt-12 stall stop; contract amendment A4)
+Document: docs/superpowers/specs/2026-12-03-TAW-9-design.md
+Revision: a4501ca:68055be59d9a3fb46d0f4874dd85b30233bd2098
+Card binding: as attempt 11
+Author: Fable (Anthropic) on owner handoff   Reviewer: Codex gpt-6.2-sol (effort high)
+Findings: P0=0 P1=6 P2=0 P3=0   (RESOLVED G5, G33 (AC4 now covered), G36, G38, G39; no regression G4, G8, G19b, G22, G25, G29-G31, G34, G35; OPEN G10 weekday-series cancel sheet confirmation/completion, G28 Request-a-seat button, gate Retry and unavailable footer from retained UI, G32 saved-attempt branch in requestSeat, G37 queued Expo Router hrefs and link store at both settlement boundaries; NEW G40 bound API adapter typing and fetch guard arguments, G41 provider snapshot lacks outcome id/Retry fields)
+Criteria mapping: AC1 -> 1, 3.2-3.4, 3.6-3.7, 7; AC2 -> 3.2-3.8, 4, 6, 7; AC3 -> 1, 3.7, 5, 7; AC4 -> 7 T1-T4/T12/T14/T15/IT; AC5 -> 1, 3.6-3.7, 7, 9
+Raw output: /Users/sherifehab/Developer/Tawsila/.clh/evidence/TAW-51/spec-gate-13-raw.txt (final message spec-gate-13-last.md)
+Usage: 163,030 tokens   Started: 2026-12-04T15:35:01Z  Ended: 2026-12-04T15:40:31Z
+Verdict: FAIL
+Stop: stall rule — G10 open after a further repair (rounds 12, 13, 14); P1 fell 9 -> 6. Stopped to report to the owner.

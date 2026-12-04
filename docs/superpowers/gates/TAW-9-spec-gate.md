@@ -187,3 +187,15 @@ Raw output: /Users/sherifehab/Developer/Tawsila/.clh/evidence/TAW-51/spec-gate-1
 Usage: 131,828 tokens   Started: 2026-12-04T18:05:51Z  Ended: 2026-12-04T18:11:04Z
 Verdict: FAIL
 Stop: P1 9 -> 9 (stall rule). Owner: "continue" — one further round within the 300K remaining-budget cap.
+
+Attempt: 17   Round: 18 (run snapshot, safe reload, link boundary, amendment A6, G10(b) to TAW-57)
+Document: docs/superpowers/specs/2026-12-03-TAW-9-design.md
+Revision: 199dc3f:59ccca3c5612937a46e7a43b5ccd3ccfd1adffef
+Card binding: as attempt 16
+Author: Claude claude-opus-5-5   Reviewer: Codex gpt-6.2-sol (effort high)
+Findings: P0=0 P1=6 P2=0 P3=0   (OPEN G10 pending-entry reads across losses without a reload, G22 lifecycle table vs the deadline rule, G32 simulated-reload harness imports, G37 reload after a failed -reload- marker write; NEW G50 Retry in phase stuck calls finishSignOut again, G51 tap-time signed-out-v1 vs a later SDK failure; others resolved per spec-gate-17-last.md)
+Criteria mapping: AC1 -> 1, 3.2-3.4, 3.7, 7; AC2 -> 3.2-3.8, 4, 6, 7; AC3 -> 1, 3.7, 5, 7; AC4 -> 7; AC5 -> 1, 3.7, 7, 9
+Raw output: /Users/sherifehab/Developer/Tawsila/.clh/evidence/TAW-51/spec-gate-17-raw.txt (final message spec-gate-17-last.md)
+Usage: 126,390 tokens   Started: 2026-12-04T19:56:22Z  Ended: see raw output
+Verdict: FAIL
+Stop: owner-agreed 300K cap for remaining spec work reached (Codex cumulative 2,219,194). Paused pending an owner decision.

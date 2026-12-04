@@ -175,3 +175,15 @@ Raw output: /Users/sherifehab/Developer/Tawsila/.clh/evidence/TAW-51/spec-gate-1
 Usage: 194,634 tokens   Started: 2026-12-04T17:36:15Z  Ended: 2026-12-04T17:41:50Z
 Verdict: FAIL
 Stop: stall rule — P1 rose 7 -> 9 with two regressions; G10/G28/G37 open after repeated repairs. Stopped to report to the owner.
+
+Attempt: 16   Round: 17 (owner decision D6: end the session at the tap, then reload the JavaScript)
+Document: docs/superpowers/specs/2026-12-03-TAW-9-design.md
+Revision: 1cde920:bbaaf435dbe33ab43848affe7bb022c6e5df70e8
+Card binding: as attempt 14 (D5, D6 recorded; amendment A5)
+Author: Claude claude-opus-5-5   Reviewer: Codex gpt-6.2-sol (effort high)
+Findings: P0=0 P1=9 P2=0 P3=0   (RESOLVED G28, G45, G47; N/A superseded by D6 G5, G36, G41; OPEN G4 remount after D_total, G10 screen requests across non-sign-out ownership losses, G22 deadline when the marker write runs past D_total, G25 startup-marker notice vs later outcomes (regression), G32 simulated-reload harness and T11 scope, G37 native launch URL retained across the reload, G46 drain guarantee if enqueue throws; NEW G48 Android reload rejection or no-op while active, G49 reload without verified cleanup or a durable non-verified marker)
+Criteria mapping: AC1 -> 1, 3.2-3.4, 3.7, 7; AC2 -> 3.2-3.8, 4, 6, 7; AC3 -> 1, 3.7, 5, 7; AC4 -> 7; AC5 -> 1, 3.7, 7, 9
+Raw output: /Users/sherifehab/Developer/Tawsila/.clh/evidence/TAW-51/spec-gate-16-raw.txt (final message spec-gate-16-last.md)
+Usage: 131,828 tokens   Started: 2026-12-04T18:05:51Z  Ended: 2026-12-04T18:11:04Z
+Verdict: FAIL
+Stop: P1 9 -> 9 (stall rule). Owner: "continue" — one further round within the 300K remaining-budget cap.

@@ -69,3 +69,14 @@ Verdict: FAIL
 Stop: owner instruction "after this round stop and give me summary and the path of the specs".
 
 Note (2026-12-04): commit bc77b81 (round 7 draft by Fable) was never submitted to the gate; the owner paused repairs, requested a read-only architecture challenge (.clh/evidence/TAW-51/architecture-challenge-report.md, -v2.md), then directed an Option B rewrite authored by Claude. The next attempt reviews that rewrite.
+
+Attempt: 7   Round: 8 (Option B rewrite)
+Document: docs/superpowers/specs/2026-12-03-TAW-9-design.md
+Revision: ae7a87c:476a83b7683eede65dbe44dad330f82610158d3e
+Card binding: as attempt 1
+Author: Claude claude-opus-5-5 (owner direction 2026-12-04)   Reviewer: Codex gpt-6.2-sol (effort high)
+Findings: P0=0 P1=11 P2=0 P3=0   (G1 refresh barrier proof incomplete; G2 abandoned SDK deferred + initial-session rejection; G3 unbounded startup + write after verification; G4 remount ownership; G5 run authority over deferred events/Retry; G6 exchange outcomes after fence opens; G7 marker does not bind the committed session; G8 SDK error classification for status split; G9 timing bounds conditional; G10 pending attempts/link cutoff; G11 integration fixtures)
+Criteria mapping: AC1 -> 1, 3.3-3.7, 3.10-3.11, 4, 7; AC2 -> 3.2-3.9, 3.11, 4, 6, 7; AC3 -> 1, 3.9-3.10, 5, 7; AC4 -> 7; AC5 -> 1, 3.10, 7, 9
+Raw output: /Users/sherifehab/Developer/Tawsila/.clh/evidence/TAW-51/spec-gate-7-raw.txt (final message spec-gate-7-last.md)
+Usage: 127,505 tokens   Started: 2026-12-04T08:29:28Z  Ended: 2026-12-04T08:34:22Z
+Verdict: FAIL

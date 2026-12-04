@@ -116,3 +116,26 @@ Raw output: /Users/sherifehab/Developer/Tawsila/.clh/evidence/TAW-51/spec-gate-1
 Usage: 155,271 tokens   Started: 2026-12-04T14:04:01Z  Ended: 2026-12-04T14:10:08Z
 Verdict: FAIL
 Stop: stall rule — P1 count 15 (round 10), 16 (round 11): no fall; per the round 11 plan, stop and propose a narrower scope to the owner.
+
+Attempt: 11   Round: 12 (logout only, after the owner-approved split; owner allowed further attempts after the attempt-10 stall stop)
+Document: docs/superpowers/specs/2026-12-03-TAW-9-design.md
+Revision: 18e62d4:b500788dca5db5e24d53fdd761a34ed113daa598
+Card binding: as attempt 1 (TAW-9 scope revision 3 proposed, AC unchanged; consumes TAW-57 contract H1-H10)
+Author: Claude claude-opus-5-5   Reviewer: Codex gpt-6.2-sol (effort high)
+Findings: P0=0 P1=9 P2=1 P3=0   (RESOLVED G4, G8, G19b, G22, G25; OPEN G10 status read/Trips/pending-row actions, G5 consumed run deadline vs H5; NEW G28 RideDetailRoute caller, G29 session read per owner, G30 ordering at tap/settlement, G31 L3 mount point, G32 test inventory, G33 interrupted write (AC4 uncovered), G34 empty code; P2 G35 R9 split)
+Criteria mapping: AC1 -> 1, 3.2-3.4, 3.6-3.7, 7; AC2 -> 3.2-3.8, 4, 6, 7; AC3 -> 1, 3.7, 5, 7; AC4 -> UNCOVERED; AC5 -> 1, 3.6-3.8, 7, 9
+Raw output: /Users/sherifehab/Developer/Tawsila/.clh/evidence/TAW-51/spec-gate-11-raw.txt (final message spec-gate-11-last.md)
+Usage: 113,406 tokens   Started: 2026-12-04T14:48:46Z  Ended: 2026-12-04T14:57:21Z
+Verdict: FAIL
+
+Attempt: 12   Round: 13
+Document: docs/superpowers/specs/2026-12-03-TAW-9-design.md
+Revision: e2fb417:1d0e774f361fd2de7af3b2218db0b213bb49fed1
+Card binding: as attempt 11 (contract amendments A1-A3 proposed)
+Author: Claude claude-opus-5-5   Reviewer: Codex gpt-6.2-sol (effort high)
+Findings: P0=0 P1=9 P2=0 P3=0   (RESOLVED G29, G30, G31, G34, G35; no regression G4, G8, G19b, G22, G25; OPEN G5 pending Retry in tracker, G10 Trips render-driven invalidation and retained pending-row callbacks, G28 detail effect load()/resume row, G32 fixture inventory, G33 T12 residue pruned before tap (AC4 uncovered); NEW G36 stale Retry press, G37 navigation during signing_out, G38 cleanup key set, G39 provider busy release)
+Criteria mapping: AC1 -> 1, 3.2-3.4, 3.6-3.7, 7; AC2 -> 3.2-3.8, 4, 6, 7; AC3 -> 1, 3.7, 5, 7; AC4 -> UNCOVERED; AC5 -> 1, 3.6-3.8, 7, 9
+Raw output: /Users/sherifehab/Developer/Tawsila/.clh/evidence/TAW-51/spec-gate-12-raw.txt (final message spec-gate-12-last.md)
+Usage: 133,642 tokens   Started: 2026-12-04T15:01:33Z  Ended: 2026-12-04T15:06:14Z
+Verdict: FAIL
+Stop: stall rule — G10 remains open after two repairs (rounds 12 and 13), and P1 did not fall (9 -> 9). Stopped to report to the owner.

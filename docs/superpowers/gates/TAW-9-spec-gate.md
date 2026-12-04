@@ -55,3 +55,15 @@ Criteria mapping: AC1 -> 1 D1 D4, 3.1-3.5, 4, 5; AC2 -> 3.2-3.5, 4, 5; AC3 -> 3.
 Raw output: /Users/sherifehab/Developer/Tawsila/.clh/evidence/TAW-51/spec-gate-5-raw.txt (final message spec-gate-5-last.md)
 Usage: 96,834 tokens   Started: 2026-12-04T06:47:31Z  Ended: 2026-12-04T06:51:47Z
 Verdict: FAIL
+
+Attempt: 6   Round: 6
+Document: docs/superpowers/specs/2026-12-03-TAW-9-design.md
+Revision: ca70f2e:c91d247721cc9031d341fab14d55a3351c6b4f92
+Card binding: as attempt 1
+Author: Fable (owner direction; mechanical check only)   Reviewer: Codex gpt-6.2-sol (effort high)
+Findings: P0=0 P1=12 P2=0 P3=0   (RESOLVED F4, F17, F23, F27, F31; OPEN F1 (reopened), F19, F20, F21, F22 (reopened), F25, F26, F28, F29, F30; NEW F32 expired access token at logout, F33 marker file write not awaited)
+Criteria mapping: AC1 -> 1 D1 D4, 3.1-3.5, 4, 5; AC2 -> 3.1-3.5, 4, 5; AC3 -> 3.3, 3.4 L2, 5, 6; AC4 -> 5; AC5 -> 1, 3.4, 5
+Raw output: /Users/sherifehab/Developer/Tawsila/.clh/evidence/TAW-51/spec-gate-6-raw.txt (final message spec-gate-6-last.md)
+Usage: 158,470 tokens   Started: 2026-12-04T06:56:14Z  Ended: 2026-12-04T07:00:41Z
+Verdict: FAIL
+Stop: owner instruction "after this round stop and give me summary and the path of the specs".

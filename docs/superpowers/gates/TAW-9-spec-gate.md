@@ -151,3 +151,15 @@ Raw output: /Users/sherifehab/Developer/Tawsila/.clh/evidence/TAW-51/spec-gate-1
 Usage: 163,030 tokens   Started: 2026-12-04T15:35:01Z  Ended: 2026-12-04T15:40:31Z
 Verdict: FAIL
 Stop: stall rule — G10 open after a further repair (rounds 12, 13, 14); P1 fell 9 -> 6. Stopped to report to the owner.
+
+Attempt: 14   Round: 15 (owner decision D5: sign-out progress on Welcome, Figma W1/V1 approved)
+Document: docs/superpowers/specs/2026-12-03-TAW-9-design.md
+Revision: 47b57b1:893bf0ad47b5de96629bd8ca05f626ebef53d0c5
+Card binding: as attempt 11 (D5 recorded)
+Author: Claude claude-opus-5-5   Reviewer: Codex gpt-6.2-sol (effort high)
+Findings: P0=0 P1=7 P2=1 P3=0   (RESOLVED G40; no regression G4, G5, G8, G19b, G22, G25, G29, G30, G33-G36, G38, G39; N/A G31 under D5; OPEN G10 stable-client paths in the tap-to-commit window and retained callbacks, G28 ride-detail active flag until effect cleanup, G32 typed AttemptSession fixtures and T11 contradiction, G37 router hrefs consumed before the guard commits and the link boundary, G41 signOut name collision; NEW P2 G42 SDK API-version date format gate, P1 G43 W1/V1 controls vs one Google button, P1 G44 R2-b re-adoption conditions)
+Criteria mapping: AC1 -> 1, 3.2-3.4, 3.6-3.7, 7; AC2 -> 3.2-3.8, 4, 6, 7; AC3 -> 1, 3.7, 5, 7; AC4 -> 7; AC5 -> 1, 3.6-3.7, 7, 9
+Raw output: /Users/sherifehab/Developer/Tawsila/.clh/evidence/TAW-51/spec-gate-14-raw.txt (final message spec-gate-14-last.md)
+Usage: 140,125 tokens   Started: 2026-12-04T16:06:51Z  Ended: 2026-12-04T16:13:27Z
+Verdict: FAIL
+Stop: stall rule — P1 rose 6 -> 7 and G10/G28/G37 remain open after further repairs. Stopped to report to the owner.

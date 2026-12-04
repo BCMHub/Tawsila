@@ -163,3 +163,15 @@ Raw output: /Users/sherifehab/Developer/Tawsila/.clh/evidence/TAW-51/spec-gate-1
 Usage: 140,125 tokens   Started: 2026-12-04T16:06:51Z  Ended: 2026-12-04T16:13:27Z
 Verdict: FAIL
 Stop: stall rule — P1 rose 6 -> 7 and G10/G28/G37 remain open after further repairs. Stopped to report to the owner.
+
+Attempt: 15   Round: 16 (unmount first, then end the session)
+Document: docs/superpowers/specs/2026-12-03-TAW-9-design.md
+Revision: 7c77729:8587c3565f42964f17a9e479ec3bb0a52cef23b2
+Card binding: as attempt 14
+Author: Claude claude-opus-5-5   Reviewer: Codex gpt-6.2-sol (effort high)
+Findings: P0=0 P1=9 P2=0 P3=0   (RESOLVED G41, G42, G43, G44; no regression G5, G8, G19b, G25, G29, G30, G33-G36, G38-G40; N/A G31; REGRESSION G4 accepted logout lost if the provider unmounts before its effect, G22 deadlines no longer tap-relative; OPEN G10 tap-to-commit window with A still owner, G28 ride-detail continuations and navigation before the guard commit, G32 refresh.test mock export and real-router harness, G37 surviving protected stack entries, queued hrefs and link boundary; NEW G45 protected continuations without mount checks (CarEntryPoints, post publish) acting after B is ready, G46 synchronous throw before cleanup enqueue, G47 T15 timing)
+Criteria mapping: AC1 -> 1, 3.2-3.4, 3.6-3.7, 7; AC2 -> 3.2-3.8, 4, 6, 7; AC3 -> 1, 3.7, 5, 7; AC4 -> 7; AC5 -> 1, 3.6-3.7, 7, 9
+Raw output: /Users/sherifehab/Developer/Tawsila/.clh/evidence/TAW-51/spec-gate-15-raw.txt (final message spec-gate-15-last.md)
+Usage: 194,634 tokens   Started: 2026-12-04T17:36:15Z  Ended: 2026-12-04T17:41:50Z
+Verdict: FAIL
+Stop: stall rule — P1 rose 7 -> 9 with two regressions; G10/G28/G37 open after repeated repairs. Stopped to report to the owner.

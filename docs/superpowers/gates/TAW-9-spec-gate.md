@@ -80,3 +80,15 @@ Criteria mapping: AC1 -> 1, 3.3-3.7, 3.10-3.11, 4, 7; AC2 -> 3.2-3.9, 3.11, 4, 6
 Raw output: /Users/sherifehab/Developer/Tawsila/.clh/evidence/TAW-51/spec-gate-7-raw.txt (final message spec-gate-7-last.md)
 Usage: 127,505 tokens   Started: 2026-12-04T08:29:28Z  Ended: 2026-12-04T08:34:22Z
 Verdict: FAIL
+
+Attempt: 8   Round: 9 (Option B, lineage isolation)
+Document: docs/superpowers/specs/2026-12-03-TAW-9-design.md
+Revision: 5c61e5d:5bd00d546e5417713d068d13f179fdd4be9d4612
+Card binding: as attempt 1
+Author: Claude claude-opus-5-5   Reviewer: Codex gpt-6.2-sol (effort high)
+Findings: P0=0 P1=15 P2=0 P3=0   (RESOLVED G3; OPEN G1 late response body after close, G2 sign-out joining an abandoned refresh deferred + INITIAL_SESSION rejection, G4 remount/exchange ownership, G5 clear result ownership, G6 exchange cleanup ownership, G7 marker cache vs file, G8 SDK classification details, G9 bounds per layer, G10 attempt dispatch after the guard, G11 test inventory; NEW G12 shared SDK refresh promise across sessions, G13 initializePromise is not a universal startup gate, G14 verified marker with empty store, G15 provider sheet never settling, G16 startup revocation snapshot)
+Criteria mapping: AC1 -> 1, 3.3-3.7, 3.9, 4, 7; AC2 -> 3.2-3.11, 4, 6, 7; AC3 -> 1, 5, 7; AC4 -> 7; AC5 -> 1, 3.9, 7, 9
+Raw output: /Users/sherifehab/Developer/Tawsila/.clh/evidence/TAW-51/spec-gate-8-raw.txt (final message spec-gate-8-last.md)
+Usage: 129,353 tokens   Started: 2026-12-04T08:39:42Z  Ended: 2026-12-04T08:45:18Z
+Verdict: FAIL
+Stop: P1 rose 11 -> 15 and G12 shows an architectural limit of the single-SDK-client design (one in-memory refresh promise shared across sessions). Stopped to report to the owner before another repair cycle (owner instruction 2026-12-04).

@@ -67,3 +67,5 @@ Raw output: /Users/sherifehab/Developer/Tawsila/.clh/evidence/TAW-51/spec-gate-6
 Usage: 158,470 tokens   Started: 2026-12-04T06:56:14Z  Ended: 2026-12-04T07:00:41Z
 Verdict: FAIL
 Stop: owner instruction "after this round stop and give me summary and the path of the specs".
+
+Note (2026-12-04): commit bc77b81 (round 7 draft by Fable) was never submitted to the gate; the owner paused repairs, requested a read-only architecture challenge (.clh/evidence/TAW-51/architecture-challenge-report.md, -v2.md), then directed an Option B rewrite authored by Claude. The next attempt reviews that rewrite.

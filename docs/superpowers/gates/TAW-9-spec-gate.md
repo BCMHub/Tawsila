@@ -44,3 +44,14 @@ Raw output: /Users/sherifehab/Developer/Tawsila/.clh/evidence/TAW-51/spec-gate-4
 Usage: 113,910 tokens   Started: 2026-12-03T21:03:54Z  Ended: 2026-12-03T21:08:20Z
 Verdict: FAIL
 Stall note: P1 9 -> 11 (not falling); F1 and F5 open after more than two repairs. Owner standing order "continue without asking till spec and plan pass" (2026-12-03) applies; stall reported to the owner.
+
+Attempt: 5   Round: 5
+Document: docs/superpowers/specs/2026-12-03-TAW-9-design.md
+Revision: 45c32d8:715f4bb41e6475424934903e5d8c81f5ae4d0b97
+Card binding: as attempt 1
+Author: Fable (owner direction 2026-12-03; mechanical check only per owner 2026-12-04)   Reviewer: Codex gpt-6.2-sol (effort high)
+Findings: P0=1 P1=12 P2=0 P3=0   (RESOLVED F1-F3, F5-F16, F18, F22, F24; OPEN F4 P0 recover() self-deadlock on ops, F17 stalled peek, F19 restart rule vs R2, F20 run record after failed exchange, F21 save-to-commit window, F23 fixture; NEW F25 cold-start promotion, F26 final marker ownership, F27 marker stall starves logout, F28 derive no-session exits, F29 abandoned-exchange logout + termination tests, F30 fake SDK epoch binding, F31 cross-key recovery failure handling)
+Criteria mapping: AC1 -> 1 D1 D4, 3.1-3.5, 4, 5; AC2 -> 3.2-3.5, 4, 5; AC3 -> 3.3, 3.4 L2, 5, 6; AC4 -> 5 T1-T15; AC5 -> 1, 3.4, 5
+Raw output: /Users/sherifehab/Developer/Tawsila/.clh/evidence/TAW-51/spec-gate-5-raw.txt (final message spec-gate-5-last.md)
+Usage: 96,834 tokens   Started: 2026-12-04T06:47:31Z  Ended: 2026-12-04T06:51:47Z
+Verdict: FAIL

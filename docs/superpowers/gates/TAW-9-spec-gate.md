@@ -104,3 +104,15 @@ Raw output: /Users/sherifehab/Developer/Tawsila/.clh/evidence/TAW-51/spec-gate-9
 Usage: 150,074 tokens   Started: 2026-12-04T09:40:26Z  Ended: 2026-12-04T09:46:16Z
 Verdict: FAIL
 Stop: stall rule — P1 count 11 (round 8), 15 (round 9), 15 (round 10): no fall for two consecutive rounds. Stopped to report to the owner (owner instruction: follow the framework's stall rule).
+
+Attempt: 10   Round: 11 (Option 1 repair)
+Document: docs/superpowers/specs/2026-12-03-TAW-9-design.md
+Revision: 89d7c81:e99a1464f1590916decf940ce03b5d72347ba7eb
+Card binding: as attempt 1 (TAW-9 scope revision 2 proposed, AC unchanged)
+Author: Claude claude-opus-5-5   Reviewer: Codex gpt-6.2-sol (effort high)
+Findings: P0=0 P1=16 P2=0 P3=0   (RESOLVED G1, G4, G7, G9, G12, G13, G14, G16, G17, G20; N/A G15; OPEN G2 full persisted shape incl. user.id, G3 startup-to-derive handoff and deadline ownership, G5 older completion overriding newer deadline, G6 admission with a settled run, G8 code/error_code fallback and non-empty weak_password reasons, G10 getMyRideStatus and Trips paths, G11 providersUnavailable.test and further assertions, G18 permanent no-session errors, G19 shape failure at logout and swallowed refresh save, G21 reconcile condition; NEW G22 run UI exceeds D_total, G23 stale derive abandoning a held attempt, G24 revocation when exchange fulfils before abandonment, G25 sign-in notice lost under run authority, G26 host event delivery vs refresh deferral, G27 verified marker + empty main key with auxiliary residue)
+Criteria mapping: AC1 -> 1, 3.3-3.4, 3.11-3.12, 7; AC2 -> 3.2-3.11, 3.13, 4, 6, 7; AC3 -> 3.12, 5, 7; AC4 -> 7; AC5 -> 1, 3.12, 7, 9
+Raw output: /Users/sherifehab/Developer/Tawsila/.clh/evidence/TAW-51/spec-gate-10-raw.txt (final message spec-gate-10-last.md)
+Usage: 155,271 tokens   Started: 2026-12-04T14:04:01Z  Ended: 2026-12-04T14:10:08Z
+Verdict: FAIL
+Stop: stall rule — P1 count 15 (round 10), 16 (round 11): no fall; per the round 11 plan, stop and propose a narrower scope to the owner.

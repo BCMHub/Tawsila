@@ -221,3 +221,11 @@ Diff review results:
 | 4 | ea5f68f..e011125 | FAIL | P0=0 P1=1 P2=4 P3=0 | 106,920 |
 
 Codex review total: 2,946,222.
+
+## Close-out review PASS (2026-12-05T16:21:31Z)
+
+| Attempt | Revision | Verdict | Findings | Usage |
+|---|---|---|---|---|
+| 5 | ea5f68f..303be3c | PASS | P0=0 P1=0 P2=2 P3=0 | 86,549 |
+
+Raw output: .clh/evidence/TAW-51/diff-review-5-last.md. Codex review total: 3,032,771. Combined review total, Codex plus estimated Claude reviews of 420,000: about 3,452,771. Open P2 (owner): use evidence-root-relative paths and role attribution in a sanitized publication copy; the originals stay append-only.

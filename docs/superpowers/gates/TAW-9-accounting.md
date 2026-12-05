@@ -34,3 +34,9 @@ Earlier sessions are recorded in the TAW-51 evidence ledger and the append-only 
 
 - Finished 2026-12-05T15:28:26Z UTC. Round 2 authoring candidate `6393e326aa39c1d79d1593b0dee11da27f59f4da` against spec `e6dcaf851eab66a544f598be87e87d4df21ababf`. Mechanical coverage, scratch typecheck and installed transport probes passed. iOS delivery identity and delivered-host requirements are recorded in the plan. Usage was unmetered. Charged the full 160,000-token authoring reservation as a conservative estimate, separate from the 2,393,741-token Codex gate ledger. Independent review remains pending.
 - Plan gate attempt 2 (Claude, 2026-12-05T15:32:39Z): FAIL P1=1 (PG2-1 iOS delivery identity, owner decision). Estimate ~120K Claude.
+
+## Spec round 21 and plan round 3 · TAW-51 authoring for TAW-9
+
+- Started 2026-12-05T15:35:15Z UTC on HEAD `b854da2`. Codex (GPT-6 API session, exact variant not reported), attended authoring under Sherif Ehab’s 2026-12-05 one-time exception. Reserved 64,000 tokens (conservative input and output estimate). Existing authoringOpen: TAW-51.
+
+- Finished 2026-12-05T15:39:32Z UTC. Spec round 21 candidate `801cd66e9ebea1101878c2045eeac8574a499b3b` and plan round 3 candidate `af9a404946f3d0b0920eed1e31d4478886015281`. Document checks and installed Router commit-boundary probe passed. PG2-1 uses the owner’s iOS first-commit rule; PG2-2 sequences the Android release evidence after TAW-13. Usage was unmetered. Charged the full 64,000-token reservation as a conservative authoring estimate, separate from gate usage. Independent review remains pending.

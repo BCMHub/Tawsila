@@ -44,3 +44,18 @@ Owner decisions bound to this approval (recorded here; the gated documents are n
 - O3 residuals ACCEPTED: R2-a, R2-b, R3, R6, R8, R9a, R9b, R10. G53 (R9a wording should name the start-up rewrite window) accepted as wording; carry into the next spec edit.
 - O4 scope for TAW-9 approved: O4-1 caller paths (TripsScreen, RequestSeatScreen, RequestDetailScreen, RideDetailRoute, app/ride/[id]/request.tsx); O4-2 Android ride-link module (modules/ride-link-intake, plugins/withRideLinkIntake.cjs, app.json); O4-3 test fixture src/__tests__/auth/signOutHarness.tsx; O4-4 Android half of D-7 runs after TAW-13 delivers Android sign-in.
 - A4 contract changes approved for TAW-57/TAW-58: A5 (extended), A6, A7, Round 20 neutral-marker rewrite, and G10(b) assignment to TAW-57.
+
+Correction and clarification (2026-12-05T15:53:01Z, append-only; from TAW-51 close-out diff review 1):
+- Attempt 1 revision: the reviewer named HEAD 2760d74 as the reviewed revision (plan blob ca58cda1, unchanged). 35f1c68 is the authoring commit of that same blob (provenance only).
+- Lane reassessment before the plan gate (authoring-workflow section 1(a)): not recorded at the time. Reassessed now: TAW-9 stays Critical (auth/session and persistence triggers). The plan adds an Android native module and manifest change, which is another Critical-class trigger, already covered by the Critical lane and approved in O4-2. No demotion. This is recorded as a late reassessment.
+- Scope of the approval relative to the document text: the approval above supersedes these passages without editing the gated blobs:
+  - spec section 6 and section 9 O3 ("all pending; none accepted"): R2-a, R2-b, R3, R6, R8, R9a, R9b and R10 are ACCEPTED;
+  - spec section 9 O2 and the Figma L4 frame text "We couldn’t reach Tawsila": replaced by the approved O2 copy;
+  - spec "proposes A7" and the A5/A6/Round 20 "proposed" wording: approved as contract changes for TAW-57/TAW-58 (A4);
+  - plan line 46 ("Include it ... or keep the driver local"): the fixture path apps/mobile/src/__tests__/auth/signOutHarness.tsx is APPROVED (O4-3);
+  - plan line 29 ("O3 residuals ... remain pending"): superseded as above;
+  - G53 stays deferred to the next spec edit.
+  The O4 approval is a document-level scope decision. It does not replace TAW-9's own implementation approval and scope digest, which are still required after TAW-51 and TAW-57 are DONE (Checklist B).
+- Approval bindings: authoringScopeDigest=n/a(manual) follows the recorded precedent for manually run authoring cards (TAW-29, TAW-5, TAW-8 approval lines in this repository). The Figma binding is file 2j3vO1USLBA8XiRpQKCF3H, section 300:2829, as approved by the owner on 2026-12-04 (W1/V1), with no version ID recorded. Both remain open for owner confirmation (see TAW-51 close-out report). Until confirmed, the Approved line above stands, with these two bindings marked as precedent-based.
+- Independent coverage of the Codex-authored accounting lines (reviewer-coverage rule): Claude reviewed the Codex-authored entries in TAW-9-accounting.md (round 19 start and close-out, round 20 start and close-out, plan round 2 start and close-out, round 21 start and close-out) against the gate records and evidence at candidate bae5c0a+corrections. Times, commits and blobs match, and unreported usage is charged at the full reservation (95,000; 32,000; 160,000; round 21 per its entry). No finding.
+- Personal data: the owner's name appears as approver, as in every earlier Tawsila gate record (the owner's chosen practice). No redaction is made, because redacting would rewrite gated blobs.

@@ -41,3 +41,21 @@ Earlier sessions are recorded in the TAW-51 evidence ledger and the append-only 
 
 - Finished 2026-12-05T15:39:32Z UTC. Spec round 21 candidate `801cd66e9ebea1101878c2045eeac8574a499b3b` and plan round 3 candidate `af9a404946f3d0b0920eed1e31d4478886015281`. Document checks and installed Router commit-boundary probe passed. PG2-1 uses the owner’s iOS first-commit rule; PG2-2 sequences the Android release evidence after TAW-13. Usage was unmetered. Charged the full 64,000-token reservation as a conservative authoring estimate, separate from gate usage. Independent review remains pending.
 - Spec gate 21 + plan gate 3 (Claude, 2026-12-05T15:41:25Z): both PASS. Estimate ~60K Claude.
+
+## Roll-up and corrections (2026-12-05T15:53:01Z, from TAW-51 close-out diff review 1)
+
+The per-attempt detail for spec attempts 1-17, the Fable sessions and the Claude authoring sessions is in the external ledger .clh/evidence/TAW-51/accounting-TAW-51.md, written contemporaneously. The committed roll-up follows.
+
+| Item | Usage |
+|---|---|
+| Spec gate attempts 1-17 (Codex gpt-6.2-sol, reported) | 2,219,194 |
+| Spec gate attempt 18 (Codex, cancelled, not reported) | 130,000 (estimate, full reservation) |
+| Plan gate attempt 1 (Codex, reported) | 174,547 |
+| TAW-51 diff review 1 (Codex, reported) | 102,030 |
+| **Codex review total** | **2,625,771** |
+| Spec attempts 19, 20, 21 and plan attempts 2, 3 (Claude reviews, not metered) | ~400,000 (estimates: 180,000 + 40,000 + 120,000 + 60,000) |
+| Fable authoring (rounds 3-7, 14) | 1,037,387 (reported) |
+| Codex authoring (spec 19-21, plan 2-3) | 95,000 + 32,000 + 160,000 + round 21 entry (estimates) |
+| Claude authoring sessions (rounds 1-2, 8-13, 15-18, plan 1) | not metered per session; context occupancy not recorded for session 1 (gap noted) |
+
+Combined review budget: Codex 2,625,771 plus Claude ~400,000. The owner's 300K cap for remaining spec work was exceeded under explicit owner instructions after the cap (rounds 19-21 and the plan, 2026-12-05).

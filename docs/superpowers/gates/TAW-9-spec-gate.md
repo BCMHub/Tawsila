@@ -241,3 +241,7 @@ Criteria mapping: AC1 -> 1, 3.2, 3.3, 3.7, 7; AC2 -> 3.3-3.8, 4, 6, 7; AC3 -> 5,
 Raw output: /Users/sherifehab/Developer/Tawsila/.clh/evidence/TAW-51/gate-r21-claude-raw.md
 Usage: combined with plan attempt 3; estimate ~60,000 Claude tokens total   Started: 2026-12-05T15:40:35Z  Ended: 2026-12-05T15:41:25Z
 Verdict: PASS
+
+Correction (2026-12-05T15:53:01Z, append-only; from TAW-51 close-out diff review 1, findings P0 and P2):
+- Attempt 18 status corrected to: Verdict: FAIL (cancelled by the owner before any result). The attempt was also an independence violation: Codex was dispatched to review a Codex-authored revision (round 19). It produced no result and no sign-off. Attempt 19 (Claude) is the independent replacement and is part of the A2 exception history. Usage is charged as an estimate in TAW-9-accounting.md.
+- Attempt 2 timestamp: commit 56076c1 edited the attempt-2 block in place. The value before that edit is preserved in git history (git show 56076c1^:docs/superpowers/gates/TAW-9-spec-gate.md); the in-place edit is recorded here as a deviation from append-only.

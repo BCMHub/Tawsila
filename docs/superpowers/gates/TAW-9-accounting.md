@@ -26,3 +26,4 @@ Earlier sessions are recorded in the TAW-51 evidence ledger and the append-only 
 ## Plan authoring (Claude)
 
 - 2026-12-05T08:03Z to 08:12:14Z. Claude claude-opus-5-5 authored `docs/superpowers/plans/2026-12-05-TAW-9-logout.md` against spec blob e6dcaf85 (owner "approved"). Commit 35f1c68, plan blob ca58cda1281e001b6e5f10ed69e573f342ab6111. Usage not metered; estimate ~120,000 Claude tokens. Plan gate not started (reviewer choice pending; Codex review budget paused).
+- Plan gate attempt 1 (Codex gpt-6.2-sol): 174,547 tokens, FAIL P1=22. Codex gate cumulative 2,393,741.

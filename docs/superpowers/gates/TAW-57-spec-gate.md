@@ -37,3 +37,11 @@ Raw output: .clh/evidence/TAW-58/spec-gate-3-raw.txt (last message spec-gate-3-l
 Usage: 155617 tokens   Started: 2026-12-05T21:32:30Z  Ended: 2026-12-05T21:39:44Z
 Notes: RESOLVED G60, G64, G68, G70, G71. OPEN G11, G19(a), G61, G62, G65, G66, G67, G69, G72, G73, G74. NEW G75-G82. P1 17, 16, 19. Stall rule met: G11, G19(a), G62, G65, G66, G67, G69 open after two repairs. Stopped and reported to the owner.
 Verdict: FAIL
+
+Attempt: 4   Round: 4 (Claude), escalated review (CLH-29, run 1 of 2)
+Document: docs/superpowers/specs/2026-12-05-TAW-57-design.md
+Revision: 9f192c0:45a2f9d4b9fda5760b4e187844b43f45305e4599
+Raw output: .clh/evidence/TAW-58/spec-gate-4-raw.txt (no last message)
+Usage: 232354 tokens   Started: 2026-12-05T21:53:00Z  Ended: 2026-12-05T22:06:37Z
+Notes: Codex gpt-6.2-astra (max) stopped with "You've hit your usage limit ... try again at 2:53 AM" before producing a verdict. Fail closed: technical failure, no findings. Consecutive technical failures for this document: 1.
+Verdict: TECHNICAL-FAILURE

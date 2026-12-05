@@ -231,3 +231,13 @@ Raw output: /Users/sherifehab/Developer/Tawsila/.clh/evidence/TAW-51/spec-gate-2
 Usage: not metered per review in Claude Code; estimate ~40,000 tokens   Started: 2026-12-05T08:01:13Z  Ended: 2026-12-05T08:02:07Z
 Verdict: PASS
 Stop: review complete; reported to the owner. Plan authoring, implementation and push need separate owner steps.
+
+Attempt: 21   Round: 21 (PG2-1 iOS start-up duplicate window, authored by Codex)
+Document: docs/superpowers/specs/2026-12-03-TAW-9-design.md
+Revision: f0948a4b1b1bbabbca6bef928b23dcd6b1a69ed0:801cd66e9ebea1101878c2045eeac8574a499b3b
+Author: Codex (owner exception)   Reviewer: Claude claude-opus-5-5 (independent)
+Findings: P0=0 P1=0 P2=0 P3=0   (RESOLVED PG2-1 spec side; R10/O8 pending owner)
+Criteria mapping: AC1 -> 1, 3.2, 3.3, 3.7, 7; AC2 -> 3.3-3.8, 4, 6, 7; AC3 -> 5, 7; AC4 -> 7; AC5 -> 1, 3.7, 9
+Raw output: /Users/sherifehab/Developer/Tawsila/.clh/evidence/TAW-51/gate-r21-claude-raw.md
+Usage: combined with plan attempt 3; estimate ~60,000 Claude tokens total   Started: 2026-12-05T15:40:35Z  Ended: 2026-12-05T15:41:25Z
+Verdict: PASS

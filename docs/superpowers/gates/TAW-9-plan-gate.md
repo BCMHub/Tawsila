@@ -22,3 +22,15 @@ Criteria mapping: AC1 -> 5, 7, 8, 10; AC2 -> 4-7, 9, 10; AC3 -> 5, 10; AC4 -> 1-
 Raw output: /Users/sherifehab/Developer/Tawsila/.clh/evidence/TAW-51/plan-gate-2-claude-raw.md
 Usage: not metered per review; estimate ~120,000 Claude tokens   Started: 2026-12-05T15:30:26Z  Ended: 2026-12-05T15:32:39Z
 Verdict: FAIL
+
+Attempt: 3   Round: plan 3 (authored by Codex under the owner's exception)
+Document: docs/superpowers/plans/2026-12-05-TAW-9-logout.md
+Revision: f0948a4b1b1bbabbca6bef928b23dcd6b1a69ed0:af9a404946f3d0b0920eed1e31d4478886015281
+Spec revision: 801cd66e9ebea1101878c2045eeac8574a499b3b (spec gate attempt 21 PASS)
+Author: Codex (owner exception)   Reviewer: Claude claude-opus-5-5 (independent)
+Findings: P0=0 P1=0 P2=0 P3=0   (RESOLVED PG2-1, PG2-2; PG2-3 no change)
+Criteria mapping: AC1 -> 5, 7, 8, 10; AC2 -> 4-7, 9, 10; AC3 -> 5, 10; AC4 -> 1-7, 10; AC5 -> 0, 7, 8, 10
+Raw output: /Users/sherifehab/Developer/Tawsila/.clh/evidence/TAW-51/gate-r21-claude-raw.md
+Usage: combined with spec attempt 21; estimate ~60,000 Claude tokens total   Started: 2026-12-05T15:40:35Z  Ended: 2026-12-05T15:41:25Z
+Verdict: PASS
+Approved: (pending owner document approval binding spec 801cd66e, plan af9a4049, criteria 470f7bd8…, Figma 2j3vO1USLBA8XiRpQKCF3H section 300:2829)

@@ -40,3 +40,4 @@ Earlier sessions are recorded in the TAW-51 evidence ledger and the append-only 
 - Started 2026-12-05T15:35:15Z UTC on HEAD `b854da2`. Codex (GPT-6 API session, exact variant not reported), attended authoring under Sherif Ehab’s 2026-12-05 one-time exception. Reserved 64,000 tokens (conservative input and output estimate). Existing authoringOpen: TAW-51.
 
 - Finished 2026-12-05T15:39:32Z UTC. Spec round 21 candidate `801cd66e9ebea1101878c2045eeac8574a499b3b` and plan round 3 candidate `af9a404946f3d0b0920eed1e31d4478886015281`. Document checks and installed Router commit-boundary probe passed. PG2-1 uses the owner’s iOS first-commit rule; PG2-2 sequences the Android release evidence after TAW-13. Usage was unmetered. Charged the full 64,000-token reservation as a conservative authoring estimate, separate from gate usage. Independent review remains pending.
+- Spec gate 21 + plan gate 3 (Claude, 2026-12-05T15:41:25Z): both PASS. Estimate ~60K Claude.

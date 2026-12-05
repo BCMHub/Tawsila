@@ -219,3 +219,15 @@ Raw output: /Users/sherifehab/Developer/Tawsila/.clh/evidence/TAW-51/spec-gate-1
 Usage: not metered per review in Claude Code; estimate ~180,000 tokens (Claude session)   Started: 2026-12-05T07:26:42Z  Ended: 2026-12-05T07:36:49Z
 Verdict: FAIL
 Stop: one review authorized; stopped and reported to the owner. Repairs, plan, implementation and push need separate owner steps.
+
+Attempt: 20   Round: 20 (G52 repair, authored by Codex)
+Document: docs/superpowers/specs/2026-12-03-TAW-9-design.md
+Revision: 8071e4cbbcba38b74e3be64cef247b94cf7fec23:e6dcaf851eab66a544f598be87e87d4df21ababf (preconditions HEAD 57f613b + working-copy hash verified; committed blob matches)
+Card binding: as attempt 19; split record Round 20 (A5/A7) reviewed
+Author: Codex gpt-6.2-sol   Reviewer: Claude claude-opus-5-5 (independent)
+Findings: P0=0 P1=0 P2=0 P3=1   (RESOLVED G52; G51 remains closed; NEW G53 P3 R9a should name the start-up rewrite window)
+Criteria mapping: AC1 -> 1, 3.2, 3.3, 3.7, 7; AC2 -> 3.3-3.8, 4, 6, 7; AC3 -> 5, 7; AC4 -> 7; AC5 -> 1, 3.7, 9, 7
+Raw output: /Users/sherifehab/Developer/Tawsila/.clh/evidence/TAW-51/spec-gate-20-claude-raw.md
+Usage: not metered per review in Claude Code; estimate ~40,000 tokens   Started: 2026-12-05T08:01:13Z  Ended: 2026-12-05T08:02:07Z
+Verdict: PASS
+Stop: review complete; reported to the owner. Plan authoring, implementation and push need separate owner steps.

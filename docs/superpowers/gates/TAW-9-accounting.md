@@ -18,3 +18,7 @@ Earlier sessions are recorded in the TAW-51 evidence ledger and the append-only 
 - Started 2026-12-05T07:55:49Z UTC on HEAD `57f613b` (spec `51e862fa742be84fe30b02ea51cbe16ec362ce6c`). Codex (gpt-6.2-sol), attended authoring. Reserved 32,000 tokens for the owner-authorized G52 repair and checks.
 
 - Authoring finished 2026-12-05T07:57:35Z UTC. G52 repair and mechanical checks complete. Candidate spec blob `e6dcaf851eab66a544f598be87e87d4df21ababf`. Usage was unmetered. Charged the full 32,000-token authoring reservation as a conservative estimate. Independent review pending.
+
+## Review attempt 20
+
+- Attempt 20 (Claude claude-opus-5-5, independent review of round 20): 2026-12-05T08:01:13Z to 2026-12-05T08:02:07Z. Usage not metered per review; estimate ~40,000 Claude tokens. Verdict PASS (P0=0, P1=0, P3=1 G53). The Codex review budget stays paused.

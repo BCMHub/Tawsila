@@ -245,3 +245,6 @@ Verdict: PASS
 Correction (2026-12-05T15:53:01Z, append-only; from TAW-51 close-out diff review 1, findings P0 and P2):
 - Attempt 18 status corrected to: Verdict: FAIL (cancelled by the owner before any result). The attempt was also an independence violation: Codex was dispatched to review a Codex-authored revision (round 19). It produced no result and no sign-off. Attempt 19 (Claude) is the independent replacement and is part of the A2 exception history. Usage is charged as an estimate in TAW-9-accounting.md.
 - Attempt 2 timestamp: commit 56076c1 edited the attempt-2 block in place. The value before that edit is preserved in git history (git show 56076c1^:docs/superpowers/gates/TAW-9-spec-gate.md); the in-place edit is recorded here as a deviation from append-only.
+
+Correction 2 (2026-12-05T16:03:48Z, append-only; from TAW-51 close-out diff review 2):
+- Attempt 17 "300K cap reached": the cap (300,000 Codex tokens from 1,960,976) left 41,782 tokens after attempts 16 and 17 (258,218 used). The stop was taken because the next full attempt (about 130,000, as attempts 16 and 17 used) could not fit in the remainder, and the owner had agreed to stop rather than exceed it. Remaining cap at the stop: 41,782. Later attempts ran under fresh owner instructions.

@@ -59,3 +59,11 @@ The per-attempt detail for spec attempts 1-17, the Fable sessions and the Claude
 | Claude authoring sessions (rounds 1-2, 8-13, 15-18, plan 1) | not metered per session; context occupancy not recorded for session 1 (gap noted) |
 
 Combined review budget: Codex 2,625,771 plus Claude ~400,000. The owner's 300K cap for remaining spec work was exceeded under explicit owner instructions after the cap (rounds 19-21 and the plan, 2026-12-05).
+
+## Corrections 2 (2026-12-05T16:03:48Z, from TAW-51 close-out diff review 2)
+
+- Attempt 18 charge basis: the 130,000 figure is a reconstructed estimate. Before starting attempt 18 (2026-12-05T07:11:36Z), Claude told the owner the review "should cost about 130K Codex tokens". No numeric reservation was written to the evidence at that time; spec-gate-18-start.txt holds only the timestamp. The basis is attempts 16 and 17 (131,828 and 126,390), and the estimate is charged in full because no usage was reported.
+- Spec round 19 close-out (Codex), restated from the external ledger: finished 2026-12-05T07:15:54Z, commit d02d4ff, spec blob 51e862fa; usage not reported; 95,000 charged (the full reservation).
+- Codex authoring for spec round 21 and plan round 3: 64,000 charged (the full reservation, commit f0948a4). Codex authoring total: 95,000 + 32,000 + 160,000 + 64,000 = 351,000 (estimates).
+- Claude session 1 (2026-12-03T20:12:50Z to the session's compaction on 2026-12-04): close-out not recorded at the time. Tokens and context occupancy are unrecoverable and recorded as unknown; no figure is charged.
+- TAW-51 diff review 2 (Codex, reported): 102,503. Codex review total: 2,728,274.

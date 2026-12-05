@@ -7,3 +7,8 @@ Earlier sessions are recorded in the TAW-51 evidence ledger and the append-only 
 - Started 2026-12-04T20:11:02Z on the clean authoring branch at `dd27fb9`. The source spec is `199dc3f:59ccca3c5612937a46e7a43b5ccd3ccfd1adffef`.
 - Sherif Ehab approved in this conversation: “Have Codex write this spec revision as a one-time exception, with an independent reviewer still required.” This authorization covers the logout spec repair only. The separate review budget remains paused. Authoring marker: TAW-51.
 - Author: Codex (GPT-6, attended). Reserved estimate: 95,000 authoring tokens including source inspection and output. Review attempts remain at 17, with 2,219,194 reported Codex gate tokens and 1,037,387 historical Fable authoring tokens. This session is tracked separately as authoring.
+
+## Review attempts 18 and 19
+
+- Attempt 18 (Codex gpt-6.2-sol, started 2026-12-05T07:11:36Z): stopped by the owner before a result. No usage reported. Partial raw kept in evidence. Codex gate cumulative stays at 2,219,194 as reported.
+- Attempt 19 (Claude claude-opus-5-5, independent review under the owner's one-time authorization): 2026-12-05T07:26:42Z to 2026-12-05T07:36:49Z. Usage not metered per review; estimate ~180,000 Claude tokens. Verdict FAIL, P1=1 (G52). The Codex review budget stays paused.

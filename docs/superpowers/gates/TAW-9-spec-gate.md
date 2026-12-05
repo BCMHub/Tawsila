@@ -199,3 +199,23 @@ Raw output: /Users/sherifehab/Developer/Tawsila/.clh/evidence/TAW-51/spec-gate-1
 Usage: 126,390 tokens   Started: 2026-12-04T19:56:22Z  Ended: see raw output
 Verdict: FAIL
 Stop: owner-agreed 300K cap for remaining spec work reached (Codex cumulative 2,219,194). Paused pending an owner decision.
+
+Attempt: 18   Round: 19 (authored by Codex under the owner's one-time exception)
+Document: docs/superpowers/specs/2026-12-03-TAW-9-design.md
+Revision: d02d4ff:51e862fa742be84fe30b02ea51cbe16ec362ce6c
+Reviewer: Codex gpt-6.2-sol (effort high)
+Findings: none — stopped by the owner ("stop") before any result. Partial evidence preserved: spec-gate-18-brief.md, spec-gate-18-start.txt (started 2026-12-05T07:11:36Z), spec-gate-18-raw.txt (sha256 c4f86b28c45fa5c0257a9c531fdf4429256f98aab8b4cf6f361a4058073ebba5, no usage line), spec-gate-18-last.md (empty).
+Usage: not reported (stopped)
+Verdict: NONE (stopped; no sign-off)
+
+Attempt: 19   Round: 19
+Document: docs/superpowers/specs/2026-12-03-TAW-9-design.md
+Revision: d02d4ff282b59eae61689eac331cf4ed30ce3c46:51e862fa742be84fe30b02ea51cbe16ec362ce6c (blob verified before review; read via git show)
+Card binding: as attempt 17; proposed amendment A7 reviewed
+Author: Codex (one-time owner exception)   Reviewer: Claude claude-opus-5-5 (independent; owner authorization 2026-12-05, one review only)
+Findings: P0=0 P1=1 P2=0 P3=0   (RESOLVED G10, G22, G32 (harness feasibility only), G37, G50, G51; NEW G52 legacy signed-out-v1 mapped to L4 is also TAW-57's resting value (H9/B3) and start-up normalization is unspecified, so ordinary launches can show a false sign-out notice)
+Criteria mapping: AC1 -> 1, 3.2, 3.3, 3.7, 7; AC2 -> 3.3-3.8, 4, 6, 7; AC3 -> 5, 7; AC4 -> 7; AC5 -> 1, 3.7, 9, 7
+Raw output: /Users/sherifehab/Developer/Tawsila/.clh/evidence/TAW-51/spec-gate-19-claude-raw.md
+Usage: not metered per review in Claude Code; estimate ~180,000 tokens (Claude session)   Started: 2026-12-05T07:26:42Z  Ended: 2026-12-05T07:36:49Z
+Verdict: FAIL
+Stop: one review authorized; stopped and reported to the owner. Repairs, plan, implementation and push need separate owner steps.

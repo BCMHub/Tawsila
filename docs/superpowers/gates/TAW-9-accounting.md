@@ -12,3 +12,9 @@ Earlier sessions are recorded in the TAW-51 evidence ledger and the append-only 
 
 - Attempt 18 (Codex gpt-6.2-sol, started 2026-12-05T07:11:36Z): stopped by the owner before a result. No usage reported. Partial raw kept in evidence. Codex gate cumulative stays at 2,219,194 as reported.
 - Attempt 19 (Claude claude-opus-5-5, independent review under the owner's one-time authorization): 2026-12-05T07:26:42Z to 2026-12-05T07:36:49Z. Usage not metered per review; estimate ~180,000 Claude tokens. Verdict FAIL, P1=1 (G52). The Codex review budget stays paused.
+
+## Round 20 · TAW-51 authoring for TAW-9 · G52
+
+- Started 2026-12-05T07:55:49Z UTC on HEAD `57f613b` (spec `51e862fa742be84fe30b02ea51cbe16ec362ce6c`). Codex (gpt-6.2-sol), attended authoring. Reserved 32,000 tokens for the owner-authorized G52 repair and checks.
+
+- Authoring finished 2026-12-05T07:57:35Z UTC. G52 repair and mechanical checks complete. Candidate spec blob `e6dcaf851eab66a544f598be87e87d4df21ababf`. Usage was unmetered. Charged the full 32,000-token authoring reservation as a conservative estimate. Independent review pending.

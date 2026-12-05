@@ -198,3 +198,26 @@ authoringOpen: TAW-51 (attended serialization check under repo-admin, 2026-12-03
 - Claude independent review of the Codex accounting lines (close-out coverage, .clh/evidence/TAW-51/closeout-claude-coverage-raw.md, written 2026-12-05T16:04Z): not metered; 20,000 Claude tokens charged (estimate).
 - TAW-51 diff review 3 (Codex, reported): 111,028. Codex review total: 2,839,302.
 - Combined Claude review estimate: 400,000 + 20,000 = 420,000. Claude authoring sessions: session 1 at 1,000,000 (estimate); later sessions not metered per session (the same basis applies).
+
+## Corrections 4 (2026-12-05T16:18:44Z, from TAW-51 close-out diff review 4)
+
+Claude session boundaries. These are segments of attended Claude work, separated by context compactions. The Corrections 3 wording "rounds 1-2 and 8-13" is corrected below.
+
+| Segment | Span | Work | Charge (estimate; not metered) |
+|---|---|---|---|
+| S1 | 2026-12-03T20:12:50Z to compaction before round 11 (2026-12-04 ~13:55Z) | spec rounds 1, 2, 8, 9, 10; Fable orchestration for rounds 3-7; architecture reports v1/v2; gate attempts 1-9 | 1,000,000 (replaces the Corrections 3 charge; not additional) |
+| S2 | 2026-12-04 ~13:55Z to compaction (~20:00Z) | spec rounds 11-13 and 15-18; split drafts; Figma W1/V1; Fable orchestration for round 14; gate attempts 10-17 | 1,000,000 |
+| S3 | 2026-12-04 ~20:00Z to close-out (2026-12-05) | orchestration of Codex rounds 19-21 and plan rounds 2-3; plan round 1 authoring (120,000, charged earlier); reviews (420,000, charged earlier); close-out records | 300,000 (orchestration and records, excluding the separately charged plan and reviews) |
+
+Claude total (estimates): authoring and orchestration 2,300,000 + plan round 1 120,000 + reviews 420,000 = 2,840,000. Actual tokens and context occupancy for S1-S3 are unrecoverable; these are conservative estimates.
+
+Diff review results:
+
+| Attempt | Revision | Verdict | Findings | Usage |
+|---|---|---|---|---|
+| 1 | ea5f68f..bae5c0a | FAIL | P0=1 P1=6 P2=3 P3=0 | 102,030 |
+| 2 | ea5f68f..1db70a9 | FAIL | P0=0 P1=5 P2=3 P3=0 | 102,503 |
+| 3 | ea5f68f..1efa7b2 | FAIL | P0=0 P1=2 P2=1 P3=0 | 111,028 |
+| 4 | ea5f68f..e011125 | FAIL | P0=0 P1=1 P2=4 P3=0 | 106,920 |
+
+Codex review total: 2,946,222.

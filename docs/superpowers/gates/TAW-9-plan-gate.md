@@ -71,3 +71,8 @@ Correction 2 (2026-12-05T16:03:48Z, append-only; from TAW-51 close-out diff revi
 - Evidence paths: earlier blocks cite absolute paths under the owner's local checkout. Read them relative to the evidence root, as .clh/evidence/TAW-51/<file>. They are not rewritten, to keep the record append-only.
 
 Correction 3 (2026-12-05T16:08:37Z): Checklist A item 6 is qualified again. The committed ledger now carries a verbatim copy of the external ledger entries (TAW-9-accounting.md appendix). The remaining persistence gaps are: no per-session close-out was recorded for Claude session 1, so it is charged at a conservative estimate; and Claude review usage is estimated, not metered. New records use evidence-root-relative paths. Publishing a sanitized copy of the older absolute paths needs owner approval (P2, open).
+
+Correction 4 (2026-12-05T16:18:44Z, from TAW-51 close-out diff review 4):
+- Checklist A item 6: the remaining gaps are that Claude segments S1-S3 and the Claude reviews are charged as estimates (unmetered), and no contemporaneous close-out was written for S1 or S2. See TAW-9-accounting.md, Corrections 4.
+- A2 history: the round 7 draft (Fable, commit bc77b81) was never submitted to a gate. The owner paused it, and round 8 replaced it. "Codex reviewed spec rounds 1-18" therefore means the rounds actually submitted (attempts 1-17).
+- O4-4 sequencing is settled by the owner's decision. Plan line 272 calls it an "open owner item"; that is superseded. The Android release evidence (D-7 Android) is still due after TAW-13 delivers Android sign-in.

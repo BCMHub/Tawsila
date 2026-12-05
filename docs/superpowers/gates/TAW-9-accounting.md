@@ -22,3 +22,7 @@ Earlier sessions are recorded in the TAW-51 evidence ledger and the append-only 
 ## Review attempt 20
 
 - Attempt 20 (Claude claude-opus-5-5, independent review of round 20): 2026-12-05T08:01:13Z to 2026-12-05T08:02:07Z. Usage not metered per review; estimate ~40,000 Claude tokens. Verdict PASS (P0=0, P1=0, P3=1 G53). The Codex review budget stays paused.
+
+## Plan authoring (Claude)
+
+- 2026-12-05T08:03Z to 08:12:14Z. Claude claude-opus-5-5 authored `docs/superpowers/plans/2026-12-05-TAW-9-logout.md` against spec blob e6dcaf85 (owner "approved"). Commit 35f1c68, plan blob ca58cda1281e001b6e5f10ed69e573f342ab6111. Usage not metered; estimate ~120,000 Claude tokens. Plan gate not started (reviewer choice pending; Codex review budget paused).

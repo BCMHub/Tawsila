@@ -11,3 +11,14 @@ Criteria mapping: AC1 -> 0, 6-7, 9-15; AC2 -> 0, 5-10, 12-15; AC3 -> 6, 14-15; A
 Raw output: /Users/sherifehab/Developer/Tawsila/.clh/evidence/TAW-51/plan-gate-1-raw.txt (final message plan-gate-1-last.md)
 Usage: 174,547 tokens   Started: 2026-12-05T08:17:27Z  Ended: 2026-12-05T08:24:17Z
 Verdict: FAIL
+
+Attempt: 2   Round: plan 2 (authored by Codex under the owner's one-time exception)
+Document: docs/superpowers/plans/2026-12-05-TAW-9-logout.md
+Revision: 95eecfa8e094107f79096dac9d9ac42d28a7aac5:6393e326aa39c1d79d1593b0dee11da27f59f4da
+Spec revision: e6dcaf851eab66a544f598be87e87d4df21ababf
+Author: Codex (GPT-6 variant not reported)   Reviewer: Claude claude-opus-5-5 (independent; owner exception)
+Findings: P0=0 P1=1 P2=1 P3=1   (RESOLVED P-G1..P-G22; NEW PG2-1 P1 iOS delivery identity cannot satisfy spec T8 row 3 with the installed URL-only bridge — owner decision + spec/plan amendment; PG2-2 P2 Android D-7 needs a session (TAW-13); PG2-3 P3 Board remount condition)
+Criteria mapping: AC1 -> 5, 7, 8, 10; AC2 -> 4-7, 9, 10; AC3 -> 5, 10; AC4 -> 1-7, 10; AC5 -> 0, 7, 8, 10
+Raw output: /Users/sherifehab/Developer/Tawsila/.clh/evidence/TAW-51/plan-gate-2-claude-raw.md
+Usage: not metered per review; estimate ~120,000 Claude tokens   Started: 2026-12-05T15:30:26Z  Ended: 2026-12-05T15:32:39Z
+Verdict: FAIL

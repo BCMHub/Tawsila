@@ -105,3 +105,15 @@ Raw output: .clh/evidence/TAW-61/spec-gate-9-raw.txt (last message spec-gate-9-l
 Usage: 110254 tokens   Started: 2026-12-06T07:29:20Z  Ended: 2026-12-06T07:32:59Z
 Notes: Continued on the owner's budget raise (1.5M). RESOLVED G106, G114, G116, G117. NEW G118. P1 4 -> 1.
 Verdict: FAIL
+
+Attempt: 10   Round: 9 (Claude)
+Document: docs/superpowers/specs/2026-12-06-TAW-57-host-core-design.md
+Revision: 3977f74:402df3fee5877ea9ad2b796abd3b78db296f6785
+Card binding: criteria snapshot rev 3 H1-AC1..H1-AC4 sha256 eddcacb1004b3e3cab5073680c5d1792f789952a7099b777a1c0999607c8e1f4 (owner decision O-12 for G83); Figma revision n/a
+Author: Claude claude-opus-5-5   Reviewer: Codex gpt-6.2-sol (high)
+Findings: P0=0 P1=1 P2=0 P3=0
+Criteria mapping: H1-AC1 -> 3.3-3.4, 4, 8; H1-AC2 -> 3.4, 3.6-3.9, 8; H1-AC3 -> 3.2-3.10, 8, 10; H1-AC4 -> 3.1, 5-6, 8
+Raw output: .clh/evidence/TAW-61/spec-gate-10-raw.txt (last message spec-gate-10-last.md)
+Usage: 127683 tokens   Started: 2026-12-06T07:33:28Z  Ended: 2026-12-06T07:37:38Z
+Notes: RESOLVED G118 (and all earlier owned findings confirmed). NEW G119. P1 1 -> 1.
+Verdict: FAIL

@@ -25,3 +25,15 @@ Raw output: .clh/evidence/TAW-61/plan-gate-2-raw.txt (last message plan-gate-2-l
 Usage: 117645 tokens   Started: 2026-12-06T08:02:05Z  Ended: 2026-12-06T08:06:47Z
 Notes: RESOLVED PG3, PG5, PG6, PG7, PG8. OPEN PG1, PG2, PG4, PG9, PG10, PG11. NEW PG12-PG18. P1 11 -> 13. Next attempt would pass the 1.75M stop-and-ask point; reported to the owner.
 Verdict: FAIL
+
+Attempt: 3   Round: 3 (Claude)
+Document: docs/superpowers/plans/2026-12-06-TAW-57-host-core.md
+Revision: f39bc04:932e2a2a1123cacb4a73305321b7e7067be8d6c5
+Card binding: criteria snapshot rev 3 H1-AC1..H1-AC4 sha256 eddcacb1004b3e3cab5073680c5d1792f789952a7099b777a1c0999607c8e1f4; spec blob 2e58db450d6c9c8aff97552144cad6a4b855e32c; Figma revision n/a
+Author: Claude claude-opus-5-5   Reviewer: Codex gpt-6.2-sol (high)
+Findings: P0=0 P1=13 P2=0 P3=0
+Criteria mapping: H1-AC1 -> Tasks 1, 4, 5, 7, 8; H1-AC2 -> Tasks 1, 2, 5, 6, 7, 8; H1-AC3 -> Tasks 1-9; H1-AC4 -> Tasks 0, 2, 9
+Raw output: .clh/evidence/TAW-61/plan-gate-3-raw.txt (last message plan-gate-3-last.md)
+Usage: 107303 tokens   Started: 2026-12-06T08:15:20Z  Ended: 2026-12-06T08:20:13Z
+Notes: Owner-requested parallel advisory review by Claude Opus 5.5 (same brief + test efficiency): .clh/evidence/TAW-61/plan-review-3-opus.md, P1=3 P2=3 P3=1. RESOLVED PG3-PG9, PG12-PG14, PG16. OPEN PG1, PG2, PG10, PG11, PG15, PG17, PG18. NEW PG19-PG24. P1 13 -> 13. Owner: present results only, no repair until decided.
+Verdict: FAIL

@@ -1,4 +1,5 @@
 import type { Marker } from '../installGuard';
+import { createCleanupQueue } from './cleanup';
 import { createHostCore } from './state';
 import type { Clock, HostCore, Lifecycle, NewAuthClient, StorageAdapter } from './state';
 import { retireLive } from './views';
@@ -27,6 +28,8 @@ export type AuthHost = Readonly<{
 export function createAuthHost(deps: AuthHostDeps): AuthHost {
   const core = createHostCore(deps);
   core.onDispose(() => retireLive(core));
+  const queue = createCleanupQueue({ core, raw: deps.rawStorage, storageKey: deps.storageKey, clock: deps.clock });
+  core.onDispose(() => queue.onDispose());
   return Object.freeze({
     snapshot: core.snapshot,
     subscribe: core.subscribe,

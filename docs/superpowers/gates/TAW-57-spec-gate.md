@@ -13,3 +13,11 @@ Raw output: .clh/evidence/TAW-61/spec-gate-1-raw.txt (last message spec-gate-1-l
 Usage: 121961 tokens   Started: 2026-12-06T06:37:03Z  Ended: 2026-12-06T06:42:07Z
 Notes: RESOLVED G74, G84, G87. OPEN G62, G77, G83. NEW G88-G93.
 Verdict: FAIL
+
+Attempt: 2   Round: 2 (Claude)
+Document: docs/superpowers/specs/2026-12-06-TAW-57-host-core-design.md
+Revision: 0576e17:496e2d969426abf68234677f64e94f4b2eba2d58
+Raw output: .clh/evidence/TAW-61/spec-gate-2-raw.txt (no last message)
+Usage: 101372 tokens   Started: 2026-12-06T06:50:17Z  Ended: 2026-12-06T06:53:01Z
+Notes: Codex gpt-6.2-sol (high) stopped with "You've hit your usage limit ... try again at Dec 10th, 2026 9:51 AM" before producing a verdict. Fail closed: technical failure, no findings. Consecutive technical failures for this document: 1.
+Verdict: TECHNICAL-FAILURE

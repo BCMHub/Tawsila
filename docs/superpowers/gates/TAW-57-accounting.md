@@ -107,3 +107,9 @@ The retroactive acceptance of spec attempts 5–6 was answered at 16:44:12Z (rec
 - **SA4.** After close-out review 2 sustained SA4 as a control P1, the owner decided "Write SA4 into the plan": plan round 9 specifies it in Tasks 5 and 7 (post-arming `disposed` recheck, undo, timer clear, refusal or `settleDisposed`, no `fallback` on a disposed host) and it is no longer deferred; plan gate attempt 9 reviewed it.
 - **O-13 vs O-14..O-17.** O-13 is a *settled* decision (PG25: post-dispose queries answer read-only; operations refuse) and is implemented in the plan's Global constraints. O-14 (now SA1–SA3 only), O-15, O-16 and O-17 are the decisions that defer items to implementation. The plan gate record's wording that grouped O-13 with the deferrals is clarified by this line.
 - **Approval binding.** The 16:08:55Z `Approved:` line recorded `authoringScopeDigest=n/a(manual…)`, as in the TAW-51 precedent; the 16:44 line bound the digest but carried the evidence path inside the field value. Because plan round 9 changed the plan blob, a renewed owner approval is appended after plan gate attempt 9, with the canonical value `authoringScopeDigest=188ee97305fcf42a5b280be41165ca719036ea9b60099709ae530a2f4bb8001f` (evidence: `.clh/evidence/TAW-61/taw61-approved-scope.txt`). The earlier lines are kept as history.
+
+## Final rounds after close-out review 2
+
+- Plan round 9 (SA4) → gate attempt 9 FAIL (PG38); round 10 → attempt 10 technical failure (Codex usage limit), attempt 11 FAIL (PG41; PG37–PG40 resolved).
+- Round 11 (aa85d45, blob 8b7c007dda12afc1ac9a582e65cbe2afd0e42905) repairs PG41 as a class, PG42 and PG43.
+- **Owner decision O-19 (2026-12-06):** "Fix and then close without further reviews". No further plan gate or close-out review; recorded as a deviation from PASS-at-exact-revision. Combined usage at close: 4,921,277 of 5.5M (Codex 3,983,018).

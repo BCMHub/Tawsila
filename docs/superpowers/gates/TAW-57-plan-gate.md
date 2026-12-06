@@ -134,3 +134,5 @@ Raw output: .clh/evidence/TAW-61/plan-gate-11-raw.txt (last message plan-gate-11
 Usage: 141205 tokens   Started: 2026-12-06T17:23:29Z  Ended: 2026-12-06T17:28:01Z
 Notes: Full review under O-18. PG38, PG39, PG40, PG37 RESOLVED. NEW PG41 (P1, O-18(b): finishSignOut re-entered from an injected clock.now() during reserve can create a second reservation), PG42, PG43 (P2).
 Verdict: FAIL
+
+Owner decision O-19 (2026-12-06, answer "Fix and then close without further reviews"): plan round 11 (aa85d45, blob 8b7c007dda12afc1ac9a582e65cbe2afd0e42905) repairs PG41 (as a whole class: injected clock calls are non-reentrant for every host operation), PG42 and PG43. By owner decision, no further plan gate and no further close-out review run. This is a recorded deviation: the final plan revision has no PASS gate at its exact revision (the last full gate, attempt 11 on 03c6c1e, found P1=1, PG41, now repaired but not re-reviewed). The implementer of TAW-57 treats Task 7.1b and mutation 7.3 (o) as the check of the PG41 repair.

@@ -37,3 +37,15 @@ Raw output: .clh/evidence/TAW-61/plan-gate-3-raw.txt (last message plan-gate-3-l
 Usage: 107303 tokens   Started: 2026-12-06T08:15:20Z  Ended: 2026-12-06T08:20:13Z
 Notes: Owner-requested parallel advisory review by Claude Opus 5.5 (same brief + test efficiency): .clh/evidence/TAW-61/plan-review-3-opus.md, P1=3 P2=3 P3=1. RESOLVED PG3-PG9, PG12-PG14, PG16. OPEN PG1, PG2, PG10, PG11, PG15, PG17, PG18. NEW PG19-PG24. P1 13 -> 13. Owner: present results only, no repair until decided.
 Verdict: FAIL
+
+Attempt: 4   Round: 4 (Fable, one-off owner exception)
+Document: docs/superpowers/plans/2026-12-06-TAW-57-host-core.md
+Revision: 153ad05:dd21f7e1cfee2eeabedf7ea67032a61787bffceb
+Card binding: criteria snapshot rev 3 H1-AC1..H1-AC4 sha256 eddcacb1004b3e3cab5073680c5d1792f789952a7099b777a1c0999607c8e1f4; spec blob 2e58db450d6c9c8aff97552144cad6a4b855e32c; Figma revision n/a
+Author: Fable (owner exception 2026-12-06T08:48Z)   Reviewer: Codex gpt-6.2-sol (high)
+Findings: P0=0 P1=7 P2=0 P3=0
+Criteria mapping: H1-AC1 -> Tasks 1, 4, 5, 7, 8; H1-AC2 -> Tasks 1, 2, 5, 6, 7, 8; H1-AC3 -> Tasks 1-9; H1-AC4 -> Tasks 0, 2, 9
+Raw output: .clh/evidence/TAW-61/plan-gate-4-raw.txt (last message plan-gate-4-last.md)
+Usage: 153261 tokens   Started: 2026-12-06T08:45:10Z  Ended: 2026-12-06T08:50:52Z
+Notes: Parallel owner-requested Opus review: PASS, P3=4 (plan-review-4-opus.md). RESOLVED PG10, PG11, PG17-PG22, PG24, OPG19, OPG21-OPG25, E1-E10. OPEN PG1, PG2/OPG20, PG15, PG23. NEW PG25-PG27. P1 13 -> 7. Results presented to the owner; no repair until decided.
+Verdict: FAIL

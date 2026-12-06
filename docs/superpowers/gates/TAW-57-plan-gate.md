@@ -149,3 +149,16 @@ Raw output: .clh/evidence/TAW-61/plan-gate-12-raw.txt (last message plan-gate-12
 Usage: 68698 tokens   Started: 2026-12-06T17:48:49Z  Ended: 2026-12-06T17:50:54Z
 Notes: Narrow review of round 11 only. PG41, PG42, PG43 RESOLVED. NEW PG44 (P1: the clock guard refuses a cached finishSignOut, which spec 3.8 requires to return the same request), PG45 (P2: mutation 5.3 (m) masked by the clock guard).
 Verdict: FAIL
+
+Attempt: 13   Round: 12 (Claude; final narrow confirmation by owner decision, "One last narrow check")
+Document: docs/superpowers/plans/2026-12-06-TAW-57-host-core.md
+Revision: a57d5b3:ef78c33bb7891ae83d787e02e6059d5fdac1c316
+Spec revision (plan gate only): 2f2d2b1:2e58db450d6c9c8aff97552144cad6a4b855e32c
+Card binding: criteria snapshot rev 3 H1-AC1..H1-AC4 sha256 eddcacb1004b3e3cab5073680c5d1792f789952a7099b777a1c0999607c8e1f4; Figma revision n/a
+Author: Claude claude-opus-5-5   Reviewer: Codex gpt-6.2-sol (high)
+Findings: P0=0 P1=0 P2=0 P3=0
+Criteria mapping: H1-AC1 -> Tasks 1, 4, 5, 7, 8; H1-AC2 -> Tasks 1, 2, 5, 6, 7, 8; H1-AC3 -> Tasks 1-9; H1-AC4 -> Tasks 0, 2, 9
+Raw output: .clh/evidence/TAW-61/plan-gate-13-raw.txt (last message plan-gate-13-last.md)
+Usage: 39737 tokens   Started: 2026-12-06T18:02:49Z  Ended: 2026-12-06T18:03:53Z
+Notes: Narrow review of round 12 (attempt 11 was the last full review; attempts 12-13 narrow by owner decision O-19 and its exceptions). PG44, PG45 RESOLVED; PG41 remains closed; no new findings.
+Verdict: PASS

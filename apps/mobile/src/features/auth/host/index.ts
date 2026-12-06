@@ -1,6 +1,7 @@
 import type { Marker } from '../installGuard';
 import { createHostCore } from './state';
 import type { Clock, HostCore, Lifecycle, NewAuthClient, StorageAdapter } from './state';
+import { retireLive } from './views';
 
 export type AuthHostDeps = Readonly<{
   newAuthClient: NewAuthClient;
@@ -25,6 +26,7 @@ export type AuthHost = Readonly<{
 
 export function createAuthHost(deps: AuthHostDeps): AuthHost {
   const core = createHostCore(deps);
+  core.onDispose(() => retireLive(core));
   return Object.freeze({
     snapshot: core.snapshot,
     subscribe: core.subscribe,

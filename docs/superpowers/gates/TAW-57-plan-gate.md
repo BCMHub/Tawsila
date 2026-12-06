@@ -85,3 +85,16 @@ Raw output: .clh/evidence/TAW-61/plan-gate-7-raw.txt (last message plan-gate-7-l
 Usage: 131084 tokens   Started: 2026-12-06T15:01:22Z  Ended: 2026-12-06T15:05:18Z
 Notes: Final full review under owner decision O-18 (only behaviour or bypassable-control findings block). RESOLVED PG28, PG31, PG32, PG34; earlier resolutions intact; T1-T22 mapped. OPEN PG33 (D_start must be measured from the accepted start() call, O-18(a)). NEW P2: PG35, PG36. Presented to the owner.
 Verdict: FAIL
+
+Attempt: 8   Round: 8 (Claude)
+Document: docs/superpowers/plans/2026-12-06-TAW-57-host-core.md
+Revision: 79f4298:38781e949c3b07c8a6ef2eb6f09ffed255363896
+Spec revision (plan gate only): 2f2d2b1:2e58db450d6c9c8aff97552144cad6a4b855e32c
+Card binding: criteria snapshot rev 3 H1-AC1..H1-AC4 sha256 eddcacb1004b3e3cab5073680c5d1792f789952a7099b777a1c0999607c8e1f4; Figma revision n/a
+Author: Claude claude-opus-5-5   Reviewer: Codex gpt-6.2-sol (high)
+Findings: P0=0 P1=0 P2=1 P3=0
+Criteria mapping: H1-AC1 -> Tasks 1, 4, 5, 7, 8; H1-AC2 -> Tasks 1, 2, 5, 6, 7, 8; H1-AC3 -> Tasks 1-9; H1-AC4 -> Tasks 0, 2, 9
+Raw output: .clh/evidence/TAW-61/plan-gate-8-raw.txt
+Usage: 142254 tokens   Started: 2026-12-06T15:47:57Z  Ended: 2026-12-06T15:50:45Z
+Notes: Final confirmation under owner decision O-18 after the full review of attempt 7. PG33, PG35, PG36 RESOLVED; attempt-7 resolutions intact; T1-T22 indexed once. Remaining P2 PG37 (apply the Task 9.1 statement allowlist at module scope) and the owner-deferred items O-13..O-17 are recorded for implementation.
+Verdict: PASS

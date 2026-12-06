@@ -113,3 +113,11 @@ Raw output: .clh/evidence/TAW-61/plan-gate-9-raw.txt (last message plan-gate-9-l
 Usage: 111079 tokens   Started: 2026-12-06T16:52:48Z  Ended: 2026-12-06T16:57:00Z
 Notes: Full review under O-18. SA4 RESOLVED. NEW PG38 (P1, O-18(b): ordinary cleanup re-entered during timer arming can run out of creation order), PG39, PG37 carried (P2), PG40 (P3).
 Verdict: FAIL
+
+Attempt: 10   Round: 10 (Claude)
+Document: docs/superpowers/plans/2026-12-06-TAW-57-host-core.md
+Revision: 03c6c1e:c807f38a47967d4a68558a584d1b30127d1e3e89
+Raw output: .clh/evidence/TAW-61/plan-gate-10-raw.txt (no last message)
+Usage: 91669 tokens   Started: 2026-12-06T16:57:59Z  Ended: 2026-12-06T16:59:56Z
+Notes: Codex gpt-6.2-sol (high) stopped with a usage-limit error (retry after 7:21 PM local) before producing a verdict. Fail closed: technical failure, no findings. Consecutive technical failures for this document: 1.
+Verdict: TECHNICAL-FAILURE

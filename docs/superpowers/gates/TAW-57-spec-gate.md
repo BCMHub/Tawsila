@@ -45,3 +45,15 @@ Raw output: .clh/evidence/TAW-61/spec-gate-4-raw.txt (last message spec-gate-4-l
 Usage: 116764 tokens   Started: 2026-12-06T07:00:09Z  Ended: 2026-12-06T07:04:15Z
 Notes: RESOLVED G77, G94, G95, G96, G97, G98. OPEN G91. NEW G99-G103. P1 9 -> 7 -> 6.
 Verdict: FAIL
+
+Attempt: 5   Round: 4 (Claude)
+Document: docs/superpowers/specs/2026-12-06-TAW-57-host-core-design.md
+Revision: 6be7415:7f3f112d4a79eb97c6fb20b4da7fcf6676366d40
+Card binding: criteria snapshot rev 3 H1-AC1..H1-AC4 sha256 eddcacb1004b3e3cab5073680c5d1792f789952a7099b777a1c0999607c8e1f4 (owner decision O-12 for G83); Figma revision n/a
+Author: Claude claude-opus-5-5   Reviewer: Codex gpt-6.2-sol (high)
+Findings: P0=0 P1=5 P2=1 P3=0
+Criteria mapping: H1-AC1 -> 3.3-3.4, 4, 8; H1-AC2 -> 3.4-3.7, 3.9-3.10, 8; H1-AC3 -> 3.2-3.12, 8, 10; H1-AC4 -> 3.1, 3.10, 5-6, 8
+Raw output: .clh/evidence/TAW-61/spec-gate-5-raw.txt (last message spec-gate-5-last.md)
+Usage: 106380 tokens   Started: 2026-12-06T07:05:29Z  Ended: 2026-12-06T07:09:21Z
+Notes: RESOLVED G99, G100, G101, G102, G103. OPEN G91. NEW G104-G107 (P1), G108 (P2). P1 9 -> 7 -> 6 -> 5.
+Verdict: FAIL

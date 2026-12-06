@@ -21,3 +21,15 @@ Raw output: .clh/evidence/TAW-61/spec-gate-2-raw.txt (no last message)
 Usage: 101372 tokens   Started: 2026-12-06T06:50:17Z  Ended: 2026-12-06T06:53:01Z
 Notes: Codex gpt-6.2-sol (high) stopped with "You've hit your usage limit ... try again at Dec 10th, 2026 9:51 AM" before producing a verdict. Fail closed: technical failure, no findings. Consecutive technical failures for this document: 1.
 Verdict: TECHNICAL-FAILURE
+
+Attempt: 3   Round: 2 (Claude)
+Document: docs/superpowers/specs/2026-12-06-TAW-57-host-core-design.md
+Revision: 0576e17:496e2d969426abf68234677f64e94f4b2eba2d58
+Card binding: criteria snapshot rev 3 H1-AC1..H1-AC4 sha256 eddcacb1004b3e3cab5073680c5d1792f789952a7099b777a1c0999607c8e1f4 (owner decision O-12 for G83); Figma revision n/a
+Author: Claude claude-opus-5-5   Reviewer: Codex gpt-6.2-sol (high)
+Findings: P0=0 P1=7 P2=0 P3=0
+Criteria mapping: H1-AC1 -> 3.3-3.4, 4, 8; H1-AC2 -> 3.4-3.10, 8; H1-AC3 -> 3.2-3.12, 8, 10; H1-AC4 -> 3.1, 3.10, 5-6, 8
+Raw output: .clh/evidence/TAW-61/spec-gate-3-raw.txt (last message spec-gate-3-last.md)
+Usage: 109114 tokens   Started: 2026-12-06T06:54:43Z  Ended: 2026-12-06T06:58:49Z
+Notes: RESOLVED G62, G83, G88, G89, G90, G92, G93. OPEN G77, G91. NEW G94-G98. P1 9 -> 7.
+Verdict: FAIL

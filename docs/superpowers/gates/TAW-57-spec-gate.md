@@ -129,3 +129,15 @@ Raw output: .clh/evidence/TAW-61/spec-gate-11-raw.txt (last message spec-gate-11
 Usage: 143510 tokens   Started: 2026-12-06T07:38:08Z  Ended: 2026-12-06T07:42:35Z
 Notes: RESOLVED G119 (all earlier owned findings confirmed). NEW G120, G121. P1 4 -> 1 -> 1 -> 2: not falling for two rounds (stall rule) and budget past the 1.25M stop-and-ask point. Stopped and reported to the owner.
 Verdict: FAIL
+
+Attempt: 12   Round: 11 (Claude)
+Document: docs/superpowers/specs/2026-12-06-TAW-57-host-core-design.md
+Revision: 2f2d2b1:2e58db450d6c9c8aff97552144cad6a4b855e32c
+Card binding: criteria snapshot rev 3 H1-AC1..H1-AC4 sha256 eddcacb1004b3e3cab5073680c5d1792f789952a7099b777a1c0999607c8e1f4 (owner decision O-12 for G83); Figma revision n/a
+Author: Claude claude-opus-5-5   Reviewer: Codex gpt-6.2-sol (high)
+Findings: P0=0 P1=0 P2=0 P3=0
+Criteria mapping: H1-AC1 -> 3.3-3.4, 4, 8; H1-AC2 -> 3.4, 3.6-3.9, 8; H1-AC3 -> 3.2-3.10, 8, 10; H1-AC4 -> 3.1, 5-6, 8
+Raw output: .clh/evidence/TAW-61/spec-gate-12-raw.txt (last message spec-gate-12-last.md)
+Usage: 113856 tokens   Started: 2026-12-06T07:47:28Z  Ended: 2026-12-06T07:50:58Z
+Notes: Continued after the attempt-11 stall stop on the owner's decision (Fix + Sol again, budget 2.0M). RESOLVED G120, G121. No new findings.
+Verdict: PASS

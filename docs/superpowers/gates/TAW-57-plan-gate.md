@@ -61,3 +61,15 @@ Raw output: .clh/evidence/TAW-61/plan-gate-5-raw.txt (last message plan-gate-5-l
 Usage: 161594 tokens   Started: 2026-12-06T13:42:50Z  Ended: 2026-12-06T13:49:11Z
 Notes: Final full review. Parallel owner-requested Fable review (same brief): PASS, P2=1 P3=3 (plan-review-5-fable.md). RESOLVED PG2, PG15, PG23, PG25, PG26; DEFERRED-BY-OWNER PG1 (part), PG27 (part) under O-17. NEW PG28-PG31. Scoped sprint reviews: plan-sprintA/A2/A3/B/B2/B3/C-last.md. Results presented to the owner.
 Verdict: FAIL
+
+Attempt: 6   Round: 6 (Claude)
+Document: docs/superpowers/plans/2026-12-06-TAW-57-host-core.md
+Revision: 1cc8632:e24b1f356724f43ab9997be194dbd393d573000c
+Card binding: criteria snapshot rev 3 H1-AC1..H1-AC4 sha256 eddcacb1004b3e3cab5073680c5d1792f789952a7099b777a1c0999607c8e1f4; spec blob 2e58db450d6c9c8aff97552144cad6a4b855e32c; Figma revision n/a
+Author: Claude claude-opus-5-5   Reviewer: Codex gpt-6.2-sol (high)
+Findings: P0=0 P1=5 P2=0 P3=0
+Criteria mapping: H1-AC1 -> Tasks 1, 4, 5, 7, 8; H1-AC2 -> Tasks 1, 2, 5, 6, 7, 8; H1-AC3 -> Tasks 1-9; H1-AC4 -> Tasks 0, 2, 9
+Raw output: .clh/evidence/TAW-61/plan-gate-6-raw.txt (last message plan-gate-6-last.md)
+Usage: 141929 tokens   Started: 2026-12-06T14:53:58Z  Ended: 2026-12-06T14:59:04Z
+Notes: RESOLVED PG29, PG30, FPG28-FPG31; carry-forward resolutions intact. OPEN PG28 (test placement/mutation), PG31 (toString vs Babel). NEW PG32 (unsubscribe under guard), PG33 (first start() during a delivery round), PG34 (synchronous dead-client factory throw). Presented to the owner.
+Verdict: FAIL

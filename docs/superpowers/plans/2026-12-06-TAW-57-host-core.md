@@ -1,6 +1,6 @@
 # TAW-57 (HOST-1) Auth Host Core Implementation Plan
 
-> **For implementers:** Use superpowers:executing-plans and superpowers:test-driven-development. Follow the tasks in order. Each task first adds compiling stubs and its tests, records a **red** run that fails at the intended assertions, implements, runs its listed control mutations, records a **green** run of the full checks (Checks below), and commits. Claude authored this plan under TAW-61 (plan round 4: Fable repair under a one-off owner exception); Codex gates it.
+> **For implementers:** Use superpowers:executing-plans and superpowers:test-driven-development. Follow the tasks in order. Each task first adds compiling stubs and its tests, records a **red** run that fails at the intended assertions, implements, runs its listed control mutations, records a **green** run of the full checks (Checks below), and commits. Claude authored this plan under TAW-61 (plan round 6: Fable repair under a one-off owner exception); Codex gates it.
 
 LANE: Critical — auth/session. TAW-61 is the Standard docs-only authoring card.
 

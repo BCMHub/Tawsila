@@ -113,3 +113,5 @@ The retroactive acceptance of spec attempts 5–6 was answered at 16:44:12Z (rec
 - Plan round 9 (SA4) → gate attempt 9 FAIL (PG38); round 10 → attempt 10 technical failure (Codex usage limit), attempt 11 FAIL (PG41; PG37–PG40 resolved).
 - Round 11 (aa85d45, blob 8b7c007dda12afc1ac9a582e65cbe2afd0e42905) repairs PG41 as a class, PG42 and PG43.
 - **Owner decision O-19 (2026-12-06):** "Fix and then close without further reviews". No further plan gate or close-out review; recorded as a deviation from PASS-at-exact-revision. Combined usage at close: 4,921,277 of 5.5M (Codex 3,983,018).
+
+- **Final approval (2026-12-06T18:04:40Z):** owner "Approve and merge" for spec blob 2e58db45 and plan round 12 blob ef78c33b after plan gate attempt 13 PASS (narrow; attempt 11 was the last full review). Close-out review waived by O-19. Combined usage at close: 5,029,712 of 5.5M (Codex 4,091,453). TAW-64 cancelled (PG37 fixed in plan round 10).

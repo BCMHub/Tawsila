@@ -13,3 +13,15 @@ Raw output: .clh/evidence/TAW-61/plan-gate-1-raw.txt (last message plan-gate-1-l
 Usage: 141914 tokens   Started: 2026-12-06T07:54:11Z  Ended: 2026-12-06T07:58:36Z
 Notes: NEW PG1-PG11.
 Verdict: FAIL
+
+Attempt: 2   Round: 2 (Claude)
+Document: docs/superpowers/plans/2026-12-06-TAW-57-host-core.md
+Revision: 56cb4c5:042765c5c6c7125d4228cb1261c4efeb5921846c
+Card binding: criteria snapshot rev 3 H1-AC1..H1-AC4 sha256 eddcacb1004b3e3cab5073680c5d1792f789952a7099b777a1c0999607c8e1f4; spec blob 2e58db450d6c9c8aff97552144cad6a4b855e32c; Figma revision n/a
+Author: Claude claude-opus-5-5   Reviewer: Codex gpt-6.2-sol (high)
+Findings: P0=0 P1=13 P2=0 P3=0
+Criteria mapping: H1-AC1 -> Tasks 1, 4, 5, 7, 8; H1-AC2 -> Tasks 1, 2, 5, 6, 7, 8; H1-AC3 -> Tasks 1-9; H1-AC4 -> Tasks 0, 2, 9
+Raw output: .clh/evidence/TAW-61/plan-gate-2-raw.txt (last message plan-gate-2-last.md)
+Usage: 117645 tokens   Started: 2026-12-06T08:02:05Z  Ended: 2026-12-06T08:06:47Z
+Notes: RESOLVED PG3, PG5, PG6, PG7, PG8. OPEN PG1, PG2, PG4, PG9, PG10, PG11. NEW PG12-PG18. P1 11 -> 13. Next attempt would pass the 1.75M stop-and-ask point; reported to the owner.
+Verdict: FAIL

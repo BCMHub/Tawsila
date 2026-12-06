@@ -1,0 +1,15 @@
+# TAW-57 spec gate (HOST-1)
+
+Document: docs/superpowers/specs/2026-12-06-TAW-57-host-core-design.md (authoring card TAW-61). Provenance: TAW-57 spec round 4 on local branch spec/TAW-58 (gate attempts 1-5 recorded there, findings G1-G87; TAW-58 CANCELLED, not integrated). Counters for this document start at attempt 1.
+
+Attempt: 1   Round: 1 (Claude)
+Document: docs/superpowers/specs/2026-12-06-TAW-57-host-core-design.md
+Revision: be262c7:e047c56e0b1a75302150741f63ae46c5167a205b
+Card binding: criteria snapshot rev 3 H1-AC1..H1-AC4 sha256 eddcacb1004b3e3cab5073680c5d1792f789952a7099b777a1c0999607c8e1f4; Figma revision n/a
+Author: Claude claude-opus-5-5   Reviewer: Codex gpt-6.2-sol (high)
+Findings: P0=0 P1=9 P2=0 P3=0
+Criteria mapping: H1-AC1 -> 3.3-3.4, 4, 8; H1-AC2 -> 3.4-3.7, 3.10, 8; H1-AC3 -> 3.2-3.12, 8, 10; H1-AC4 -> 3.1, 3.10, 5-6, 8
+Raw output: .clh/evidence/TAW-61/spec-gate-1-raw.txt (last message spec-gate-1-last.md)
+Usage: 121961 tokens   Started: 2026-12-06T06:37:03Z  Ended: 2026-12-06T06:42:07Z
+Notes: RESOLVED G74, G84, G87. OPEN G62, G77, G83. NEW G88-G93.
+Verdict: FAIL

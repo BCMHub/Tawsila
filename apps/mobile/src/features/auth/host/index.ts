@@ -1,0 +1,39 @@
+import type { Marker } from '../installGuard';
+import { createHostCore } from './state';
+import type { Clock, HostCore, Lifecycle, NewAuthClient, StorageAdapter } from './state';
+
+export type AuthHostDeps = Readonly<{
+  newAuthClient: NewAuthClient;
+  rawStorage: StorageAdapter;
+  storageKey: string;
+  marker: Marker;
+  clock: Clock;
+  lifecycle?: Partial<Lifecycle>;
+}>;
+
+export type AuthHost = Readonly<{
+  snapshot: HostCore['snapshot'];
+  subscribe: HostCore['subscribe'];
+  ownerHandle: HostCore['ownerHandle'];
+  isOwner: HostCore['isOwner'];
+  onOwnershipLost: HostCore['onOwnershipLost'];
+  canAdmit: HostCore['canAdmit'];
+  postOutcome: HostCore['postOutcome'];
+  dispose: HostCore['dispose'];
+  readonly lifecycleErrors: number;
+}>;
+
+export function createAuthHost(deps: AuthHostDeps): AuthHost {
+  const core = createHostCore(deps);
+  return Object.freeze({
+    snapshot: core.snapshot,
+    subscribe: core.subscribe,
+    ownerHandle: core.ownerHandle,
+    isOwner: core.isOwner,
+    onOwnershipLost: core.onOwnershipLost,
+    canAdmit: core.canAdmit,
+    postOutcome: core.postOutcome,
+    dispose: core.dispose,
+    get lifecycleErrors() { return core.lifecycleErrors; },
+  });
+}

@@ -45,3 +45,15 @@ Raw output: .clh/evidence/TAW-58/spec-gate-4-raw.txt (no last message)
 Usage: 232354 tokens   Started: 2026-12-05T21:53:00Z  Ended: 2026-12-05T22:06:37Z
 Notes: Codex gpt-6.2-astra (max) stopped with "You've hit your usage limit ... try again at 2:53 AM" before producing a verdict. Fail closed: technical failure, no findings. Consecutive technical failures for this document: 1.
 Verdict: TECHNICAL-FAILURE
+
+Attempt: 5   Round: 4 (Claude), escalated review (CLH-29, run 2 of 2)
+Document: docs/superpowers/specs/2026-12-05-TAW-57-design.md
+Revision: 9f192c0:45a2f9d4b9fda5760b4e187844b43f45305e4599
+Card binding: criteria snapshot rev 2 A-AC1..A-AC6 sha256 96725b504fe4b3371c1f5b6df5245c0be7f08e857612893fdc4070c539650717 (owner decisions O-8, O-9, O-10); Figma revision n/a
+Author: Claude claude-opus-5-5   Reviewer: Codex gpt-6.2-astra (max, escalated 2 of 2)
+Findings: P0=0 P1=15 P2=0 P3=0
+Criteria mapping: A-AC1 -> 3.2-3.4, 3.7, 3.10, 4, 8; A-AC2 -> 3.6-3.7, 3.9-3.11, 6, 8; A-AC3 -> 1 O-8, 3.4-3.6, 3.9-3.11, 3.14-3.16, 8; A-AC4 -> 1 O-10, 3.2, 3.8, 4, 8; A-AC5 -> 3.2-3.8, 3.10-3.15, 8, 10; A-AC6 -> 1, 3.6, 3.8-3.10, 6, 8
+Raw output: .clh/evidence/TAW-58/spec-gate-5-raw.txt (last message spec-gate-5-last.md)
+Usage: 209215 tokens   Started: 2026-12-06T05:13:29Z  Ended: 2026-12-06T05:33:44Z
+Notes: Owner OK to exceed the 750K threshold (2026-12-06T05:13Z). RESOLVED G61, G67, G69, G72, G75, G76, G78, G79, G82. OPEN G11, G19(a), G62, G65, G66, G73, G74, G77, G80, G81. NEW G83-G87. P1 17, 16, 19, (technical failure), 15. Escalated runs exhausted for this card. Reported to the owner.
+Verdict: FAIL

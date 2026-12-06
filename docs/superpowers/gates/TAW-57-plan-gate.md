@@ -121,3 +121,16 @@ Raw output: .clh/evidence/TAW-61/plan-gate-10-raw.txt (no last message)
 Usage: 91669 tokens   Started: 2026-12-06T16:57:59Z  Ended: 2026-12-06T16:59:56Z
 Notes: Codex gpt-6.2-sol (high) stopped with a usage-limit error (retry after 7:21 PM local) before producing a verdict. Fail closed: technical failure, no findings. Consecutive technical failures for this document: 1.
 Verdict: TECHNICAL-FAILURE
+
+Attempt: 11   Round: 10 (retry of attempt 10 technical failure)
+Document: docs/superpowers/plans/2026-12-06-TAW-57-host-core.md
+Revision: 03c6c1e:c807f38a47967d4a68558a584d1b30127d1e3e89
+Spec revision (plan gate only): 2f2d2b1:2e58db450d6c9c8aff97552144cad6a4b855e32c
+Card binding: criteria snapshot rev 3 H1-AC1..H1-AC4 sha256 eddcacb1004b3e3cab5073680c5d1792f789952a7099b777a1c0999607c8e1f4; Figma revision n/a
+Author: Claude claude-opus-5-5   Reviewer: Codex gpt-6.2-sol (high)
+Findings: P0=0 P1=1 P2=2 P3=0
+Criteria mapping: H1-AC1 -> Tasks 1, 4, 5, 7, 8; H1-AC2 -> Tasks 1, 2, 5, 6, 7, 8; H1-AC3 -> Tasks 1-9; H1-AC4 -> Tasks 0, 2, 9
+Raw output: .clh/evidence/TAW-61/plan-gate-11-raw.txt (last message plan-gate-11-last.md)
+Usage: 141205 tokens   Started: 2026-12-06T17:23:29Z  Ended: 2026-12-06T17:28:01Z
+Notes: Full review under O-18. PG38, PG39, PG40, PG37 RESOLVED. NEW PG41 (P1, O-18(b): finishSignOut re-entered from an injected clock.now() during reserve can create a second reservation), PG42, PG43 (P2).
+Verdict: FAIL

@@ -63,5 +63,12 @@ export function createTestHost(opts: TestHostOptions = {}) {
     await subs.next(snapshot => snapshot.state === 'signedIn');
   }
 
-  return { host, deps, storageKey, native, raw, probe, file, marker, clock, factory, subs, assertClean, toSignedIn };
+  async function toSigningOut(initial: unknown = { id: 'run', kind: 'signout', phase: 'requested' }) {
+    await toSignedIn();
+    const ticket = host.beginSignOut(initial);
+    if (!ticket) throw new Error('test host: sign-out was not accepted');
+    return ticket;
+  }
+
+  return { host, deps, storageKey, native, raw, probe, file, marker, clock, factory, subs, assertClean, toSignedIn, toSigningOut };
 }

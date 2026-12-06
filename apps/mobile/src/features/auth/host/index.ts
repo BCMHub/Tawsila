@@ -1,8 +1,9 @@
 import type { Marker } from '../installGuard';
 import { createCleanupQueue } from './cleanup';
+import { createStartup } from './startup';
 import { createHostCore } from './state';
 import type { Clock, HostCore, Lifecycle, NewAuthClient, StorageAdapter } from './state';
-import { retireLive } from './views';
+import { newDeadClient, newRecord, retireLive } from './views';
 
 export type AuthHostDeps = Readonly<{
   newAuthClient: NewAuthClient;
@@ -14,6 +15,8 @@ export type AuthHostDeps = Readonly<{
 }>;
 
 export type AuthHost = Readonly<{
+  start(): null | undefined;
+  restart(): undefined | Promise<void>;
   snapshot: HostCore['snapshot'];
   subscribe: HostCore['subscribe'];
   ownerHandle: HostCore['ownerHandle'];
@@ -30,7 +33,14 @@ export function createAuthHost(deps: AuthHostDeps): AuthHost {
   core.onDispose(() => retireLive(core));
   const queue = createCleanupQueue({ core, raw: deps.rawStorage, storageKey: deps.storageKey, clock: deps.clock });
   core.onDispose(() => queue.onDispose());
+  const startup = createStartup({
+    core, queue, marker: deps.marker, raw: deps.rawStorage, storageKey: deps.storageKey, clock: deps.clock,
+    newRecord: () => newRecord(core, deps.rawStorage, deps.newAuthClient),
+    newDeadClient: () => newDeadClient(deps.newAuthClient, deps.storageKey),
+  });
   return Object.freeze({
+    start: startup.start,
+    restart: startup.restart,
     snapshot: core.snapshot,
     subscribe: core.subscribe,
     ownerHandle: core.ownerHandle,

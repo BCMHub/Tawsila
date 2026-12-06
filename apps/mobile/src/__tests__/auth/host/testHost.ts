@@ -4,7 +4,7 @@ import type { AuthHostDeps } from '../../../features/auth/host';
 import type { Snapshot } from '../../../features/auth/host/state';
 import { createMarker } from '../../../features/auth/installGuard';
 import { createSecureStorage } from '../../../features/auth/secureStorage';
-import { createAdapterProbe, createAuthClientFactory, createClock, createFileDouble, createNativeStore, STORAGE_KEY } from './harness';
+import { createAdapterProbe, createAuthClientFactory, createClock, createFileDouble, createNativeStore, sessionJson, STORAGE_KEY } from './harness';
 
 type TestHostOptions = Pick<Partial<AuthHostDeps>, 'storageKey' | 'lifecycle'> & {
   markerBytes?: string | null;
@@ -56,5 +56,12 @@ export function createTestHost(opts: TestHostOptions = {}) {
     expect([...native.map.keys()].filter(key => key.startsWith(storageKey))).toEqual([]);
   }
 
-  return { host, deps, storageKey, native, raw, probe, file, marker, clock, factory, subs, assertClean };
+  async function toSignedIn(): Promise<void> {
+    await marker.write('verified-v1');
+    await raw.setItem(storageKey, sessionJson());
+    host.start();
+    await subs.next(snapshot => snapshot.state === 'signedIn');
+  }
+
+  return { host, deps, storageKey, native, raw, probe, file, marker, clock, factory, subs, assertClean, toSignedIn };
 }

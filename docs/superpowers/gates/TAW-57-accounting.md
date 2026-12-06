@@ -51,7 +51,7 @@ In the spec gate, finding G91 was raised at attempt 1 and was still open after t
 
 - **Attempts 5 and 6 ran without a contemporaneous owner authorization** for continuing past that stop. This is a process deviation by the author.
 - The owner's subsequent decision after attempt 6 ("Fix + standard reviewer") authorized continuation from that point.
-- The deviation for attempts 5 and 6 is presented to the owner for a present-dated disposition before merge.
+- **Owner disposition (2026-12-06T16:44:25Z):** "Accept retroactively". The owner accepted the continuation through spec attempts 5 and 6, consistent with the later "Fix + standard reviewer" decision.
 
 ### Owner-message timestamps were estimates
 

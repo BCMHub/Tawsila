@@ -69,3 +69,15 @@ Raw output: .clh/evidence/TAW-61/spec-gate-6-raw.txt (last message spec-gate-6-l
 Usage: 128493 tokens   Started: 2026-12-06T07:10:52Z  Ended: 2026-12-06T07:16:27Z
 Notes: RESOLVED G104, G108. OPEN G91, G105, G106, G107. NEW G109-G111, G113 (P1), G112 (P2). P1 9 -> 7 -> 6 -> 5 -> 8. Stall rule met: G91 open after two or more repairs (rounds 2-5). Stopped and reported to the owner.
 Verdict: FAIL
+
+Attempt: 7   Round: 6 (Claude)
+Document: docs/superpowers/specs/2026-12-06-TAW-57-host-core-design.md
+Revision: c3808c3:ad80ef8f6b8219bc20fb7a3f77dffeb9522381dd
+Card binding: criteria snapshot rev 3 H1-AC1..H1-AC4 sha256 eddcacb1004b3e3cab5073680c5d1792f789952a7099b777a1c0999607c8e1f4 (owner decision O-12 for G83); Figma revision n/a
+Author: Claude claude-opus-5-5   Reviewer: Codex gpt-6.2-sol (high)
+Findings: P0=0 P1=4 P2=0 P3=0
+Criteria mapping: H1-AC1 -> 3.3-3.4, 4, 8; H1-AC2 -> 3.4-3.10, 8; H1-AC3 -> 3.2-3.12, 8, 10; H1-AC4 -> 3.1, 3.10, 5-6, 8
+Raw output: .clh/evidence/TAW-61/spec-gate-7-raw.txt (last message spec-gate-7-last.md)
+Usage: 104161 tokens   Started: 2026-12-06T07:19:49Z  Ended: 2026-12-06T07:23:19Z
+Notes: Continued after the attempt-6 stall stop on the owner's decision (Fix + standard reviewer). RESOLVED G91, G105, G107, G109, G111, G112, G113. OPEN G106, G110. NEW G114, G115. P1 8 -> 4.
+Verdict: FAIL

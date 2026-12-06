@@ -81,3 +81,15 @@ Raw output: .clh/evidence/TAW-61/spec-gate-7-raw.txt (last message spec-gate-7-l
 Usage: 104161 tokens   Started: 2026-12-06T07:19:49Z  Ended: 2026-12-06T07:23:19Z
 Notes: Continued after the attempt-6 stall stop on the owner's decision (Fix + standard reviewer). RESOLVED G91, G105, G107, G109, G111, G112, G113. OPEN G106, G110. NEW G114, G115. P1 8 -> 4.
 Verdict: FAIL
+
+Attempt: 8   Round: 7 (Claude)
+Document: docs/superpowers/specs/2026-12-06-TAW-57-host-core-design.md
+Revision: 06a4128:0d66af372e97b6dfbfc0e850e7e9881a8fc58a67
+Card binding: criteria snapshot rev 3 H1-AC1..H1-AC4 sha256 eddcacb1004b3e3cab5073680c5d1792f789952a7099b777a1c0999607c8e1f4 (owner decision O-12 for G83); Figma revision n/a
+Author: Claude claude-opus-5-5   Reviewer: Codex gpt-6.2-sol (high)
+Findings: P0=0 P1=4 P2=0 P3=0
+Criteria mapping: H1-AC1 -> 3.3-3.4, 4, 8; H1-AC2 -> 3.4, 3.6-3.9, 8; H1-AC3 -> 3.2-3.10, 8, 10; H1-AC4 -> 3.1, 5-6, 8
+Raw output: .clh/evidence/TAW-61/spec-gate-8-raw.txt (last message spec-gate-8-last.md)
+Usage: 99317 tokens   Started: 2026-12-06T07:24:25Z  Ended: 2026-12-06T07:27:41Z
+Notes: RESOLVED G110, G115. OPEN G106, G114. NEW G116, G117. P1 8 -> 4 -> 4. Stall rule met again (G106 open after two repairs); budget 887,562 of 1,000,000. Stopped and reported to the owner.
+Verdict: FAIL

@@ -100,3 +100,16 @@ Notes: Final confirmation under owner decision O-18 after the full review of att
 Verdict: PASS
 Approved: owner (Sherif Ehab) 2026-12-06T16:08:55Z https://app.notion.com/p/42e94bb42447814aabacf38fc59addbb authoringCard=TAW-61 implCard=TAW-57 spec=2e58db450d6c9c8aff97552144cad6a4b855e32c plan=38781e949c3b07c8a6ef2eb6f09ffed255363896 authoringScopeDigest=n/a(manual; no harness card JSON for this manually run card, TAW-51 precedent) implCriteriaHash=eddcacb1004b3e3cab5073680c5d1792f789952a7099b777a1c0999607c8e1f4 figma=n/a
 Approved: owner (Sherif Ehab) 2026-12-06T16:44:25Z https://app.notion.com/p/42e94bb42447814aabacf38fc59addbb authoringCard=TAW-61 implCard=TAW-57 spec=2e58db450d6c9c8aff97552144cad6a4b855e32c plan=38781e949c3b07c8a6ef2eb6f09ffed255363896 authoringScopeDigest=sha256:188ee97305fcf42a5b280be41165ca719036ea9b60099709ae530a2f4bb8001f(.clh/evidence/TAW-61/taw61-approved-scope.txt) implCriteriaHash=eddcacb1004b3e3cab5073680c5d1792f789952a7099b777a1c0999607c8e1f4 figma=n/a
+
+Attempt: 9   Round: 9 (Claude; SA4 written into the plan by owner decision after close-out review 2)
+Document: docs/superpowers/plans/2026-12-06-TAW-57-host-core.md
+Revision: 68aeafd:19c4ccbb4c66cf3e85c2a4bc6f80b086eab8bfc2
+Spec revision (plan gate only): 2f2d2b1:2e58db450d6c9c8aff97552144cad6a4b855e32c
+Card binding: criteria snapshot rev 3 H1-AC1..H1-AC4 sha256 eddcacb1004b3e3cab5073680c5d1792f789952a7099b777a1c0999607c8e1f4; Figma revision n/a
+Author: Claude claude-opus-5-5   Reviewer: Codex gpt-6.2-sol (high)
+Findings: P0=0 P1=1 P2=2 P3=1
+Criteria mapping: H1-AC1 -> Tasks 1, 4, 5, 7, 8; H1-AC2 -> Tasks 1, 2, 5, 6, 7, 8; H1-AC3 -> Tasks 1-9; H1-AC4 -> Tasks 0, 2, 9
+Raw output: .clh/evidence/TAW-61/plan-gate-9-raw.txt (last message plan-gate-9-last.md)
+Usage: 111079 tokens   Started: 2026-12-06T16:52:48Z  Ended: 2026-12-06T16:57:00Z
+Notes: Full review under O-18. SA4 RESOLVED. NEW PG38 (P1, O-18(b): ordinary cleanup re-entered during timer arming can run out of creation order), PG39, PG37 carried (P2), PG40 (P3).
+Verdict: FAIL

@@ -239,10 +239,17 @@ export async function createSessionFixture(
 ): Promise<SessionFixture> {
   const appState = createAppStateSource('background');
   const clients: AuthClientInstance[] = [];
+  const initial = Promise.withResolvers<Session | null>();
   const testHost = createTestHost({
     appState,
     wrapAuthClient(client) {
       clients.push(client);
+      const register = client.onAuthStateChange.bind(client);
+      client.onAuthStateChange = callback => register((event, session) => {
+        const result = callback(event, session);
+        if (event === 'INITIAL_SESSION') initial.resolve(session);
+        return result;
+      });
       return client;
     },
   });
@@ -256,19 +263,11 @@ export async function createSessionFixture(
     const client = clients.at(-1);
     if (!client) throw new Error('session fixture: no adopted SDK client');
 
-    const initial = Promise.withResolvers<Session | null>();
-    const { data: { subscription } } = client.onAuthStateChange((event, session) => {
-      if (event === 'INITIAL_SESSION') initial.resolve(session);
-    });
-    try {
-      const initialSession = await initial.promise;
-      jest.setSystemTime(seededExpiryMs + (phase === 'expired' ? 1_000 : -95_000));
-      const fixture = { ...testHost, appState, client, initialSession, seededExpiryMs };
-      installFaults?.(fixture);
-      return fixture;
-    } finally {
-      subscription.unsubscribe();
-    }
+    const initialSession = await initial.promise;
+    jest.setSystemTime(seededExpiryMs + (phase === 'expired' ? 1_000 : -95_000));
+    const fixture = { ...testHost, appState, client, initialSession, seededExpiryMs };
+    installFaults?.(fixture);
+    return fixture;
   } catch (error) {
     host.dispose();
     throw error;

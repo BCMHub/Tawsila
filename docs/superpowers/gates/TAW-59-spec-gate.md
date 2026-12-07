@@ -98,3 +98,6 @@ Usage: 224,572 (input 4,734,535 − cached 4,536,960 + output 26,997). Codex cum
 Started: 2026-12-07T12:53:05Z  Ended: 2026-12-07T13:03:36Z
 Notes: Blocking trend 14 → 6 → 2 → 3 → 3. Last attempt within the 3.1M stop-and-ask line; stopped to ask the owner.
 Verdict: FAIL (blocking P0=0 P1=3)
+
+Owner decision after attempt 7 (2026-12-07 ~13:08Z): O-29 — "Fix + narrow check": HG92–HG94 repaired and verified by a Codex check scoped to those fixes and the lines changed since a14407e, instead of another full-document gate; if it finds no blocking item in scope, the spec gate closes (owner exception).
+Repair 6 (Claude): 0c989ad, blob 7d32f11249865c6f8fd51d53522bbe843cb795ff. HG92–HG102 dispositioned in spec §9.

@@ -41,3 +41,6 @@ Usage: 206,416 (input 3,200,447 − cached 3,017,728 + output 23,697). Codex cum
 Started: 2026-12-07T11:17:19Z  Ended: 2026-12-07T11:26:06Z
 Notes: Blocking count flat (14 → 14). Three findings are in Expo's native iOS/Android code, five are obligations on HOST-3/TAW-9 specs, one asks for durability across restart. Stopped to ask the owner (scope of H2-AC2's dispatch boundary, where handoff obligations are gated, O-21 across restart).
 Verdict: FAIL (blocking P0=1 P1=13)
+
+Owner decisions after attempt 3 (2026-12-07 ~11:28Z): O-23 — dispatch = hand-off past Expo fetch's JavaScript abort check; native window and body cancel are residual R15; React Native's fetch unsupported. O-24 — HOST-3/TAW-9 obligations (HG33–HG37, HG42) recorded as required inputs, gated by TAW-63 and the TAW-9 update. O-25 — R14 widened to a restart after an O-21 end (HG38).
+Repair 2 (Claude): c8d4813, blob f572ef60ce5d03512dd210bac2556e1ba0c16b16. HG25–HG51 dispositioned in spec §9.

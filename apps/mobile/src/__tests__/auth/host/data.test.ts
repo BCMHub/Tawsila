@@ -714,6 +714,46 @@ describe('data', () => {
     expect(authorization(transport.starts[0])).toBe(`Bearer ${publishableKey}`);
   });
 
+  it('D16_endSession', async () => {
+    const transport = createExpoLikeTransport();
+    const signals: AbortSignal[] = [];
+    const f = makeHost({
+      fetch(input, init) {
+        if (init?.signal) signals.push(init.signal);
+        return transport.fetch(input, init);
+      },
+    });
+    const { host } = f;
+    const { handle } = await f.adopt();
+    await expect(host.accessToken()).resolves.toBe(userToken);
+    await expect(host.dataFetch(target, bearer(userToken))).resolves.toMatchObject({ status: 200 });
+    expect(transport.starts).toHaveLength(1);
+    transport.starts.length = 0;
+
+    const userHold = transport.holdPreparation();
+    const anonymousHold = transport.holdPreparation();
+    releases.push(userHold.release, anonymousHold.release);
+    const user = host.dataFetch(target, bearer(userToken)).catch(error => error);
+    const anonymous = host.dataFetch(target, bearer(publishableKey));
+    await Promise.all([userHold.arrived, anonymousHold.arrived]);
+    const [, userSignal, anonymousSignal] = signals;
+    expect(userSignal.aborted).toBe(false);
+    const atLoss = jest.fn(() => userSignal.aborted);
+    host.onOwnershipLost(atLoss);
+
+    await f.raw.removeItem(f.storageKey);
+    await expect(host.endSession(handle)).resolves.toBe('ended');
+    expect(atLoss).toHaveReturnedWith(true);
+    expect(anonymousSignal.aborted).toBe(false);
+    userHold.release();
+    expect(await user).toMatchObject({ message: 'fetch failed: The operation was aborted.' });
+    expect(transport.starts).toEqual([]);
+    anonymousHold.release();
+    await expect(anonymous).resolves.toMatchObject({ status: 200 });
+    expect(transport.starts).toHaveLength(1);
+    expect(authorization(transport.starts[0])).toBe(`Bearer ${publishableKey}`);
+  });
+
   it('D17_destinations', async () => {
     const f = makeHost();
     const { host, transport } = f;

@@ -83,3 +83,6 @@ Usage: 223,846 (input 4,896,047 − cached 4,698,112 + output 25,911). Codex cum
 Started: 2026-12-07T12:39:17Z  Ended: 2026-12-07T12:49:09Z
 Notes: Blocking 2 → 3. HG82 needs an owner residual decision; HG71/HG83 come from a test clock that re-enters the host inside its own calls. One more attempt (~2.88M) fits before the 3.1M stop-and-ask. Stopped to ask.
 Verdict: FAIL (blocking P0=0 P1=3)
+
+Owner decisions after attempt 6 (2026-12-07 ~12:55Z): O-27 — R14 as one general rule (restart before all of an end's marker write and deletes have landed; HG82). O-28 — injected clock must not re-enter the host; HOST-1 cleanup.ts unchanged (HG71/HG83). "Yes, repair and run attempt 7" (last attempt before the 3.1M stop-and-ask).
+Repair 5 (Claude): a14407e, blob ca70c6e3c1853a3ee56548b26de76815719ff903. HG82–HG91 dispositioned in spec §9.

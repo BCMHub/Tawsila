@@ -2,7 +2,7 @@
 
 - Implementation card: **TAW-59 = HOST-2**, scope revision 1 (proposed 2026-12-06, TAW-57 split), `LANE: Critical — auth/session`. Acceptance criteria H2-AC1–H2-AC4 (Notion, read 2026-12-07).
 - Authoring card: **TAW-62** (docs only, branch `spec/TAW-62`, local), scope revision 2 approved by the owner 2026-12-07T05:41Z. Claude authors, Codex gates. Rev 2 is a **trial of sprint authoring**: this document is written one area at a time (S1–S4), each area reviewed on its own before the next, then one full gate.
-- **Status of this revision: Sprints S1 and S2 CLOSED.** S2 closed by its second narrow check (`.clh/evidence/TAW-62/s2-check-4-last.md`, PASS on dba27a9; S2-37, S2-38 P2 applied after it). §§3.6–3.8 are placeholders for S3–S4.
+- **Status of this revision: Sprint S3, round 1.** S1 (§§3.1–3.4) and S2 (§3.5) are CLOSED and not under review except where §3.6 uses them. S3 adds §2 facts S15–S16, §3.6 and tests E1–E14. §§3.8 and 4–6 are placeholders for S4.
 - Base: `main` d39a325 (HOST-1 merged, PR #23). Packages (`apps/mobile/package-lock.json`): `@supabase/supabase-js` 2.118.0, `@supabase/auth-js` 2.118.0, `react-native` 0.88.0. "SDK n" = line n of `@supabase/auth-js/dist/main/GoTrueClient.js`.
 - **Builds on HOST-1.** HOST-1's approved spec `docs/superpowers/specs/2026-12-06-TAW-57-host-core-design.md` (blob 2e58db45, "HOST-1 §n") and its code under `apps/mobile/src/features/auth/host/` on main. This card changes no HOST-1 behaviour that an existing test observes (H2-AC4) and uses only the seams HOST-1 defined for it (HOST-1 §3.1), plus the additive core query of §3.1.
 - **Provenance.** Derived from TAW-57 spec round 4 (`docs/superpowers/specs/2026-12-05-TAW-57-design.md` @ 9f192c0, local branch `spec/TAW-58`), §§2, 3.7, 3.8, 3.9 (host side) and the host parts of §§3.11–3.12 (`sessionOf`, `sessionEventRev`, `sessionConfirmed`, `onEvent`). Findings owned (split record `.clh/evidence/TAW-58/split-drafts-TAW-57.md` §4 and HOST-1 §9): G18, G19(a), G21, G26, G64, G69, G73 (host side), G10(b). Their last texts: `.clh/evidence/TAW-58/spec-gate-{1..5}-last.md`. Also carried: the six P3 notes of the TAW-57 final review (`.clh/evidence/TAW-57/final-review-1-result.md`), dispositioned in §3.8 (S4). S1 review 1: `.clh/evidence/TAW-62/s1-review-1-last.md`.
@@ -29,6 +29,8 @@ HOST-1 §2 facts T3–T5, S0, S1, S4–S7, S10, S12 and N1–N3 hold and are not
 - **S9** `_notifyAllSubscribers` (4340–) copies `stateChangeEmitters.values()` into a batch and calls each callback, awaiting all (`await x.callback(event, session)`); the refresh path awaits it before resolving `refreshingDeferred` (4196–4199, 4287–4293). A callback that awaits a session read joining that deferral waits on itself. A callback removed by `unsubscribe` **after** the batch was copied is still called for that batch (S1-21). `_pendingInitNotifications` (non-null only while `initialize()` runs, opened at 360) queues only notifications with `broadcast === true`; the first `initialize()` drains the queue before it returns, so a bridge attached after `initialize` resolved never sees start-up notifications (S1-19).
 - **S13** `startAutoRefresh()` (4562–4565) / `stopAutoRefresh()` (4596–4599): remove the visibility callback (synchronous), then `_startAutoRefresh` / `_stopAutoRefresh`. `_stopAutoRefresh` (4505–4517) reads each handle, sets the field to `null`, then clears it; no I/O. `_startAutoRefresh` after S8 installs **two** timers: `setInterval(tick, 30 s)` and a first-tick `setTimeout(…, 0)` that awaits `initializePromise` and runs `_autoRefreshTokenTick` (4641–). Neither method awaits network or storage. The tick (lockless path, 4682–) skips if `refreshingDeferred` is non-null, otherwise reads the session through `_useSession` (which itself refreshes inside 90 s, S2) and then calls `_callRefreshToken` when `floor((expires_at·1000 − now) / 30 s) ≤ 3` (so up to < 120 s before expiry). The ticker runs regardless of the constructor's `autoRefreshToken: false`, which only affects `initialize`/recovery and visibility handling (S5).
 - **S14** `dispose()` (4630–4637) removes the visibility callback, awaits `_stopAutoRefresh()`, closes any broadcast channel and clears `stateChangeEmitters`. Work already running (a tick, a refresh) is not cancelled; its storage effects reach the client's view (dead after retirement, HOST-1 §3.3).
+- **S15** Error helpers exported by `@supabase/auth-js` (`lib/errors.d.ts` 214, 238): `isAuthRetryableFetchError`, `isAuthRefreshDiscardedError`. `getSession()` resolves `{ data: { session }, error }`; a non-retryable refresh failure removes the session (through the view) and resolves `{ session: null, error }` (HOST-1 S10); a retryable one keeps it and resolves with the error.
+- **S16** Refresh-token rotation: each successful refresh returns a new refresh token and the server treats the old one as used. After a failed save the stored bytes hold the **old** refresh token while the SDK's newest session existed only in the failed write (S7: no in-memory cache). A later refresh from storage would present the used token (round 4's `refreshSession()` recovery did exactly this), which the server rejects and may treat as reuse of the whole session.
 - **RN1** `react-native` 0.88.0 (`types_generated/Libraries/AppState/AppState.d.ts`): `AppStateStatus = 'inactive' | 'background' | 'active' | 'extension' | 'unknown'` (28) is the `'change'` payload (51); `currentState: null | undefined | string` (69); `addEventListener('change', handler)` returns an `EventSubscription` (77) whose `remove()` is declared in `vendor/emitter/EventEmitter.d.ts` 14. The runtime (`Libraries/AppState/AppState.js` 98–101) updates `currentState` **before** notifying listeners.
 
 Data client (S2; `@supabase/supabase-js` 2.118.0 `dist/index.cjs`, `dist/index.d.cts`; `@supabase/postgrest-js` 2.118.0 `dist/index.cjs`):
@@ -220,13 +222,68 @@ No caller code runs between the last check and the transport call: `plain`, `h` 
 
 **Coverage (H2-AC2, S2-14).** The reachable ownership-ending transitions are: sign-out acceptance (HOST-1 §3.8; `owner()` becomes `null` in that transition), `sessionEnded` (S3), and runtime disposal (`dispose()`; every entry point refuses). `finishSignOut` retires a record whose ownership already ended at acceptance, and start-up retirement happens before the record ever owned tokens (HOST-1 §3.2), so neither ends ownership. A persist failure keeps the owner but refuses its tokens by `persistFailed`/`failureRev` until recovery (S3). S3 adds an installed-SDK test for a token issued before `sessionEnded` and dispatched after it. Seat requests use TAW-9's own client and are outside H2-AC2 (O-10).
 
-### 3.6 Session reads, session end and persist failure (S3 — not drafted yet)
+### 3.6 Session reads, session end and persist failure (S3; A3, G18, G19(a), G69, G73 host side, B5, O-11)
 
-Placeholder. S3 must also add an installed-SDK test: token issued before `sessionEnded`, dispatched after it → refused (S2-14). S3 writes `sessionOf`, `readSession` (G18; `unpersisted` result, O-11), `sessionEnded` (B5), persist recovery (G19(a) remainder; re-reconciles the ticker on success), `retryCleanup`, `sessionConfirmed`, and the host side of the termination deadline (G73, using the `appActive` signal), from round 4 §§3.9, 3.11–3.12.
+All S3 entry points work only in HOST-2 mode and use S2's entry guard (busy, disposed, mode; §3.5). The provider that calls them is HOST-3's; this section defines the host primitives and their results.
+
+**Read deadline.** `D_read` = 15 s (today's `timeoutMs`, A2), armed with the injected clock through `core.callClock`. If arming throws, the operation does not start its I/O and returns its transient result at once. On `host.dispose()`, every pending S3 operation settles at once with `stale`, and its timer is cleared.
+
+**`host.readSession(h, purpose): Promise<ReadResult>`**, `purpose ∈ 'derive' | 'termination' | 'session'`. Always settles, exactly once, by `D_read`:
+```
+guard(); if !isOwner(h) → 'stale'
+r = owner(); if r.persistFailed → 'unpersisted'                   // no read: storage holds a used refresh token (S16)
+fr = r.failureRev; ev = sessionEventRev; snap = failuresOf(r)
+arm D_read → on expiry settle 'timeout'                           // G73: the late result is never seen by the caller
+res = await r.client.getSession()  (a throw → classify as 'transient')
+if settled already → return                                         // late result after 'timeout' or disposal: dropped
+classify (first match):
+  !isOwner(h) or core.disposed                 → 'stale'
+  r.persistFailed or r.failureRev !== fr       → 'unpersisted'
+  changed(r, snap, 'remove')                   → 'ended'           // G18: the SDK tried to remove and storage refused; verified cleanup must remove it
+  changed(r, snap, 'shape')                    → 'ended'
+  changed(r, snap, 'read')                     → 'transient'       // a failed read never ends a session (HOST-1 G74)
+  getSession threw                             → 'transient'
+  res.error and isAuthRefreshDiscardedError    → 'ignored'
+  res.error and isAuthRetryableFetchError      → 'transient'
+  res.error and no session                     → 'ended'           // permanent no-session (S15), incl. a statusless AuthUnknownError
+  res.error with a session                     → 'error'
+  no session                                   → 'ended'
+  !validSessionShape(session)                  → 'ended'
+  otherwise                                    → { kind: 'session', userId: session.user.id, email: session.user.email ?? null, accessToken: session.access_token, rev: ev }
+```
+`readSession` never ends the session itself: `ended` is a classification the provider acts on with `sessionEnded` (O-11: the host changes nothing on screen by itself). It uses the SDK's own error classifiers, never the app's `temporary` (G18). A `suppressedRemove` (HOST-1 §3.3) is never a separate case: it only happens after a failed read, so the `read` row or the SDK's `{ session: null, error }` row decides.
+
+**`sessionConfirmed` (G69).** When a `termination` read returns `session` and `sessionEventRev` still equals `ev`, the host enqueues `{ kind: 'sessionConfirmed', handle: h, rev: ev }` on S1's delivery queue, delivered only while `isOwner(h)` and `sessionEventRev === rev` at each listener invocation (§3.4 per-listener predicate). A hook that cleared its display on a stale `SIGNED_OUT` re-reads on it.
+
+**Termination deadline, host side (G73).** A `termination` read is bounded by `D_read` and, once it has settled with `timeout`, its late result can never reach the caller: the promise has already settled, and the late continuation returns at its first check. Recovery needs no host Retry control: the provider starts a new termination read on the next owner SDK event (§3.4), on the `appActive` signal (§3.2), or on a screen's existing `refresh()`; the on-screen part of G73 is HOST-3's.
+
+**`host.sessionOf(h): Promise<{ userId, email, accessToken } | null>` (A3).** `readSession(h, 'session')`; returns the three fields only if the result is `session` **and** `isOwner(h)` still holds when the continuation runs; otherwise `null`. It does not end a session and does not add the token to S2's `issued` map (its callers — TAW-9's seat client, the email hook — are outside the data client, O-10). `email` is additive to A3's `{ userId, accessToken }`.
+
+**`host.sessionEnded(h): boolean` (G18, B5).** Synchronous; refused (`false`, nothing changes) unless `isOwner(h)`, not in a transition, not in a delivery round (as `beginSignOut`, HOST-1 §3.2) and not disposed. Otherwise one transition through `core.endOwner` (HOST-1 §3.2 order): `r = owner()`; `retire(r)` (S1's `retired` hook detaches the bridge and disposes the client; S2's issue and dispatch checks now refuse `r`'s tokens); `state = signedOut`; post the outcome `{ id: 'ended:' + seq, kind: 'ended', seq, notice: null, canRetry: false }`; then `queue.enqueue({ kind: 'ended' }, id)`, attached to it (HOST-1 §3.4). If `enqueue` refuses (throws before submission): `mustClean ??= { since: nextSeq }` and the outcome is posted instead with `notice: 'failed'`, `canRetry: true`, so `canAdmit()` is false until a later cleanup verifies clean (HOST-1 §3.2, §3.6 step 5). Ownership-loss listeners run with the old handle; one notification. No SDK `signOut` is called (today's `localClear` is replaced by verified cleanup, O-2). Returns `true`.
+The provider then shows, from the snapshot: pending cleanup → `checking`; clean → `signed_out`; dominating `incomplete` (HOST-1 §3.5 obligation, or the refused-enqueue outcome) → `signed_out` + `failed` + Retry (B5).
+
+**`host.retryCleanup(outcomeId): CleanupRequest | null`.** Accepted only when not disposed, not in a transition, `state = signedOut`, `snapshot().outcome` is the head of `outcomeId` (HOST-1 lineage), its kind is `ended` (HOST-3 adds `abandon`), it is dominating (`obligation === 'incomplete'`) or `mustClean` is set, and its latest request's `result` is not `'pending'` (a double press while one runs returns `null`). Then `queue.enqueue({ kind: 'retry' }, head(outcomeId))`; a refusal returns `null` with nothing changed. A later `clean` publication clears the obligation and `mustClean` (HOST-1 §§3.4–3.6), making `canAdmit()` true again. Acts at once, also during a delivery round (it changes neither state nor ownership, like HOST-1's `cleanup`).
+
+**Persist failure (G19(a), O-11).** When a token owner's main-key save fails, HOST-1's view sets `persistFailed` and S1's hook bumps `failureRev` and stops the ticker; S2 refuses the owner's tokens; S1 drops its events; `readSession` answers `unpersisted` without reading. Nothing is published (O-11). S3 adds one field to HOST-1's view (`host/views.ts`, additive): `r.unsaved: string | null`, set to the value of a **failed** main-key `setItem` (before `persistFailed` is set) and cleared by a **successful** main-key `setItem`. No HOST-1 test observes it.
+
+**`host.recoverPersist(h): Promise<'recovered' | 'unpersisted' | 'timeout' | 'stale'>`** (the provider's Retry while it shows `account_provision_error` + `offline` for `unpersisted`). Single-flight per record: a call while one is running returns the same promise.
+```
+guard(); if !isOwner(h) → 'stale'
+r = owner(); if !r.persistFailed → 'recovered'
+gen = ++r.recoverGen; v = r.unsaved
+if v === null → r.persistFailed = false; reconcile(r); → 'recovered'     // a later save already succeeded
+snap = failuresOf(r)
+arm D_read → on expiry: r.recoverGen++ ; settle 'timeout'
+await r.view.setItem(storageKey, v)                                    // through the live view: same FIFO and accounting (HOST-1 §3.3)
+if settled, or gen !== r.recoverGen, or !isOwner(h) → 'stale' (if not settled)
+if changed(r, snap, 'write') or r.unsaved !== v → 'unpersisted'        // failed again (the view re-set the flag and bumped failureRev), or a newer failed value exists
+r.persistFailed = false; r.unsaved = null; append a reconcile (§3.3: the ticker may restart) → 'recovered'
+```
+Recovery rewrites the exact bytes whose save failed, which are the SDK's newest session (S16); it makes no network call and never presents a used refresh token. `persistFailed` is cleared **only** here. `failureRev` is never decremented, so every token issued (S2) and event queued (S1) before the failure stays refused after recovery (G19(a)). After `recovered` the provider derives as today; `unpersisted` and `timeout` keep `account_provision_error` + `offline` + Retry; `stale` is dropped. A late write after `timeout` neither clears the flag nor changes the result.
 
 ### 3.7 Public API of this card (completed in S4)
 
-S1 adds: `AuthHostDeps.appState`, `host.onEvent(fn)`, `host.sessionEventRev()`, types `AppStateSource`, `HostEvent`, `DeepReadonly`. S2 adds (working in HOST-2 mode only): `AuthHostDeps.dataUrl`, `publishableKey`, `fetch`; `host.accessToken()`, `host.dataFetch(input, init)`, `host.dataClient(h: Handle | null)`; `validSessionShape` exported from `views.ts`; core `tokenOwner()` (with `isTokenOwner` redefined over it).
+S1 adds: `AuthHostDeps.appState`, `host.onEvent(fn)`, `host.sessionEventRev()`, types `AppStateSource`, `HostEvent`, `DeepReadonly`. S3 adds (HOST-2 mode only): `host.readSession(h, purpose)`, `host.sessionOf(h)`, `host.sessionEnded(h)`, `host.retryCleanup(outcomeId)`, `host.recoverPersist(h)`, the `sessionConfirmed` event, types `ReadResult`; record fields `unsaved`, `recoverGen`. S2 adds (working in HOST-2 mode only): `AuthHostDeps.dataUrl`, `publishableKey`, `fetch`; `host.accessToken()`, `host.dataFetch(input, init)`, `host.dataClient(h: Handle | null)`; `validSessionShape` exported from `views.ts`; core `tokenOwner()` (with `isTokenOwner` redefined over it).
 
 ### 3.8 Interfaces with HOST-1 and the TAW-57 P3 notes (S4 — not drafted yet)
 
@@ -292,7 +349,23 @@ S2 tests (D = data), in HOST-2 mode, using `host.dataClient()` over the installe
 - **D14 Handle binding (S2-8).** A façade from `dataClient(hA)`; `beginSignOut` accepted (A's ownership ends) before a builder from it is awaited → its token lookup refuses before any `getSession` (zero storage reads), zero transport, no anonymous dispatch; variant with the builder's lookup already past (gated as D6) → refused at dispatch. `dataClient(null)` with an owner present → requests carry the key, zero `getSession`; a caller-set user bearer on it → refused.
 - **D15 Shared selector (S2-29).** **(unit)** a stub core whose `tokenOwner()` returns a non-`current` record → S2 issues to that record and `isTokenOwner` agrees; HOST-1's suite unchanged with the redefined `isTokenOwner`.
 - **D13 Arguments and supported surface (S2-24, S2-2, S2-36).** Direct `host.dataFetch` with an `init` whose `method` getter accepts sign-out (variant: disposes) → rejected, zero transport; same with a `headers` iterable whose iterator does so, and with a caller `signal` whose `aborted` getter or `addEventListener` does so; transport always receives a host-owned signal, and aborting the caller's signal aborts it; `credentials: 'omit'` is forwarded, an invalid value is rejected. Source check: no non-test module calls `.retry(`.
-- **D12 No unhandled rejections** across D1–D11 and D13–D15 (protocol of §8); D1 and D10 wait for construction to settle before the final event-loop turn.
+- **D12 No unhandled rejections** across D1–D11 and D13–D15
+
+S3 tests (E = session), HOST-2 mode, installed SDK with intercepted auth `fetch`, S1/S2 harness:
+- **E1 Classification.** One case per row of the `readSession` table, each with a control: `persistFailed` at start → `unpersisted` with **zero** storage reads; `failureRev` bumped during the read → `unpersisted`; a main-key `removeItem` rejected during the read (refresh with a permanent error) → `ended`; malformed stored bytes → `ended`; a main-key read rejected → `transient` (and no removal forwarded, HOST-1 G74); `AuthRefreshDiscardedError` → `ignored`; refresh answered 503 → `transient`; refresh answered 400 `refresh_token_not_found` → `ended`; a 200 non-JSON auth answer (statusless `AuthUnknownError`) with the session removed → `ended`; valid session → `session` with `userId`, `email`, `accessToken`, `rev`.
+- **E2 Deadline (G73).** A held storage read → `timeout` at `D_read` (harness clock); releasing it later changes nothing the caller sees and makes no further host call; clock arming throwing → immediate `transient`, zero storage reads; `host.dispose()` with a read pending → `stale` at once.
+- **E3 Stale.** Ownership ends (sign-out accepted) during the read → `stale`.
+- **E4 sessionConfirmed (G69).** A `termination` read returning `session` with `sessionEventRev` unchanged → one `sessionConfirmed` delivered; with an SDK event arriving during the read → none; delivered only while the handle is owner.
+- **E5 sessionOf (A3).** Owner → `{ userId, email, accessToken }`, nothing added to `issued`; ownership lost during the read → `null`; no owner → `null` with zero reads.
+- **E6 sessionEnded (G18, B5).** Owner handle → `true`; same transition: `ownerHandle()` null, `state = signedOut`, loss listener called once with the old handle, one notification whose outcome is `ended` with a pending request; the cleanup verifies all four keys → `clean`, `canAdmit()` true. Refusals: stale handle, during a transition (from a loss listener), during a delivery round, disposed → `false`, nothing changed.
+- **E7 Token across sessionEnded (S2-14 handoff).** A data request whose token was issued before `sessionEnded` and is dispatched after it (gated as D6) → refused, zero transport.
+- **E8 Ended with failing cleanup (B5).** A main-key delete rejecting → outcome dominated by `incomplete` (`notice: 'failed'`, `canRetry: true`), `canAdmit()` false; `retryCleanup(id)` with storage healthy → request runs, `clean`, obligation cleared, `canAdmit()` true. `enqueue` refusing inside `sessionEnded` (deadline-timer arming throws) → outcome `failed` + Retry, `mustClean` set, `canAdmit()` false; `retryCleanup` → clean → `mustClean` cleared.
+- **E9 retryCleanup refusals.** Not dominating, a non-`ended` outcome, an old outcome ID that is not the head, a request still pending (double press) → `null`, zero adapter calls.
+- **E10 Persist failure stays silent (O-11).** A ticker refresh whose main-key save rejects while idle → no snapshot change, no host event, `unsaved` holds the failed bytes, `readSession` → `unpersisted` with zero reads, a data request refused.
+- **E11 Recovery.** From E10 with storage healthy: `recoverPersist(h)` → `recovered`; the stored main key now equals the failed bytes (byte-identical), zero auth network requests, `persistFailed` false, the ticker restarts if active; a token issued before the failure still refused (S2); an event queued before it still dropped (S1); a fresh `accessToken` issues the new token.
+- **E12 Recovery failure paths.** Rewrite rejected again → `unpersisted`, `failureRev` bumped again; rewrite held past `D_read` → `timeout`, and its late success neither clears the flag nor changes anything; two concurrent calls → one rewrite, same promise; ownership lost during it → `stale`; `unsaved` null (a later save succeeded) → `recovered` with no write.
+- **E13 HOST-1 mode.** Every S3 method refuses with `TypeError('HOST-2 mode required')`; HOST-1's suite passes unchanged with the `unsaved` field added.
+- **E14 No unhandled rejections** across E1–E13. (protocol of §8); D1 and D10 wait for construction to settle before the final event-loop turn.
 
 ## 9. Findings and contract notes
 
@@ -303,7 +376,10 @@ S2 tests (D = data), in HOST-2 mode, using `host.dataClient()` over the installe
 | G64 | AppState installed with replay precedence and guarded sampling; disposal removes it, empties the queue, cancels the armed drain (attempt part: HOST-3) | §3.2, §3.4, C2, C8 |
 | G69 | `sessionEventRev` incremented synchronously on the SDK's stack; `sessionConfirmed` in S3 | §3.4, C7 |
 | G19(a) (events) | Events received during a persist failure dropped; queued ones fenced by `failureRev` per listener | §3.4, C9 |
-| G19(a) (recovery), G18, G73 (host side) | S3 | §3.6 |
+| G18 | SDK classifiers only; `remove`/`shape` overlap and permanent no-session → `ended`; `sessionEnded` with verified cleanup | §3.6, E1, E6, E8 |
+| G19(a) (recovery) | `unpersisted` without reading; recovery rewrites the failed bytes; `failureRev` never decremented | §3.6, E10–E12 |
+| G73 (host side) | `D_read`-bounded termination read whose late result cannot reach the caller; recovery triggers: SDK event, `appActive`, `refresh()` | §3.6, E2 |
+| G69 (`sessionConfirmed`) | Revision-checked confirmation after a stale `SIGNED_OUT` | §3.6, E4 |
 | G10(b) | First issuer wins; ids (with `failureRev`) as tombstones; refusal at issue and at dispatch | §3.5, D8 |
 | B1 / G17 | `db.retry: false` default plus `X-Retry-Count` refused at dispatch: no re-send leaves | §3.5, D4 |
 | S2-1–S2-23 | Round 2; S2-2, S2-5, S2-6, S2-8, S2-16, S2-17 reopened by review 2 and repaired in round 3 | as cited per item |
@@ -316,7 +392,7 @@ S2 tests (D = data), in HOST-2 mode, using `host.dataClient()` over the installe
 | S1-31–S1-47 | Repaired in round 3: delivery on the platform timer with arm IDs and a single active drain (S1-5, S1-25, S1-31, S1-32, S1-47); listener snapshot (S1-33); guarded sampling (S1-34); R13 narrowed (S1-2); test recipes (S1-13, S1-26, S1-35–S1-43); S1-44–S1-46 wording | as cited per item |
 | TAW-57 P3 ×6 | S4 | §3.8 |
 
-## 10. Contract conformance and criteria mapping (S1 and S2 rows)
+## 10. Contract conformance and criteria mapping (S1–S3 rows)
 
 | Item | Section | Test |
 |---|---|---|
@@ -324,4 +400,5 @@ S2 tests (D = data), in HOST-2 mode, using `host.dataClient()` over the installe
 | H2-AC1 Isolation (events and clients) | §3.3, §3.4 | C3(c), C4, C5, C8 |
 | H2-AC2 Token ownership (at dispatch; action/response fencing is HOST-3's, §3.8) | §3.5 | D2–D11, D13–D15 |
 | H2 `accessToken`, `dataFetch`, `db.retry: false` (S2 part of H2-AC3; A3 `sessionOf` is S3) | §3.5 | D1–D13 |
+| A3 `sessionOf`; session classification and persist-failure detection (S3 part of H2-AC3) | §3.6 | E1–E14 |
 | H2-AC4 No app behaviour change | §3.1 (HOST-1 mode), and the unchanged existing suites: `npm test` and `npm run test:integration` in `apps/mobile` (S1-42) | C1 (S4 adds the no-app-wiring source check) |

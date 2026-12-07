@@ -26,3 +26,6 @@ Usage: 210,561 (input 4,876,595 − cached 4,692,992 + output 26,958). Codex cum
 Started: 2026-12-07T10:49:24Z  Ended: 2026-12-07T10:59:30Z
 Notes: Consecutive technical failures reset to 0. Several findings need owner decisions before repair (HG10 needs a HOST-1 cleanup.ts change outside §5 allowed paths; HG12 derive behaviour; HG13 TAW-9 contract; HG1/HG19 transport scope or residuals). Stopped to ask the owner.
 Verdict: FAIL (P0=2 P1=12 P2=7 P3=3)
+
+Owner decisions after attempt 2 (2026-12-07 ~11:10Z, "Yes"): O-21 — a failed session save ends the session at the next action; background recovery, chain fence, recoverPersist, failureRev and epochs withdrawn. O-22 — from attempt 3, only behaviour/safety findings block; test-setup and wording findings are settled during implementation (as O-18 on TAW-61).
+Repair 1 (Claude): f0d50e3, blob 2d45f854d8b0409f81d03eb41d39da73713b159c. HG1-HG24 dispositioned in spec §9.

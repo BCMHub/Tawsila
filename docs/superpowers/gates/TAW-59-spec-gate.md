@@ -144,3 +144,5 @@ Usage: 79,342 (input 631,010 − cached 558,336 + output 6,668). Codex cumulativ
 Started: 2026-12-07T13:59:24Z  Ended: 2026-12-07T14:02:00Z
 Notes: Spec gate closed under O-29 (full gate attempts 2–7, narrow checks 8–10). After the PASS, HG110's wording (one phrase in §3.6's display recap) and the status line were applied; no other change. Next: owner approval of the spec.
 Verdict: PASS
+
+Owner approval 2026-12-07 ~14:05Z: "Specs approved" — TAW-59 spec approved at e9778c8 (blob b32bd4156e32500777470b0ce97cc82fd987f256), including §3.8 item 12 as required inputs for TAW-63/TAW-9 and the O-1 reading. Budget raised to 4.0M Codex (stop-and-ask 3.8M) for the plan.

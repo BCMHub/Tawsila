@@ -42,3 +42,5 @@ Notes: PG41 resolved by stating the procedural worktree route TAW-57 and TAW-30 
 Verdict: FAIL (blocking in scope P0=0 P1=7)
 
 Repair 2 (Claude): 97fbecb, blob ef552d750643cf6b9d5b36182ca0bbe1ab73562d.
+
+Owner 2026-12-07 ~16:20Z: O-31 "Manual worktree, as TAW-57" (procedural worktree route for TAW-59 implementation; PG41) and "Yes, final narrow check".

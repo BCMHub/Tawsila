@@ -26,3 +26,5 @@ Usage: 243,533 (input 4,238,786 − cached 4,016,896 + output 21,643). Codex cum
 Started: 2026-12-07T15:52:34Z  Ended: 2026-12-07T16:01:06Z
 Notes: Consecutive technical failures reset to 0. PG6–PG12 come from referring to HOST-1's procedure instead of stating the workflow HOST-1's implementation actually used; repaired by writing it out. Repair, then narrow check (O-30).
 Verdict: FAIL (blocking P0=0 P1=12)
+
+Repair 1 (Claude): e1cbe17, blob dac1c9942e6b4079ac97cd0431068d72acf12892. PG1–PG38 dispositioned in the plan's last section. Next: narrow check (O-30).

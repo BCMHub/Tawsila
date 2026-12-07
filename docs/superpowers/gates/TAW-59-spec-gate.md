@@ -101,3 +101,16 @@ Verdict: FAIL (blocking P0=0 P1=3)
 
 Owner decision after attempt 7 (2026-12-07 ~13:08Z): O-29 — "Fix + narrow check": HG92–HG94 repaired and verified by a Codex check scoped to those fixes and the lines changed since a14407e, instead of another full-document gate; if it finds no blocking item in scope, the spec gate closes (owner exception).
 Repair 6 (Claude): 0c989ad, blob 7d32f11249865c6f8fd51d53522bbe843cb795ff. HG92–HG102 dispositioned in spec §9.
+
+Attempt: 8 (narrow check, O-29)   Round: repair 6 (Claude)
+Document: docs/superpowers/specs/2026-12-07-TAW-59-host-clients-design.md
+Revision: 0c989ad:7d32f11249865c6f8fd51d53522bbe843cb795ff
+Card binding: criteria snapshot rev 1 H2-AC1..H2-AC4 sha256 88817e31de369f9db8ec3c66fcbf57bfbad2b32ea25fbee53b4c152a02479962; Figma revision n/a
+Author: Claude claude-opus-5-5   Reviewer: Codex gpt-6.2-sol (high)
+Scope: HG92–HG94 and the diff a14407e..0c989ad.
+Findings: HG92, HG94 RESOLVED; HG93 OPEN via HG103. Blocking in scope: P1 HG103 ("Used unchanged" still lists selectOutcome), HG104 (pending preference pins a Retry after an older clean reopens admission). Non-blocking: P2 HG105, HG106; P3 HG107.
+Raw output: .clh/evidence/TAW-62/spec-gate-8-raw.jsonl; last message .clh/evidence/TAW-62/spec-gate-8-last.md
+Usage: 120,266 (input 757,032 − cached 646,784 + output 10,018). Codex cumulative for TAW-62: 3,000,315 / 3,300,000.
+Started: 2026-12-07T13:50:10Z  Ended: 2026-12-07T13:53:55Z
+Notes: Both blocking items are in the new HG93 selection rule. Repaired (repair 7). Another narrow check (~120K) would cross the 3.1M stop-and-ask line; stopped to ask.
+Verdict: FAIL (blocking in scope P0=0 P1=2)

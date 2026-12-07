@@ -44,3 +44,17 @@ Verdict: FAIL (blocking in scope P0=0 P1=7)
 Repair 2 (Claude): 97fbecb, blob ef552d750643cf6b9d5b36182ca0bbe1ab73562d.
 
 Owner 2026-12-07 ~16:20Z: O-31 "Manual worktree, as TAW-57" (procedural worktree route for TAW-59 implementation; PG41) and "Yes, final narrow check".
+
+Attempt: 4 (final narrow check, O-30)   Round: repair 2 (Claude)
+Document: docs/superpowers/plans/2026-12-07-TAW-59-host-clients.md
+Revision: 97fbecb:ef552d750643cf6b9d5b36182ca0bbe1ab73562d
+Author: Claude claude-opus-5-5   Reviewer: Codex gpt-6.2-sol (high)
+Scope: PG39–PG45 (+ PG3, PG8, PG10, PG12) and the diff e1cbe17..97fbecb.
+Findings: PG39, PG40, PG41, PG42, PG3 RESOLVED; PG43, PG44, PG45, PG8, PG10, PG12 OPEN via new items. Blocking in scope: P1 PG46 (provisional green still lists lint), PG47 (Task 6.2 regression on the candidate SHA vs the prepared merge), PG48 (live criteria list must be complete), PG49 (live READY status), PG50 (npm ci in the fresh integration worktree). Non-blocking: P3 PG51.
+Raw output: .clh/evidence/TAW-62/plan-gate-4-raw.jsonl; last message .clh/evidence/TAW-62/plan-gate-4-last.md
+Usage: 120,781 (input 1,460,958 − cached 1,349,632 + output 9,455). Codex cumulative for TAW-62: 3,707,898 / 4,000,000.
+Started: 2026-12-07T17:38:50Z  Ended: 2026-12-07T17:42:35Z
+Notes: All five are procedural consistency items with Codex-prescribed smallest fixes, applied as repair 3. Another check would cross the 3.8M stop line; stopped to ask.
+Verdict: FAIL (blocking in scope P0=0 P1=5)
+
+Repair 3 (Claude): 883e4a6, blob 56b906a79edecccef9ec4243a0be1d7db512cd7f.

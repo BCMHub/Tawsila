@@ -89,3 +89,4 @@ Usage: Claude Fable tokens not reported by the subagent tool (separate from the 
 Started: 2026-12-07T17:51:37Z
 Notes: Plan gate closed under O-30. After the PASS, PG55's wording (one clause in Task 6.2) and its disposition row were applied; no other change. Next: owner approval of the plan.
 Verdict: PASS
+Fable usage (attempt 6): 81,638 Claude tokens; Fable total for TAW-62 502,541.

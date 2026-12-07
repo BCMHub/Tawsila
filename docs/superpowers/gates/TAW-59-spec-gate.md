@@ -86,3 +86,15 @@ Verdict: FAIL (blocking P0=0 P1=3)
 
 Owner decisions after attempt 6 (2026-12-07 ~12:55Z): O-27 — R14 as one general rule (restart before all of an end's marker write and deletes have landed; HG82). O-28 — injected clock must not re-enter the host; HOST-1 cleanup.ts unchanged (HG71/HG83). "Yes, repair and run attempt 7" (last attempt before the 3.1M stop-and-ask).
 Repair 5 (Claude): a14407e, blob ca70c6e3c1853a3ee56548b26de76815719ff903. HG82–HG91 dispositioned in spec §9.
+
+Attempt: 7   Round: repair 5 (Claude)
+Document: docs/superpowers/specs/2026-12-07-TAW-59-host-clients-design.md
+Revision: a14407e:ca70c6e3c1853a3ee56548b26de76815719ff903
+Card binding: criteria snapshot rev 1 H2-AC1..H2-AC4 sha256 88817e31de369f9db8ec3c66fcbf57bfbad2b32ea25fbee53b4c152a02479962; Figma revision n/a
+Author: Claude claude-opus-5-5   Reviewer: Codex gpt-6.2-sol (high)
+Findings: prior: 10 RESOLVED (incl. HG71, HG82), HG83 NO LONGER APPLIES (O-28); OPEN HG86 (P1 downstream), HG40, HG84 (P2), HG87 (P2 wording). New HG92–HG102. Blocking (behaviour/safety, this card): P1 HG92 (deadline checked before COMMIT END's clock clear; time can pass during the clear), HG93 (a later outcome posted during the end notification hides the pending end-cleanup outcome while admission stays closed; HOST-1 selection), HG94 (clock contract omits finite timestamps; O-21 end reaches cleanup registration with NaN). Downstream under O-24: P1 HG86, HG98–HG101. Other non-blocking: P2 HG40, HG84, HG87, HG95–HG97; P3 HG102.
+Raw output: .clh/evidence/TAW-62/spec-gate-7-raw.jsonl; last message .clh/evidence/TAW-62/spec-gate-7-last.md
+Usage: 224,572 (input 4,734,535 − cached 4,536,960 + output 26,997). Codex cumulative for TAW-62: 2,880,049 / 3,300,000.
+Started: 2026-12-07T12:53:05Z  Ended: 2026-12-07T13:03:36Z
+Notes: Blocking trend 14 → 6 → 2 → 3 → 3. Last attempt within the 3.1M stop-and-ask line; stopped to ask the owner.
+Verdict: FAIL (blocking P0=0 P1=3)

@@ -2,7 +2,7 @@
 
 - Implementation card: **TAW-59 = HOST-2**, scope revision 1 (proposed 2026-12-06, TAW-57 split), `LANE: Critical — auth/session`. Acceptance criteria H2-AC1–H2-AC4 (Notion, read 2026-12-07).
 - Authoring card: **TAW-62** (docs only, branch `spec/TAW-62`, local), scope revision 2 approved by the owner 2026-12-07T05:41Z. Claude authors, Codex gates. Rev 2 is a **trial of sprint authoring**: this document is written one area at a time (S1–S4), each area reviewed on its own before the next, then one full gate.
-- **Status of this revision: Sprints S1, S2 and S3 CLOSED.** S3 closed by the owner on 2026-12-07 after round 5 applied the fixes from the second Fable check (`.clh/evidence/TAW-62/s3-check-4-last.md`: S3-46–S3-49). The owner deferred re-checking those fixes to the full gate. §§3.8 and 4–6 are placeholders for S4.
+- **Status of this revision: Sprint S4, round 1.** S1–S3 (§§3.1–3.6) are CLOSED; the S3 round-5 fixes were not re-checked, and the owner deferred that to the full gate. S4 adds §§3.7–3.8 in final form, §§4–7 and tests F1–F6. S4's review covers those sections and how they connect to §§3.1–3.6.
 - Base: `main` d39a325 (HOST-1 merged, PR #23). Packages (`apps/mobile/package-lock.json`): `@supabase/supabase-js` 2.118.0, `@supabase/auth-js` 2.118.0, `react-native` 0.88.0. "SDK n" = line n of `@supabase/auth-js/dist/main/GoTrueClient.js`.
 - **Builds on HOST-1.** HOST-1's approved spec `docs/superpowers/specs/2026-12-06-TAW-57-host-core-design.md` (blob 2e58db45, "HOST-1 §n") and its code under `apps/mobile/src/features/auth/host/` on main. This card changes no HOST-1 behaviour that an existing test observes (H2-AC4) and uses only the seams HOST-1 defined for it (HOST-1 §3.1), plus the additive core query of §3.1.
 - **Provenance.** Derived from TAW-57 spec round 4 (`docs/superpowers/specs/2026-12-05-TAW-57-design.md` @ 9f192c0, local branch `spec/TAW-58`), §§2, 3.7, 3.8, 3.9 (host side) and the host parts of §§3.11–3.12 (`sessionOf`, `sessionEventRev`, `sessionConfirmed`, `onEvent`). Findings owned (split record `.clh/evidence/TAW-58/split-drafts-TAW-57.md` §4 and HOST-1 §9): G18, G19(a), G21, G26, G64, G69, G73 (host side), G10(b). Their last texts: `.clh/evidence/TAW-58/spec-gate-{1..5}-last.md`. Also carried: the six P3 notes of the TAW-57 final review (`.clh/evidence/TAW-57/final-review-1-result.md`), dispositioned in §3.8 (S4). S1 review 1: `.clh/evidence/TAW-62/s1-review-1-last.md`.
@@ -298,13 +298,43 @@ continuation (deadline checked):
 ```
 `persistFailed` is cleared **only** here, after the refreshed session — new tokens never issued before — was saved (no `failureRev` bump) and passes Shape (S3-30). Because the end transition runs inside `recoverPersist` on a conclusive failure, a persist failure always has a reachable end without `endSession` (whose own read answers `unpersisted` while the flag is set, S3-44). `failureRev` is never decremented: tokens (S2) and events (S1) from before the failure stay refused; the new token is issued fresh (S3-31). **Two grants (S3-43, S3-46):** if the SDK's first grant (R0 → R1) saves successfully, its second (R1 → R2) is admitted and, once that save succeeds too, R0 and R1 go to `superseded` (R2 is stored). If the first save fails, the second grant is refused before transport and the waiting call returns `unpersisted` at once (S3-49). Storage keeps R0, which is still the parent of the active R1 and is **not** added to `superseded`, because it is the stored token. So the next Retry, after the SDK's 60 s cooldown for the refused token R1, or a restart presents R0 and is accepted. A restart before any Retry (S3-35) loses the in-memory flag; the new runtime adopts the stored bytes and its first refresh presents the stored (parent) token — today's behaviour. A non-ASCII session (A10) fails every save: each Retry makes at most one accepted grant and returns `unpersisted`; the user can still sign out (TAW-9).
 
-### 3.7 Public API of this card (completed in S4)
+### 3.7 Public API of this card
 
-S1 adds: `AuthHostDeps.appState`, `host.onEvent(fn)`, `host.sessionEventRev()`, types `AppStateSource`, `HostEvent`, `DeepReadonly`. S3 adds (HOST-2 mode only): `host.readSession(h, purpose)`, `host.sessionOf(h)`, `host.epochCurrent(h, epoch)`, `host.sessionStatus(h)`, `host.endSession(h)`, `host.retryCleanup(outcomeId, requestSeq)`, `host.recoverPersist(h)`, the `sessionConfirmed` event, type `ReadResult`; deps `authFetch?`; record fields `recovering`, `superseded`; core `claimRetry`; auth-client `fetch` option in HOST-2 mode. S2 adds (working in HOST-2 mode only): `AuthHostDeps.dataUrl`, `publishableKey`, `fetch`; `host.accessToken()`, `host.dataFetch(input, init)`, `host.dataClient(h: Handle | null)`; `validSessionShape` exported from `views.ts`; core `tokenOwner()` (with `isTokenOwner` redefined over it).
+`createAuthHost(deps)` keeps every HOST-1 member unchanged (HOST-1 §3.12). Additions, by sprint (the S2/S3 members are present in both modes but work only in HOST-2 mode, §§3.5–3.6). S1 adds: `AuthHostDeps.appState`, `host.onEvent(fn)`, `host.sessionEventRev()`, types `AppStateSource`, `HostEvent`, `DeepReadonly`. S3 adds (HOST-2 mode only): `host.readSession(h, purpose)`, `host.sessionOf(h)`, `host.epochCurrent(h, epoch)`, `host.sessionStatus(h)`, `host.endSession(h)`, `host.retryCleanup(outcomeId, requestSeq)`, `host.recoverPersist(h)`, the `sessionConfirmed` event, type `ReadResult`; deps `authFetch?`; record fields `recovering`, `superseded`; core `claimRetry`; auth-client `fetch` option in HOST-2 mode. S2 adds (working in HOST-2 mode only): `AuthHostDeps.dataUrl`, `publishableKey`, `fetch`; `host.accessToken()`, `host.dataFetch(input, init)`, `host.dataClient(h: Handle | null)`; `validSessionShape` exported from `views.ts`; core `tokenOwner()` (with `isTokenOwner` redefined over it).
 
-### 3.8 Interfaces with HOST-1 and the TAW-57 P3 notes (S4 — not drafted yet)
+### 3.8 Interfaces with HOST-1, the TAW-57 P3 notes, and the HOST-3 handoff (S4)
 
-Placeholder. S4 checks every seam use above against the merged code and dispositions the six P3 notes. It also records the **HOST-3 handoff** from S2:
+**Seam-by-seam check against merged HOST-1 code (main d39a325).** Each HOST-2 use of HOST-1, and the change it needs:
+
+| HOST-1 element (code) | HOST-2 use | Change to HOST-1 code |
+|---|---|---|
+| `Lifecycle` hooks, copied at `createHostCore` (`state.ts` 183–191), called through `callHook` (307–313) | S1 delegating lifecycle (§3.1) | none: `index.ts` passes delegates |
+| `core.onDispose` order (`index.ts` 38, 40; `startup.ts` 133) | S1/S2/S3 dispose hooks registered after these | none |
+| `core.isTokenOwner` (`state.ts` 276–278) | every owner check | redefined over new `core.tokenOwner()`; same results (§3.5) |
+| `core.endOwner`, `core.post`, `core.commitFallback`, `core.head`, `core.hasObligation`, `core.publish`, `mustClean` (`state.ts` 52–67, 382–405, 433–445, 517–531) | `endSession` / recovery end transition, `retryCleanup` | new internal `core.claimRetry(outcomeId, requestSeq)` (read-only check of live state plus a claim set); nothing else |
+| `queue.enqueue(tag, outcomeId)` (`cleanup.ts` 161–175) | `ended` and `retry` requests | none |
+| `core.callClock`, `core.inClock`, `core.inTransition`, `core.disposed`, `core.inRound` (`state.ts` 49, 315–321) | entry guards, timed operations | none |
+| Client options `HostClientOptions` (`state.ts` 7) and `newRecord` (`views.ts` 100–131) | auth-transport fence (§3.6) | options gain `fetch` **only in HOST-2 mode**; HOST-1-mode options byte-identical |
+| View `setItem` / `removeItem` catch paths (`views.ts` 75–99) | `persistFailed` hook (unchanged); recovery's "stored refresh token" and "removal attempted" (§3.6) | the view records the refresh token of the last main-key value it read or wrote successfully (`r.storedRefresh`), additive |
+| `ClientRecord` (`state.ts` 20–22) | S1 `ticker`, `disposeQueued`, `bridge`, `failureRev`; S3 `recovery`, `superseded`, `storedRefresh` | additive fields |
+| `retire()` (`views.ts` 141–151) | S1 `retired` hook | none |
+| `newDeadClient` (`views.ts` 153–166), used by start-up revocation | P3 note 6 below | revocation client disposed after use |
+| `postOutcome` validation and `beginSignOut` (`state.ts` 448–470, `signOut.ts` 21–45) | host outcome IDs `ended:` (here), `abandon:` (HOST-3) | P3 notes 2 and 3 below |
+
+No other HOST-1 module or behaviour changes. HOST-1's tests never pass `appState`, so they run in HOST-1 mode. In HOST-1 mode the only code differences they can reach are the two outcome-ID validations (P3 notes 2–3). No HOST-1 test posts a reserved-prefix ID or re-posts a host outcome's ID (checked: `__tests__/auth/host/*.test.ts`), and the redefined `isTokenOwner` gives the same results.
+
+**TAW-57 final-review P3 notes** (`.clh/evidence/TAW-57/final-review-1-result.md`):
+
+| # | Note | Disposition |
+|---|---|---|
+| 1 | `cleanup.ts` 69–72: the request-deadline timer publishes without `inRound()` deferral | **No change.** A platform timer cannot fire inside a synchronous delivery round. With the injected test clock, the publication is a commit whose delivery `deliver()` queues behind the current round (`state.ts` 324–345), so ordering is kept. HOST-2's own timers never publish from inside a round (§3.4 platform drain; §3.6 timed operations settle promises, not snapshots). |
+| 2 | `signOut.ts` 44: `beginSignOut` does not refuse an ID colliding with a host outcome | **Fixed.** HOST-2 adds host-posted `ended:<seq>` IDs, which makes the collision reachable. Outcome-input validation (shared by `postOutcome` and `beginSignOut`, run under the guard before any state change) now refuses an `id` starting with a reserved prefix (`startup:`, `ended:`, `abandon:`), with `TypeError` and `null` respectively, nothing changed. |
+| 3 | `state.ts` 465: re-posting a non-signout ID returns silently instead of `TypeError` | **Fixed.** The same validation refuses, at call time, an `id` whose existing outcome is not `signout` (`postOutcome` throws `TypeError`; `beginSignOut` returns `null`). The silent return in `commitPost` stays as a backstop. |
+| 4 | `startup.ts` 238–241: the recordings clean-up lacks a rejection handler | **Fixed (defensive).** `recorded.then(…)` gains a rejection handler that counts in `lifecycleErrors`. `classify` never rejects (HOST-1 G96), so no behaviour changes. |
+| 5 | `startup.ts` 102–103: `finish()` rebuilds from `g.outcome`, fragile for future publication paths | **No change.** HOST-2's new publication paths (`ended`, `retry`) occur only after hand-off, when no start-up generation is live, so `finish()` never runs concurrently with them. Recorded for HOST-3, whose attempt outcomes also occur outside start-up. |
+| 6 | `startup.ts` 354–361: throwaway revocation client not disposed | **Fixed.** `revoke` disposes the dead client after `admin.signOut` settles (`finally`, caught). It holds no ticker or subscriber, so this is hygiene, not a behaviour change. |
+
+**HOST-3 handoff** (obligations this card places on HOST-3; HOST-3's spec must take each one into account):
   - *Action fencing (S2-8).* Each screen or action captures the owner handle when it **starts** and issues all its requests, initial and follow-up (e.g. `myProfile()` → `myVerification()`), through `host.dataClient(handle)`; the host then refuses them at token lookup and at dispatch once that handle is no longer owner (§3.5). The call site still checks `isOwner(handle)` before **applying** any result (responses are not fenced by the host). Signed-out flows use `host.dataClient(null)`. So a handler retained from a previous identity's screen neither dispatches (with any token, or anonymously) nor publishes under the next identity (`PostRideFlow.tsx` 237–244, `CarEntryPoints.tsx` 13–23).
   - *Refusal mapping (S2-16, S2-28).* A refused request is a `status: 0` result by default, mapped by today's wrappers to `uncertain` or a loading error. A persist failure surfaces to a protected action only as that generic error; HOST-3 decides whether such an action also triggers a provider session recheck that can observe S3's `unpersisted`, without changing an idle screen (O-11).
   - *Owner selection (S2-29).* The attempt client becomes a token owner only by extending `core.tokenOwner()` (§3.5); handles, views, S1 and S2 follow it.
@@ -318,10 +348,31 @@ Placeholder. S4 checks every seam use above against the merged code and disposit
   - *Cleanup display (S3-33).* While an `ended` outcome's latest request is `pending`, show `checking`; Retry only when it is dominated with a published `incomplete`. Admission follows `canAdmit()` only.
   - *Non-ASCII sessions (A10).* Outside this card; owner's warning note on TAW-15.
   - *No key fallback.* A live owner whose session read yields no valid session now fails the request instead of falling back to the key as today's SDK does (`supabase-js` 825–830).
+  - *P3 note 5.* Re-check `startup.ts` `finish()` if HOST-3 adds a publication path that can run during start-up.
 
-## 4.–6. (S4)
+## 4. Why a retired or replaced client cannot act for the owner (H2-AC1, H2-AC2)
 
-Placeholders: isolation argument (H2-AC1, H2-AC2), scope and allowed paths, observable changes (none, H2-AC4).
+- **Q1 Events.** A record's SDK events reach a host listener only through its bridge, and only while, at each listener invocation, the record is attached, not retired, token owner, not persist-failed and at the same `failureRev` (§3.4). Every ownership loss detaches it or changes ownership synchronously, before any later delivery. So a retired or leaving client delivers no event (H2-AC1).
+- **Q2 Ticker.** A record's auto-refresh ticker is started only by a reconcile that finds it the active token owner, not persist-failed. Every start and stop is a step of that record's one chain, and retirement appends a stopping reconcile and `dispose()`. So after the retired record's chain settles, no ticker timer of it is installed (H2-AC1; §3.3). SDK work already running reaches only its dead view (HOST-1 §4 P1) and a detached bridge.
+- **Q3 Tokens at dispatch.** Every data-client request leaves through `dataFetch`. In one synchronous call with no caller code after the last check, it re-checks the bearer against the current token owner, its id and `failureRev` (and, for a handle-bound client, `isOwner(h)`) and refuses anything else (§3.5). Retries are refused. So no request through the stable data client carries a token from a client that has lost ownership or whose session failed to persist (H2-AC2). Responses are not fenced; that is HOST-3's (§3.8).
+- **Q4 Session end.** `endSession` and recovery end ownership only on the host's own conclusive read. They close admission before anything else, write the neutral marker, retire, and clean with HOST-1's verified cleanup (§3.6). A failed cleanup keeps admission closed until a verified clean.
+- **Q5 No time assumptions.** Every host wait is bounded by an absolute deadline on the injected clock, checked before acting (§§3.6, HOST-1 §3.7). No SDK-internal timing is relied on beyond the facts in §2.
+
+## 5. Scope
+
+- **Allowed paths (for TAW-59, to be fixed at its approval):**
+  - New `apps/mobile/src/features/auth/host/{clients,data,session}.ts`.
+  - Changes limited to those named in §3.8's seam table, in `apps/mobile/src/features/auth/host/{index,state,views,startup,signOut,cleanup}.ts`. `cleanup.ts` changes only if `claimRetry` needs a read accessor.
+  - New `apps/mobile/src/__tests__/auth/host/**` test files.
+  - Additive options in the test helpers `apps/mobile/src/__tests__/auth/host/{testHost,harness}.ts`: `appState`, `newAuthClient` wrapper, `dataUrl`, `publishableKey`, `fetch`, `authFetch`. These are helpers, not test cases; every existing test case stays byte-identical (F2).
+- **No other file changes.** In particular: no app module, `lib/supabase.ts`, `secureStorage.ts`, `installGuard.ts` or any existing test case.
+- **R-4 allowlist check (TAW-57 ruling).** HOST-1's `noAppChange.test.ts` forbids app files outside the host folder and tests from importing the host, and restricts `installGuard.ts`'s suffix. HOST-2 adds no such import and does not touch `installGuard.ts`, so the guard passes unchanged. The plan re-checks every "only these" rule against main at planning time.
+- No network effect in the running app (nothing imports the new code). No database, schema or privileged function; a least-privilege check does not apply.
+- **Not in scope:** attempt clients, the provider, call sites and the switch-over (HOST-3); sign-out UI and run, seat-request protection (TAW-9).
+
+## 6. Observable behaviour changes
+
+None in the running app (H2-AC4): no app module imports the host (F1). HOST-1-mode behaviour is unchanged except the two outcome-ID refusals (P3 notes 2–3), which no current caller can reach. All HOST-2 behaviour becomes visible only through HOST-3, which carries A-AC6.
 
 ## 7. Residuals
 
@@ -329,7 +380,9 @@ Placeholders: isolation argument (H2-AC1, H2-AC2), scope and allowed paths, obse
 |---|---|---|---|
 | R13 | (Accepted by the owner, O-19) During the SDK's initial-session read (S2), `__loadSession` throws a non-`AuthError` — e.g. the refresh it makes is answered 200 with JSON `null` (`hasSession(null)` → `TypeError`). (A 200 `{}` instead takes the SDK's handled missing-session path.) | One unhandled promise rejection from the SDK's own task, reported only by the runtime's unhandled-rejection handler (no SDK log); no host state change. Same exposure as today, where `AuthProvider` and `useSessionEmail` register the same way | Not through the SDK's public API |
 
-S4 completes this table.
+| R6, R9 | Carried from HOST-1 (power loss after a reported write; a native operation that never settles) | As HOST-1 §7; a stalled read also stalls that data request and later storage operations (§3.5) | No |
+
+No other residual is accepted. Two arguments are recorded in place of residuals, for the gate to challenge: the cold-start window after `endSession` (§3.6), and a restart before any persist-recovery Retry (§3.6, today's behaviour).
 
 ## 8. Tests
 
@@ -391,6 +444,12 @@ S3 tests (E = session), HOST-2 mode, installed SDK with intercepted auth fetch p
 - **E13 Auth-transport fence (S3-15, S3-38).** A read holding the old stored session (held **after** its adapter read settled) when the save fails: released during the failure → its refresh grant rejected before transport, the SDK keeps the session, no removal; released **after** recovery → its grant presents a `superseded` token → rejected. A tick past its `refreshingDeferred` early exit, same two variants. The recovery's own grant passes. HOST-1 mode → auth clients built without the `fetch` option.
 - **E15 Cold start after endSession (S3-3).** Fresh adapter and marker queues over the surviving store: after the marker write landed and cleanup failed → `signed-out-v1`, cleaning path, no adoption. Marker write never landed, expired session refused by the server → re-adopted; first read `ended`; ended again; zero data requests dispatched with it.
 - **E16 Mode and channels (S3-9).** Every S3 method in HOST-1 mode, in a transition, with `inClock > 0`, in a round and after disposal behaves exactly per the refusal table; HOST-1's suite passes unchanged.
+- **F1 No app wiring (H2-AC4).** HOST-1's `noAppChange.test.ts` passes unchanged. In addition, a source scan finds no app module outside `features/auth/host/` and `__tests__/` that imports `clients.ts`, `data.ts` or `session.ts`.
+- **F2 Existing suites unchanged (H2-AC4).** `npm test` and `npm run test:integration` in `apps/mobile` pass. A diff check against main shows no existing test case changed: only the additive helper options of §5 differ in `testHost.ts` and `harness.ts`.
+- **F3 HOST-1 mode is identical.** The HOST-1 host suite run as-is (no `appState`), plus one case asserting that the auth-client options passed to `newAuthClient` equal HOST-1's exactly (no `fetch`).
+- **F4 P3 fixes.** `beginSignOut` with `id: 'ended:3'`, `'startup:1'`, `'abandon:x'` → `null`, nothing changed. `postOutcome` with the same IDs → `TypeError`. Re-posting the ID of an existing `ended` or `startup` outcome → `TypeError` at call time, and also when the call is made during a delivery round (refused before deferral). A start-up classification promise rejecting (stubbed) → counted, no unhandled rejection. Revocation client: `dispose()` called once after `admin.signOut` settles, both on success and on rejection.
+- **F5 claimRetry live state.** **(unit, core)** Claim against live versus round state when a deadline publishes during a round. A second claim while one is held → `false`. The claim is released on enqueue refusal and on publication.
+- **F6 storedRefresh.** After a successful main-key write and after a successful main-key read, the view's `storedRefresh` equals that session's refresh token. A failed write does not change it.
 - **E14 No unhandled rejections** across E1–E16, after draining SDK retries/backoff (Jest), held refreshes (released), and the delivery queue.
 
 ## 9. Findings and contract notes
@@ -419,9 +478,9 @@ S3 tests (E = session), HOST-2 mode, installed SDK with intercepted auth fetch p
 | S1-1–S1-30 | Repaired in round 2 (S1-2 by owner decision O-19, R13) | as cited per item |
 | S1-48 | Repaired after the S1 closing check: installation-failure latch | §3.2 |
 | S1-31–S1-47 | Repaired in round 3: delivery on the platform timer with arm IDs and a single active drain (S1-5, S1-25, S1-31, S1-32, S1-47); listener snapshot (S1-33); guarded sampling (S1-34); R13 narrowed (S1-2); test recipes (S1-13, S1-26, S1-35–S1-43); S1-44–S1-46 wording | as cited per item |
-| TAW-57 P3 ×6 | S4 | §3.8 |
+| TAW-57 P3 ×6 | Dispositioned: 2, 3, 4, 6 fixed; 1, 5 no change, with reasons | §3.8, F4 |
 
-## 10. Contract conformance and criteria mapping (S1–S3 rows)
+## 10. Contract conformance and criteria mapping
 
 | Item | Section | Test |
 |---|---|---|
@@ -431,4 +490,6 @@ S3 tests (E = session), HOST-2 mode, installed SDK with intercepted auth fetch p
 | H2 `accessToken`, `dataFetch`, `db.retry: false` (S2 part of H2-AC3; A3 `sessionOf` is S3) | §3.5 | D1–D13 |
 | A3 `sessionOf`; session classification and persist-failure detection (S3 part of H2-AC3) | §3.6 | E1–E6, E8–E16 |
 | H2-AC2 (S3 part: token after `endSession`) | §3.6 | E7 |
-| H2-AC4 No app behaviour change | §3.1 (HOST-1 mode), and the unchanged existing suites: `npm test` and `npm run test:integration` in `apps/mobile` (S1-42) | C1, E13, E16 (S4 adds the no-app-wiring source check) |
+| H2-AC4 No app behaviour change | §§3.1, 3.8, 5, 6; the unchanged existing suites `npm test` and `npm run test:integration` in `apps/mobile` | C1, E13, E16, F1–F4 |
+| TAW-57 P3 ×6 | §3.8 | F4 (notes 2, 3, 4, 6); notes 1, 5 no change, with reasons |
+| R-4 allowlist check | §5 | F1 |

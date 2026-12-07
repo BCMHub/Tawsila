@@ -131,3 +131,16 @@ Notes: One blocking item, a display-rule wording that Codex prescribed precisely
 Verdict: FAIL (blocking in scope P0=0 P1=1)
 
 Owner 2026-12-07 ~14:02Z: "One last narrow check". Repair 8: 53e39c0, blob a2fa0c7a9ac343e2e9974254757cb9e75f6d25d5.
+
+Attempt: 10 (final narrow check, O-29)   Round: repair 8 (Claude)
+Document: docs/superpowers/specs/2026-12-07-TAW-59-host-clients-design.md
+Revision: 53e39c0:a2fa0c7a9ac343e2e9974254757cb9e75f6d25d5
+Card binding: criteria snapshot rev 1 H2-AC1..H2-AC4 sha256 88817e31de369f9db8ec3c66fcbf57bfbad2b32ea25fbee53b4c152a02479962; Figma revision n/a
+Author: Claude claude-opus-5-5   Reviewer: Codex gpt-6.2-sol (high)
+Scope: HG104, HG108, HG109 and the diff 4fc1ce9..53e39c0.
+Findings: HG104, HG108, HG109 RESOLVED. New: HG110 (P3, wording: recap of the display rule omits "and the selected end request is pending").
+Raw output: .clh/evidence/TAW-62/spec-gate-10-raw.jsonl; last message .clh/evidence/TAW-62/spec-gate-10-last.md
+Usage: 79,342 (input 631,010 − cached 558,336 + output 6,668). Codex cumulative for TAW-62: 3,163,473 / 3,300,000.
+Started: 2026-12-07T13:59:24Z  Ended: 2026-12-07T14:02:00Z
+Notes: Spec gate closed under O-29 (full gate attempts 2–7, narrow checks 8–10). After the PASS, HG110's wording (one phrase in §3.6's display recap) and the status line were applied; no other change. Next: owner approval of the spec.
+Verdict: PASS

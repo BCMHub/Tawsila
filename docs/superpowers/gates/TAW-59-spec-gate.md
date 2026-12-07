@@ -71,3 +71,15 @@ Usage: 192,280 (input 2,874,927 − cached 2,708,352 + output 25,705). Codex cum
 Started: 2026-12-07T12:28:37Z  Ended: 2026-12-07T12:38:07Z
 Notes: Blocking count 6 → 2, both in-card and local. Repaired automatically (auto-run rule).
 Verdict: FAIL (blocking P0=0 P1=2)
+
+Attempt: 6   Round: repair 4 (Claude)
+Document: docs/superpowers/specs/2026-12-07-TAW-59-host-clients-design.md
+Revision: b9da141:ad76616e787c204fe124b3e88f80cd15fc163aef
+Card binding: criteria snapshot rev 1 H2-AC1..H2-AC4 sha256 88817e31de369f9db8ec3c66fcbf57bfbad2b32ea25fbee53b4c152a02479962; Figma revision n/a
+Author: Claude claude-opus-5-5   Reviewer: Codex gpt-6.2-sol (high)
+Findings: prior: 11 RESOLVED; OPEN HG71 (P1), HG74 (P1 downstream), HG40, HG67, HG80 (P2). New HG82–HG91. Blocking (behaviour/safety, this card): P1 HG71 (COMMIT END clears the timer before setting settled; a reentrant clearTimeout can still resolve timeout), HG82 (ordinary end: marker write fails + delete held + exit → same user re-adopted; not covered by R14 a/c), HG83 (reentrant injected clock consumes a Retry deadline before attachment in HOST-1 cleanup). Downstream under O-24: P1 HG74, HG85, HG86. Other non-blocking: P2 HG40, HG67, HG80, HG84, HG87–HG90; P3 HG91.
+Raw output: .clh/evidence/TAW-62/spec-gate-6-raw.jsonl; last message .clh/evidence/TAW-62/spec-gate-6-last.md
+Usage: 223,846 (input 4,896,047 − cached 4,698,112 + output 25,911). Codex cumulative for TAW-62: 2,655,477 / 3,300,000.
+Started: 2026-12-07T12:39:17Z  Ended: 2026-12-07T12:49:09Z
+Notes: Blocking 2 → 3. HG82 needs an owner residual decision; HG71/HG83 come from a test clock that re-enters the host inside its own calls. One more attempt (~2.88M) fits before the 3.1M stop-and-ask. Stopped to ask.
+Verdict: FAIL (blocking P0=0 P1=3)

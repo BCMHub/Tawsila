@@ -17,6 +17,7 @@
 | O-5 | G10(b) assigned to this card (bearer uniqueness, S2). |
 | O-10 | Seat requests (pending attempts and their fixed-header attempt client) stay with TAW-9; H2-AC2 covers requests through the stable data client only. |
 | O-11 | (Owner, 2026-12-06, G86: "Nothing until next action") A background refresh whose save fails while the user is idle changes nothing on screen until the next action that needs the account. **Host consequence:** on a persist failure the host only records it, stops the ticker (§3.3) and drops that owner's SDK events (§3.4, S1); S2/S3 refuse its tokens and report `unpersisted` to the next session read. The host publishes no snapshot change and **emits no host event** for a persist failure, so no listener can move an idle screen because of it (S1-9; round 4's persist-failure signal is not built). |
+| O-20 | (Owner, 2026-12-07, S4-20: "Accept R14") A stored login may return for the **same user** after a misleading final server error, failed deletes, a failed marker write and a restart, all together. Accepted as residual **R14** (§7); exception to O-4 for this item only. |
 | O-19 | (Owner, 2026-12-07, S1-2: "Accept as residual") The SDK's initial-session task (S2) can reject unobserved when the auth server answers a refresh with a malformed 2xx body; today's app has the same exposure. Accepted as residual **R13** (§7); exception to O-4 for this item only. |
 | S-1 | (2026-12-06) TAW-57 split into HOST-1/2/3; this card is library-only (H2-AC4). The production instance and every app call site are HOST-3's. |
 
@@ -415,7 +416,7 @@ type DeepReadonly<T> = …;                // recursive readonly
   - re-checks, in one synchronous call with no caller code after the last check, the bearer against the current token owner, its id and `failureRev` (and `isOwner(h)` for a handle-bound client);
   - refuses retries.
   So no request through the stable data client carries a token from a client that lost ownership or whose session failed to persist (H2-AC2). Responses are not fenced; that is HOST-3's (§3.8 item 4).
-- **Q4 Session end.** `endSession` and recovery end ownership only on the host's own conclusive read. In order, they close admission (`mustClean`), **queue** the neutral marker write, retire, and clean with HOST-1's verified cleanup. A failed cleanup keeps admission closed in this runtime until a verified clean. Across a restart, see R14 (§7).
+- **Q4 Session end.** `endSession` and recovery end ownership only on the host's own conclusive read. In order, they close admission (`mustClean`), **queue** the neutral marker write, retire, and clean with HOST-1's verified cleanup. A failed cleanup keeps admission closed in this runtime until a verified clean. Across a restart, see R14 (§7, accepted by the owner, O-20).
 - **Q5 Bounded results (S4-21).** Every **caller-visible host result** that §§3.4–3.6 time is bounded by an absolute deadline on the injected clock, checked before acting: timed reads, end checks, recoveries and cleanup publication. Physical work is not bounded: S2's per-request session read is intentionally untimed, and R9 applies.
 
 ## 5. Scope
@@ -444,7 +445,7 @@ None in the running app (H2-AC4): nothing in the app imports the host (F1). HOST
 |---|---|---|---|
 | R13 | (Accepted by the owner, O-19) During the SDK's initial-session read (S2), `__loadSession` throws a non-`AuthError` — e.g. the refresh it makes is answered 200 with JSON `null` (`hasSession(null)` → `TypeError`). (A 200 `{}` instead takes the SDK's handled missing-session path.) | One unhandled promise rejection from the SDK's own task, reported only by the runtime's unhandled-rejection handler (no SDK log); no host state change. Same exposure as today, where `AuthProvider` and `useSessionEmail` register the same way | Not through the SDK's public API |
 | R6, R9 | Carried from HOST-1 (power loss after a reported write; a native operation that never settles) | As HOST-1 §7; a stalled read also stalls that data request and later storage operations (§3.5) | No |
-| **R14 (proposed, needs the owner, S4-20)** | `endSession` concludes `ended` from a response the server did not mean as final (e.g. a gateway's non-JSON 401, which the SDK treats as permanent, S15), **and** the SDK's and the cleanup's deletes fail, **and** the neutral marker write fails (`queueWrite` only observes it), **and** the app restarts before a later cleanup verifies | The next start may adopt the surviving bytes under `verified-v1` and, once the gateway recovers, refresh them: the **same user** is signed back in. No other identity is involved, and this runtime showed `signed_out` + `failed` + Retry | Only with a durable fence beyond the marker (e.g. a second storage record), itself subject to the same storage failure |
+| R14 | (Accepted by the owner, O-20, S4-20) `endSession` concludes `ended` from a response the server did not mean as final (e.g. a gateway's non-JSON 401, which the SDK treats as permanent, S15), **and** the SDK's and the cleanup's deletes fail, **and** the neutral marker write fails (`queueWrite` only observes it), **and** the app restarts before a later cleanup verifies | The next start may adopt the surviving bytes under `verified-v1` and, once the gateway recovers, refresh them: the **same user** is signed back in. No other identity is involved, and this runtime showed `signed_out` + `failed` + Retry | Only with a durable fence beyond the marker (e.g. a second storage record), itself subject to the same storage failure |
 
 No other residual. The restart before any persist-recovery Retry (§3.6) is today's behaviour, not a residual.
 
@@ -561,7 +562,7 @@ S3 tests (E = session), HOST-2 mode, installed SDK with intercepted auth fetch p
 | S1-48 | Repaired after the S1 closing check: installation-failure latch | §3.2 |
 | S1-31–S1-47 | Repaired in round 3: delivery on the platform timer with arm IDs and a single active drain (S1-5, S1-25, S1-31, S1-32, S1-47); listener snapshot (S1-33); guarded sampling (S1-34); R13 narrowed (S1-2); test recipes (S1-13, S1-26, S1-35–S1-43); S1-44–S1-46 wording | as cited per item |
 | TAW-57 P3 ×6 | Dispositioned: 2, 3, 4, 6 fixed; 1, 5 no change, with reasons | §3.8, F4 |
-| S4-1–S4-27 | Repaired in S4 round 2; R14 proposed for the owner (S4-20) | §§3.5–3.8, 4–7, F1–F6 |
+| S4-1–S4-27 | Repaired in S4 round 2; R14 accepted by the owner (O-20) | §§3.5–3.8, 4–7, F1–F6 |
 
 ## 10. Contract conformance and criteria mapping
 

@@ -30,7 +30,6 @@ const MARKER_MS = 5_000;
 const VERIFIED = 'verified-v1';
 const NEUTRAL = 'signed-out-v1';
 const RUN_VALUES = new Set(['signed-out-unconfirmed-v1', 'signed-out-unconfirmed-reload-v1', 'signed-out-reload-v1']);
-const ignore = () => undefined;
 
 function accessToken(snapshot: string | null): string | null {
   if (snapshot === null) return null;
@@ -238,7 +237,11 @@ export function createStartup({ core, queue, marker, raw, storageKey, clock, new
     const settled = marker.classify();
     const recorded = settled.then(record);
     recordings.add(recorded);
-    void recorded.then(() => recordings.delete(recorded));
+    const remove = () => { recordings.delete(recorded); };
+    void recorded.then(remove, () => {
+      core.lifecycleErrors += 1;
+      remove();
+    });
 
     const classification = await recorded;
     if (!check(g)) return;
@@ -327,7 +330,7 @@ export function createStartup({ core, queue, marker, raw, storageKey, clock, new
     }
     if (!check(g)) return;
     g.outcome = { ...g.outcome, request: { seq: request.seq, tag: request.tag }, result: 'pending' };
-    revoke(g, accessToken(bytes));
+    void revoke(g, accessToken(bytes));
 
     const result = await request.result;
     if (!check(g)) return;
@@ -351,13 +354,22 @@ export function createStartup({ core, queue, marker, raw, storageKey, clock, new
     }
   }
 
-  function revoke(g: Generation, token: string | null): void {
+  async function revoke(g: Generation, token: string | null): Promise<void> {
     if (token === null) return;
+    let client: AuthClientInstance | undefined;
     try {
-      const client = newDeadClient();
-      if (check(g)) void client.admin.signOut(token, 'local').catch(ignore);
+      client = newDeadClient();
+      if (check(g)) await client.admin.signOut(token, 'local');
     } catch {
       // Best effort. The verified storage cleanup decides the outcome.
+    } finally {
+      if (client) {
+        try {
+          await client.dispose();
+        } catch {
+          // Revocation disposal cannot affect verified cleanup.
+        }
+      }
     }
   }
 

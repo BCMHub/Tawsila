@@ -12,13 +12,14 @@ function isNonEmptyString(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0;
 }
 
-export function isValidSession(raw: string): boolean {
-  let session: unknown;
-  try {
-    session = JSON.parse(raw);
-  } catch {
-    return false;
-  }
+type SessionShape = {
+  access_token: string;
+  refresh_token: string;
+  expires_at: number;
+  user: { id: string; email?: unknown };
+};
+
+export function validSessionShape(session: unknown): session is SessionShape {
   if (!isObject(session)) return false;
 
   const { access_token, refresh_token, expires_at, user } = session;
@@ -27,6 +28,16 @@ export function isValidSession(raw: string): boolean {
     && typeof expires_at === 'number' && Number.isFinite(expires_at) && expires_at > 0
     && isObject(user) && isNonEmptyString(user.id)
     && !Object.prototype.hasOwnProperty.call(user, '__isUserNotAvailableProxy');
+}
+
+export function isValidSession(raw: string): boolean {
+  let session: unknown;
+  try {
+    session = JSON.parse(raw);
+  } catch {
+    return false;
+  }
+  return validSessionShape(session);
 }
 
 export function newRecord(core: HostCore, raw: StorageAdapter, newAuthClient: NewAuthClient): ClientRecord {
@@ -68,6 +79,7 @@ export function newRecord(core: HostCore, raw: StorageAdapter, newAuthClient: Ne
         } else {
           record.lastMain = 'valid';
         }
+        if (core.fenceFailedReads && record.persistFailed) return null;
       }
       return record.retired ? null : value;
     },

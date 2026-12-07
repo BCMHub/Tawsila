@@ -116,3 +116,16 @@ Notes: Both blocking items are in the new HG93 selection rule. Repaired (repair 
 Verdict: FAIL (blocking in scope P0=0 P1=2)
 
 Owner 2026-12-07 ~13:58Z: "Yes, one more narrow check" (crosses the 3.1M stop-and-ask line, under the 3.3M budget). Repair 7: 4fc1ce9, blob 39412059db02e7d840e66afd2d07c88280f35744.
+
+Attempt: 9 (second narrow check, O-29)   Round: repair 7 (Claude)
+Document: docs/superpowers/specs/2026-12-07-TAW-59-host-clients-design.md
+Revision: 4fc1ce9:39412059db02e7d840e66afd2d07c88280f35744
+Card binding: criteria snapshot rev 1 H2-AC1..H2-AC4 sha256 88817e31de369f9db8ec3c66fcbf57bfbad2b32ea25fbee53b4c152a02479962; Figma revision n/a
+Author: Claude claude-opus-5-5   Reviewer: Codex gpt-6.2-sol (high)
+Scope: HG93, HG103–HG107 and the diff 0c989ad..4fc1ce9.
+Findings: HG93, HG103, HG105, HG106, HG107 RESOLVED; HG104 OPEN via HG108. Blocking in scope: P1 HG108 (display rule still prescribes `checking` for a pending request after admission reopened; must key on admission being blocked). Non-blocking: P2 HG109 (R14 "may adopt").
+Raw output: .clh/evidence/TAW-62/spec-gate-9-raw.jsonl; last message .clh/evidence/TAW-62/spec-gate-9-last.md
+Usage: 83,816 (input 739,377 − cached 662,784 + output 7,223). Codex cumulative for TAW-62: 3,084,131 / 3,300,000.
+Started: 2026-12-07T13:55:31Z  Ended: 2026-12-07T13:58:18Z
+Notes: One blocking item, a display-rule wording that Codex prescribed precisely; applied as repair 8. Stopped to ask the owner as promised.
+Verdict: FAIL (blocking in scope P0=0 P1=1)

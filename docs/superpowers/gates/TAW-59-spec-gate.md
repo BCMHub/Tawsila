@@ -29,3 +29,15 @@ Verdict: FAIL (P0=2 P1=12 P2=7 P3=3)
 
 Owner decisions after attempt 2 (2026-12-07 ~11:10Z, "Yes"): O-21 — a failed session save ends the session at the next action; background recovery, chain fence, recoverPersist, failureRev and epochs withdrawn. O-22 — from attempt 3, only behaviour/safety findings block; test-setup and wording findings are settled during implementation (as O-18 on TAW-61).
 Repair 1 (Claude): f0d50e3, blob 2d45f854d8b0409f81d03eb41d39da73713b159c. HG1-HG24 dispositioned in spec §9.
+
+Attempt: 3   Round: repair 1 (Claude)
+Document: docs/superpowers/specs/2026-12-07-TAW-59-host-clients-design.md
+Revision: f0d50e3:2d45f854d8b0409f81d03eb41d39da73713b159c
+Card binding: criteria snapshot rev 1 H2-AC1..H2-AC4 sha256 88817e31de369f9db8ec3c66fcbf57bfbad2b32ea25fbee53b4c152a02479962; Figma revision n/a
+Author: Claude claude-opus-5-5   Reviewer: Codex gpt-6.2-sol (high)
+Findings: prior HG1–HG24: 13 RESOLVED, 5 NO LONGER APPLY (HG3, HG4, HG5, HG9, HG19), 6 OPEN via new items (HG1, HG6, HG11, HG12, HG15, HG21). New HG25–HG51. Blocking (behaviour/safety, O-22): P0 HG25 (Expo iOS native submit after the JS abort check); P1 HG26 (RN fetch ignores redirect 'error'), HG27 (Expo body read on abort), HG28 (endSession no-read branch inside a round), HG29 (expired budget before SDK I/O), HG30 (late timer handle on disposal), HG31 (readSuspect veto too broad), HG32 (pending read after failure can refresh), HG33–HG37 (HOST-3/TAW-9 handoff obligations), HG38 (O-21 end across restart). Non-blocking: HG51 (P1 wording, O-1 "one stable data client"), P2 ×10, P3 ×2.
+Raw output: .clh/evidence/TAW-62/spec-gate-3-raw.jsonl; last message .clh/evidence/TAW-62/spec-gate-3-last.md
+Usage: 206,416 (input 3,200,447 − cached 3,017,728 + output 23,697). Codex cumulative for TAW-62: 2,011,764 / 3,300,000.
+Started: 2026-12-07T11:17:19Z  Ended: 2026-12-07T11:26:06Z
+Notes: Blocking count flat (14 → 14). Three findings are in Expo's native iOS/Android code, five are obligations on HOST-3/TAW-9 specs, one asks for durability across restart. Stopped to ask the owner (scope of H2-AC2's dispatch boundary, where handoff obligations are gated, O-21 across restart).
+Verdict: FAIL (blocking P0=1 P1=13)

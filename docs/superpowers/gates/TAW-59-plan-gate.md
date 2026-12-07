@@ -60,3 +60,17 @@ Verdict: FAIL (blocking in scope P0=0 P1=5)
 Repair 3 (Claude): 883e4a6, blob 56b906a79edecccef9ec4243a0be1d7db512cd7f.
 
 Owner 2026-12-07 ~17:50Z: "One more narrow check" (crosses the 3.8M stop line, under the 4.0M budget).
+
+Attempt: 5 (narrow check, O-30)   Round: repair 3 (Claude)
+Document: docs/superpowers/plans/2026-12-07-TAW-59-host-clients.md
+Revision: 883e4a6:56b906a79edecccef9ec4243a0be1d7db512cd7f
+Author: Claude claude-opus-5-5   Reviewer: Codex gpt-6.2-sol (high)
+Scope: PG46–PG51 (+ PG8, PG10, PG12, PG43–PG45) and the diff 97fbecb..883e4a6.
+Findings: PG46, PG47, PG48, PG50, PG51, PG8, PG10, PG12, PG43, PG44, PG45 RESOLVED; PG49 OPEN via PG52. Blocking in scope: P1 PG52 (resume/repair status allowlist narrower than the harness's), PG53 (approval must be verified current and unrevoked), PG54 (Task 6 order: R-4 and path check before the final commit, review after it).
+Raw output: .clh/evidence/TAW-62/plan-gate-5-raw.jsonl; last message .clh/evidence/TAW-62/plan-gate-5-last.md
+Usage: 90,134 (input 747,811 − cached 665,216 + output 7,539). Codex cumulative for TAW-62: 3,798,032 / 4,000,000.
+Started: 2026-12-07T17:46:40Z  Ended: 2026-12-07T17:49:32Z
+Notes: Three procedural items, Codex-prescribed fixes applied as repair 4. Stopped to ask (stop line 3.8M reached).
+Verdict: FAIL (blocking in scope P0=0 P1=3)
+
+Repair 4 (Claude): dfbddbb, blob 954fca2cca6e989f74b24c1e61bd8b730ad66380.

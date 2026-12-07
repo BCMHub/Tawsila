@@ -58,3 +58,5 @@ Notes: All five are procedural consistency items with Codex-prescribed smallest 
 Verdict: FAIL (blocking in scope P0=0 P1=5)
 
 Repair 3 (Claude): 883e4a6, blob 56b906a79edecccef9ec4243a0be1d7db512cd7f.
+
+Owner 2026-12-07 ~17:50Z: "One more narrow check" (crosses the 3.8M stop line, under the 4.0M budget).

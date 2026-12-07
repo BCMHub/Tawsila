@@ -56,3 +56,6 @@ Usage: 227,587 (input 4,096,970 − cached 3,895,296 + output 25,913). Codex cum
 Started: 2026-12-07T11:33:03Z  Ended: 2026-12-07T11:42:40Z
 Notes: Blocking count 14 → 6. HG57 needs an owner decision (extend O-20/R14 to the pending-write window, or add a durable boundary). Stopped to ask.
 Verdict: FAIL (blocking P0=1 P1=5)
+
+Owner decisions after attempt 4 (2026-12-07 ~11:45Z): O-26 — R14 widened to a restart before an ordinary end's queued marker write and deletes run (HG57); "Yes, repair and run attempt 5".
+Repair 3 (Claude): 7cdfd27, blob 20a0915a22341bc10aca9bf27e484671c6478d71. HG52–HG70 dispositioned in spec §9.

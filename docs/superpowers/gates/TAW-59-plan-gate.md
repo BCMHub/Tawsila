@@ -74,3 +74,5 @@ Notes: Three procedural items, Codex-prescribed fixes applied as repair 4. Stopp
 Verdict: FAIL (blocking in scope P0=0 P1=3)
 
 Repair 4 (Claude): dfbddbb, blob 954fca2cca6e989f74b24c1e61bd8b730ad66380.
+
+Owner 2026-12-07 ~17:55Z one-off exception: "Give Fabel as exception final review" — the final narrow check of repair 4 (dfbddbb) is run by Claude Fable 5.1 (claude-fable-5-1) as the Codex-role reviewer, read-only, with the same narrow brief (plan-gate-6-brief.md). Codex budget unchanged at 3,798,032 / 4,000,000.

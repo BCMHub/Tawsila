@@ -76,3 +76,16 @@ Verdict: FAIL (blocking in scope P0=0 P1=3)
 Repair 4 (Claude): dfbddbb, blob 954fca2cca6e989f74b24c1e61bd8b730ad66380.
 
 Owner 2026-12-07 ~17:55Z one-off exception: "Give Fabel as exception final review" — the final narrow check of repair 4 (dfbddbb) is run by Claude Fable 5.1 (claude-fable-5-1) as the Codex-role reviewer, read-only, with the same narrow brief (plan-gate-6-brief.md). Codex budget unchanged at 3,798,032 / 4,000,000.
+
+Attempt: 6 (final narrow check, O-30; owner Fable exception)   Round: repair 4 (Claude)
+Document: docs/superpowers/plans/2026-12-07-TAW-59-host-clients.md
+Revision: dfbddbb:954fca2cca6e989f74b24c1e61bd8b730ad66380
+Card binding: criteria snapshot rev 1 H2-AC1..H2-AC4 sha256 88817e31de369f9db8ec3c66fcbf57bfbad2b32ea25fbee53b4c152a02479962; Figma revision n/a
+Author: Claude claude-opus-5-5   Reviewer: Claude Fable claude-fable-5-1 (Codex-role reviewer by owner one-off exception, read-only subagent)
+Scope: PG52–PG54 (+ PG49) and the diff 883e4a6..dfbddbb.
+Findings: PG49, PG52, PG53, PG54 RESOLVED. New: PG55 (P3 wording: R-4 mismatch handling in Task 6.2).
+Raw output: subagent report; summary .clh/evidence/TAW-62/plan-gate-6-last.md
+Usage: Claude Fable tokens not reported by the subagent tool (separate from the Codex budget). Codex cumulative unchanged: 3,798,032 / 4,000,000.
+Started: 2026-12-07T17:51:37Z
+Notes: Plan gate closed under O-30. After the PASS, PG55's wording (one clause in Task 6.2) and its disposition row were applied; no other change. Next: owner approval of the plan.
+Verdict: PASS

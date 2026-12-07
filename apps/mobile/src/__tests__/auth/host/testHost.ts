@@ -1,15 +1,24 @@
 import { expect } from '@jest/globals';
 import { createAuthHost } from '../../../features/auth/host';
 import type { AuthHostDeps } from '../../../features/auth/host';
-import type { Snapshot } from '../../../features/auth/host/state';
+import type { AuthClientInstance, Snapshot } from '../../../features/auth/host/state';
 import { createMarker } from '../../../features/auth/installGuard';
 import { createSecureStorage } from '../../../features/auth/secureStorage';
 import { createAdapterProbe, createAuthClientFactory, createClock, createFileDouble, createNativeStore, sessionJson, STORAGE_KEY } from './harness';
+import type { AppStateSource } from './host2Harness';
 
-type TestHostOptions = Pick<Partial<AuthHostDeps>, 'storageKey' | 'lifecycle'> & {
+type TestHostDeps = AuthHostDeps & {
+  appState?: AppStateSource;
+  dataUrl?: string;
+  publishableKey?: string;
+  fetch?: typeof fetch;
+};
+
+type TestHostOptions = Pick<Partial<TestHostDeps>, 'storageKey' | 'lifecycle' | 'appState' | 'dataUrl' | 'publishableKey' | 'fetch'> & {
   markerBytes?: string | null;
   clockStart?: number;
   chunkSize?: number;
+  wrapAuthClient?: (client: AuthClientInstance) => AuthClientInstance;
 };
 
 export function createTestHost(opts: TestHostOptions = {}) {
@@ -21,13 +30,18 @@ export function createTestHost(opts: TestHostOptions = {}) {
   const marker = createMarker(file.getFile);
   const clock = createClock(opts.clockStart);
   const factory = createAuthClientFactory();
-  const deps: AuthHostDeps = {
-    newAuthClient: factory.newAuthClient,
+  const { appState, dataUrl, publishableKey, fetch, wrapAuthClient } = opts;
+  const deps: TestHostDeps = {
+    newAuthClient: wrapAuthClient ? options => wrapAuthClient(factory.newAuthClient(options)) : factory.newAuthClient,
     rawStorage: probe.adapter,
     storageKey,
     marker,
     clock: clock.clock,
     lifecycle: opts.lifecycle,
+    ...(appState === undefined ? {} : { appState }),
+    ...(dataUrl === undefined ? {} : { dataUrl }),
+    ...(publishableKey === undefined ? {} : { publishableKey }),
+    ...(fetch === undefined ? {} : { fetch }),
   };
   const host = createAuthHost(deps);
   const rounds: Snapshot[] = [];

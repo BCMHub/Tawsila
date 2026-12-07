@@ -50,13 +50,17 @@ export interface HostCore {                        // implemented in state.ts (t
   readonly inClock: number;
   callClock<T>(fn: () => T): T;
   mustNormalize: boolean; mustClean: { since: number } | null; signOutRunId: string | null; finishRegistering: boolean;
+  fenceFailedReads: boolean;
   nextSeq: number; lifecycleErrors: number;
   commit(mutate: () => void): void;                // apply synchronously, freeze snapshot, deliver in rounds
   endOwner(mutate: () => void): void;              // §3.2 five-step order around commit
   callHook<K extends keyof Lifecycle>(k: K, r: ClientRecord): void;   // try/catch, counts lifecycleErrors
   makeOwner(r: ClientRecord): Handle;              // fresh frozen handle
   dropOwner(r: ClientRecord): Handle | null;       // invalidates and returns the old handle
+  tokenOwner(): ClientRecord | null;
   isTokenOwner(r: ClientRecord): boolean;
+  claimRetry(outcomeId: string, requestSeq: number): boolean;
+  releaseRetryClaim(): void;                       // release an unbound claim after enqueue refuses
   inRound(): boolean; defer(call: () => void): void;
   post(o: Outcome): void;                          // internal _post (bypasses guard)
   validateOutcomeInput(o: unknown): ValidOutcomeInput;   // throws TypeError; runs with inTransition = true
@@ -200,6 +204,7 @@ export function createHostCore(deps: { clock: Clock; lifecycle?: Partial<Lifecyc
   const staged = new Map<number, Attachment>();
   const attached = new Map<number, string>();
   let obligation: { seq: number; outcomeId: string } | null = null;
+  let retryClaim: { outcomeId: string; seq: number | null } | null = null;
   let published: { seq: number; kind: PublicationKind } | null = null;
   let startupMarker: string | null = null;
   let committed: Snapshot = Object.freeze({ state: 'starting', outcome: null, startupMarker });
@@ -219,6 +224,7 @@ export function createHostCore(deps: { clock: Clock; lifecycle?: Partial<Lifecyc
     get inClock() { return inClock; },
     mustNormalize: false,
     mustClean: null,
+    fenceFailedReads: false,
     signOutRunId: null,
     finishRegistering: false,
     nextSeq: 0,
@@ -237,7 +243,10 @@ export function createHostCore(deps: { clock: Clock; lifecycle?: Partial<Lifecyc
     callHook,
     makeOwner,
     dropOwner,
+    tokenOwner,
     isTokenOwner,
+    claimRetry,
+    releaseRetryClaim,
     inRound: () => round !== undefined,
     defer: call => { deferred.push(call); },
     callClock,
@@ -273,8 +282,13 @@ export function createHostCore(deps: { clock: Clock; lifecycle?: Partial<Lifecyc
     };
   }
 
+  function tokenOwner(): ClientRecord | null {
+    const record = core.current;
+    return !core.disposed && record && !record.retired ? record : null;
+  }
+
   function isTokenOwner(record: ClientRecord): boolean {
-    return !core.disposed && core.current === record && !record.retired;
+    return core.tokenOwner() === record;
   }
 
   function ownerHandle(): Handle | null {
@@ -424,10 +438,27 @@ export function createHostCore(deps: { clock: Clock; lifecycle?: Partial<Lifecyc
       }
     }
     let newest: Outcome | null = null;
+    let pendingEnd: Outcome | null = null;
     for (const outcome of outcomes.values()) {
-      if (!outcome.superseded && (!newest || outcome.seq > newest.seq)) newest = outcome;
+      if (outcome.superseded) continue;
+      if (!newest || outcome.seq > newest.seq) newest = outcome;
+      if (outcome.kind === 'ended' && outcome.request && outcome.result === 'pending'
+        && (!pendingEnd || outcome.seq > pendingEnd.seq)) pendingEnd = outcome;
     }
-    return newest;
+    return core.mustClean && pendingEnd ? pendingEnd : newest;
+  }
+
+  function claimRetry(outcomeId: string, requestSeq: number): boolean {
+    if (core.disposed || retryClaim) return false;
+    const outcome = selectOutcome();
+    if (outcome?.id !== outcomeId || outcome.kind !== 'ended' || outcome.obligation !== 'incomplete'
+      || outcome.request?.seq !== requestSeq || outcome.result !== 'incomplete') return false;
+    retryClaim = { outcomeId, seq: null };
+    return true;
+  }
+
+  function releaseRetryClaim(): void {
+    if (retryClaim?.seq === null) retryClaim = null;
   }
 
   function post(outcome: Outcome): void {
@@ -445,11 +476,19 @@ export function createHostCore(deps: { clock: Clock; lifecycle?: Partial<Lifecyc
     core.nextSeq = Math.max(core.nextSeq, outcome.seq);
   }
 
+  function isOutcomeIdAllowed(id: string): boolean {
+    if (id.startsWith('startup:') || id.startsWith('ended:') || id.startsWith('abandon:')) return false;
+    const prior = outcomes.get(id);
+    return prior === undefined || prior.kind === 'signout';
+  }
+
   function validateOutcomeInput(input: unknown): ValidOutcomeInput {
     const previous = core.inTransition;
     core.inTransition = true;
     try {
-      return copyOutcomeInput(input);
+      const value = copyOutcomeInput(input);
+      if (!isOutcomeIdAllowed(value.id)) invalidOutcome();
+      return value;
     } catch {
       return invalidOutcome();
     } finally {
@@ -506,7 +545,12 @@ export function createHostCore(deps: { clock: Clock; lifecycle?: Partial<Lifecyc
     const req = staged.get(seq);
     if (!req) return;
     staged.delete(seq);
-    commitChange(() => installAttachment(req), beforeDelivery);
+    commitChange(() => {
+      if (req.tag.kind === 'retry' && retryClaim?.outcomeId === req.outcomeId && retryClaim.seq === null) {
+        retryClaim.seq = req.seq;
+      }
+      installAttachment(req);
+    }, beforeDelivery);
   }
 
   function canPublish(seq: number, kind: PublicationKind): boolean {
@@ -515,6 +559,7 @@ export function createHostCore(deps: { clock: Clock; lifecycle?: Partial<Lifecyc
   }
 
   function applyPublication(seq: number, kind: PublicationKind, result: CleanupResult, outcomeId: string): void {
+    if (retryClaim?.seq === seq) retryClaim = null;
     published = { seq, kind };
     if (result === 'incomplete') {
       obligation = { seq, outcomeId };

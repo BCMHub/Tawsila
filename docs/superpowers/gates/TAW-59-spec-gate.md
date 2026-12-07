@@ -129,3 +129,5 @@ Usage: 83,816 (input 739,377 − cached 662,784 + output 7,223). Codex cumulativ
 Started: 2026-12-07T13:55:31Z  Ended: 2026-12-07T13:58:18Z
 Notes: One blocking item, a display-rule wording that Codex prescribed precisely; applied as repair 8. Stopped to ask the owner as promised.
 Verdict: FAIL (blocking in scope P0=0 P1=1)
+
+Owner 2026-12-07 ~14:02Z: "One last narrow check". Repair 8: 53e39c0, blob a2fa0c7a9ac343e2e9974254757cb9e75f6d25d5.

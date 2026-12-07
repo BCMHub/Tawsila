@@ -114,3 +114,5 @@ Usage: 120,266 (input 757,032 − cached 646,784 + output 10,018). Codex cumulat
 Started: 2026-12-07T13:50:10Z  Ended: 2026-12-07T13:53:55Z
 Notes: Both blocking items are in the new HG93 selection rule. Repaired (repair 7). Another narrow check (~120K) would cross the 3.1M stop-and-ask line; stopped to ask.
 Verdict: FAIL (blocking in scope P0=0 P1=2)
+
+Owner 2026-12-07 ~13:58Z: "Yes, one more narrow check" (crosses the 3.1M stop-and-ask line, under the 3.3M budget). Repair 7: 4fc1ce9, blob 39412059db02e7d840e66afd2d07c88280f35744.

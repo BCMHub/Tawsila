@@ -44,3 +44,15 @@ Verdict: FAIL (blocking P0=1 P1=13)
 
 Owner decisions after attempt 3 (2026-12-07 ~11:28Z): O-23 — dispatch = hand-off past Expo fetch's JavaScript abort check; native window and body cancel are residual R15; React Native's fetch unsupported. O-24 — HOST-3/TAW-9 obligations (HG33–HG37, HG42) recorded as required inputs, gated by TAW-63 and the TAW-9 update. O-25 — R14 widened to a restart after an O-21 end (HG38).
 Repair 2 (Claude): c8d4813, blob f572ef60ce5d03512dd210bac2556e1ba0c16b16. HG25–HG51 dispositioned in spec §9.
+
+Attempt: 4   Round: repair 2 (Claude)
+Document: docs/superpowers/specs/2026-12-07-TAW-59-host-clients-design.md
+Revision: c8d4813:f572ef60ce5d03512dd210bac2556e1ba0c16b16
+Card binding: criteria snapshot rev 1 H2-AC1..H2-AC4 sha256 88817e31de369f9db8ec3c66fcbf57bfbad2b32ea25fbee53b4c152a02479962; Figma revision n/a
+Author: Claude claude-opus-5-5   Reviewer: Codex gpt-6.2-sol (high)
+Findings: prior open items: 26 RESOLVED; OPEN HG31, HG36 (P1, downstream under O-24), HG39, HG40 (P2), HG49 (P3). New HG52–HG70. Blocking (behaviour/safety, this card): P0 HG54 (bearer canonical form; OkHttp trims header whitespace); P1 HG52 (retryCleanup refused with no owner), HG53 (handle-bound façade can dispatch with a caller-set key bearer), HG55 (ownership recheck after the raw evidence read), HG56 (NaN deadline or clock sample), HG57 (ordinary end: restart before queued marker/deletes run). Downstream under O-24 (non-blocking here): P1 HG31, HG36, HG60–HG64; P2 HG65. Other non-blocking: P2 HG39, HG40, HG58, HG59, HG66–HG68, HG70; P3 HG49, HG69.
+Raw output: .clh/evidence/TAW-62/spec-gate-4-raw.jsonl; last message .clh/evidence/TAW-62/spec-gate-4-last.md
+Usage: 227,587 (input 4,096,970 − cached 3,895,296 + output 25,913). Codex cumulative for TAW-62: 2,239,351 / 3,300,000.
+Started: 2026-12-07T11:33:03Z  Ended: 2026-12-07T11:42:40Z
+Notes: Blocking count 14 → 6. HG57 needs an owner decision (extend O-20/R14 to the pending-write window, or add a durable boundary). Stopped to ask.
+Verdict: FAIL (blocking P0=1 P1=5)

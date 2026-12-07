@@ -2,7 +2,7 @@
 
 - Implementation card: **TAW-59 = HOST-2**, scope revision 1 (proposed 2026-12-06, TAW-57 split), `LANE: Critical — auth/session`. Acceptance criteria H2-AC1–H2-AC4 (Notion, read 2026-12-07).
 - Authoring card: **TAW-62** (docs only, branch `spec/TAW-62`, local), scope revision 2 approved by the owner 2026-12-07T05:41Z. Claude authors, Codex gates. Rev 2 is a **trial of sprint authoring**: this document is written one area at a time (S1–S4), each area reviewed on its own before the next, then one full gate.
-- **Status of this revision: Sprint S2, round 3** (repairs S2 review 2, `.clh/evidence/TAW-62/s2-review-2-last.md`: S2-2, S2-5, S2-6, S2-8, S2-16, S2-17 still open there, new S2-24–S2-35). Round cap reached; how S2 closes is the owner's decision. S1 is CLOSED. §§3.6–3.8 are placeholders for S3–S4.
+- **Status of this revision: Sprint S2, round 4** (repairs the S2 closing check, `.clh/evidence/TAW-62/s2-check-3-last.md`: S2-8, S2-24, S2-29 open there, new S2-36). S1 is CLOSED. §§3.6–3.8 are placeholders for S3–S4.
 - Base: `main` d39a325 (HOST-1 merged, PR #23). Packages (`apps/mobile/package-lock.json`): `@supabase/supabase-js` 2.118.0, `@supabase/auth-js` 2.118.0, `react-native` 0.88.0. "SDK n" = line n of `@supabase/auth-js/dist/main/GoTrueClient.js`.
 - **Builds on HOST-1.** HOST-1's approved spec `docs/superpowers/specs/2026-12-06-TAW-57-host-core-design.md` (blob 2e58db45, "HOST-1 §n") and its code under `apps/mobile/src/features/auth/host/` on main. This card changes no HOST-1 behaviour that an existing test observes (H2-AC4) and uses only the seams HOST-1 defined for it (HOST-1 §3.1), plus the additive core query of §3.1.
 - **Provenance.** Derived from TAW-57 spec round 4 (`docs/superpowers/specs/2026-12-05-TAW-57-design.md` @ 9f192c0, local branch `spec/TAW-58`), §§2, 3.7, 3.8, 3.9 (host side) and the host parts of §§3.11–3.12 (`sessionOf`, `sessionEventRev`, `sessionConfirmed`, `onEvent`). Findings owned (split record `.clh/evidence/TAW-58/split-drafts-TAW-57.md` §4 and HOST-1 §9): G18, G19(a), G21, G26, G64, G69, G73 (host side), G10(b). Their last texts: `.clh/evidence/TAW-58/spec-gate-{1..5}-last.md`. Also carried: the six P3 notes of the TAW-57 final review (`.clh/evidence/TAW-57/final-review-1-result.md`), dispositioned in §3.8 (S4). S1 review 1: `.clh/evidence/TAW-62/s1-review-1-last.md`.
@@ -142,27 +142,31 @@ An `'uncertain'` ticker is normalized (stopped, then restarted if desired) by th
 
 **Entry guard (S2-4, S2-5).** `accessToken`, `dataFetch` and `dataClient` refuse — `dataClient` by a synchronous throw, the other two by a rejected promise — `TypeError('host busy')` while `core.inTransition` or `core.inClock > 0` (HOST-1 §3.2 guard and clock guard; an ownership-loss listener or a Proxy trap during outcome validation can therefore not read a session or reach transport), and `TypeError('host disposed')` once `core.disposed`. During a delivery round they act normally (they change no host state).
 
-**Token owner (S2-29).** `owner()` returns `core.current` when `core.isTokenOwner(core.current)`, else `null` (HOST-1 §3.2). It has no selection logic of its own: HOST-3 makes its attempt client a token owner by extending HOST-1's shared owner selection (`isTokenOwner`, handles, the view's `persistFailed` condition, S1 reconciliation), and S2's issue and dispatch checks follow automatically. Extending `owner()` alone is not allowed (§3.8).
+**Token owner (S2-29).** S2 adds one shared, record-returning selector to HOST-1's core: `core.tokenOwner(): ClientRecord | null` = `core.current` if `!core.disposed && core.current !== null && !core.current.retired`, else `null`; and redefines `core.isTokenOwner(r)` as `core.tokenOwner() === r` (identical results today, `host/state.ts` 276–278; HOST-1's tests are unchanged). Handles (`ownerHandle`), the view's `persistFailed` condition (`host/views.ts` 79–86, via `isTokenOwner`), S1's reconcile and bridge checks, and S2's issue and dispatch checks (`owner()` below is `core.tokenOwner()`) all read this one selector. HOST-3 makes its attempt client a token owner by extending **only `core.tokenOwner()`**; no other module keeps its own selection (§3.8).
 
-**`host.dataClient(): DataClient`**, memoized, one per host, after the entry guard (checked on **every** call, including when a cached client exists, S2-5). It returns a frozen **façade** `{ from, rpc }` — `from(table)` and `rpc(fn, args?, options?)` forwarded to the raw supabase-js client — and never the raw client (S2-25). The raw client is built once:
+**`host.dataClient(h: Handle | null): DataClient`** (S2-8), after the entry guard (checked on **every** call, including when a cached client exists, S2-5). It returns a frozen **façade** `{ from, rpc }` — `from(table)` and `rpc(fn, args?, options?)` forwarded to a raw supabase-js client — and never the raw client (S2-25). There is one raw client per **binding**: one for `null` (anonymous) and one per owner handle (kept in a `WeakMap` keyed by the handle, so a dead identity's client is collectable), each built once, lazily, and memoized while the host lives. A caller binds its work to the identity it started under by passing the handle it captured at screen or action start (HOST-3, §3.8):
+- **`null` binding (anonymous).** Its token callback returns `null` without reading any session; its fetch dispatches only requests whose `Authorization` is the publishable key or absent. It never carries or reads a user's token.
+- **Handle binding `h`.** Its token callback is `accessTokenFor(h)` and its fetch is `dataFetchFor(h, …)` (below): both refuse unless `isOwner(h)` holds **at token lookup and again at the final dispatch check**. So work started under A that runs after A's ownership ended — even if B has since signed in — is refused before any session read and never dispatches, neither with B's token nor anonymously.
+Each raw client is built as:
 ```
 constructing = true
-try client = createClient(dataUrl, publishableKey, {
-      accessToken: () => constructing ? Promise.resolve(null) : host.accessToken(),
-      global: { fetch: host.dataFetch },
+try raw = createClient(dataUrl, publishableKey, {
+      accessToken: () => constructing ? Promise.resolve(null) : tokenFor(binding),
+      global: { fetch: (input, init) => fetchFor(binding, input, init) },
       db: { retry: false },
       realtime: { accessToken: async () => null } })
 finally constructing = false
 ```
-Missing `dataUrl` or `publishableKey` → `TypeError`, nothing created. The constructor's direct bootstrap call (T1) runs while `constructing` and gets `null` without reading any session, and realtime's own token callback is replaced by one that always returns `null`: so construction reads no session, refreshes nothing, writes no storage, triggers no S1 event, and realtime never holds a user token (S2-3). The façade exposes no realtime, `functions`, `storage` or `auth` surface, so the only way a request leaves is PostgREST through `dataFetch` (realtime's socket transport, which never calls `fetch`, is unreachable; S2-25). On disposal the host drops its references to the façade and the raw client.
+Missing `dataUrl` or `publishableKey` → `TypeError`, nothing created. The constructor's direct bootstrap call (T1) runs while `constructing` and gets `null` without reading any session, and realtime's own token callback is replaced by one that always returns `null`: so construction reads no session, refreshes nothing, writes no storage, triggers no S1 event, and realtime never holds a user token (S2-3). The façade exposes no realtime, `functions`, `storage` or `auth` surface, so the only way a request leaves is PostgREST through `dataFetch` (realtime's socket transport, which never calls `fetch`, is unreachable; S2-25). On disposal the host drops its references to every façade and raw client.
 
-**`host.accessToken(): Promise<string | null>`** (supabase-js awaits it before every request, T1a), after the entry guard:
+**`accessTokenFor(h)`** (a handle-bound client's token callback; supabase-js awaits it before every request, T1a), after the entry guard. `host.accessToken()` is the same procedure without the handle checks (returns `null` when there is no owner; used by S3's `sessionOf`):
 ```
-r = owner(); if r === null → return null                       // anonymous: the key is sent (T1a)
+if !isOwner(h) → throw TypeError('session ended')               // S2-8: before any read
+r = owner()
 if r.persistFailed → throw TypeError('session not persisted')
 fr = r.failureRev                                              // S1 §3.4, S2-6
 try res = await r.client.getSession() catch → throw TypeError('session read failed')
-if core.disposed or owner() !== r or r.persistFailed or r.failureRev !== fr → throw TypeError('session ended')
+if core.disposed or owner() !== r or !isOwner(h) or r.persistFailed or r.failureRev !== fr → throw TypeError('session ended')
 if res.error → throw TypeError('session read failed')
 s = res.data.session
 if !validSessionShape(s) → throw TypeError('no session')        // S2-7
@@ -182,18 +186,23 @@ return t
 
 **Bearer uniqueness (G10(b)).** supabase-js passes only the bearer to `fetch` (T1a), so the bearer must identify its issuer. `issued: Map<string, { id, failureRev }>` maps each access-token string to the **id** of the first record that issued it (ids are never reused; storing the id keeps no reference to a retired client) and the `failureRev` at its latest issue. Entries are never remapped to another id: a retired record's tokens stay as tombstones, and another record presenting the same string is refused at issue. Different records cannot legitimately hold the same access token (HOST-3's new records write only sessions they obtained by their own exchange after a verified-clean pre-clear; only the start-up client adopts a stored session, once per runtime, HOST-1 §3.6); if that ever failed, the refusal fails closed. Size: one entry per distinct bearer issued until disposal (a refresh adds one only if a data request then issues the new token; repeated issue of the same string adds none) (S2-34). On disposal the map is cleared (S2-22).
 
-**`host.dataFetch(input, init)`** (passed as `global.fetch`; called synchronously by `fetchWithAuth` in the continuation that received the token, T1a). Preparation may run caller code (a getter on `init`, a `Headers` iterator), which could change ownership; so the check is made **after** preparation, on plain values, immediately before transport (S2-24):
+**`dataFetchFor(binding, input, init)`** (each raw client's `global.fetch`; called synchronously by `fetchWithAuth` in the continuation that received the token, T1a); `host.dataFetch(input, init)` is the same procedure with no binding (owner-checked bearer, key or none). Preparation may run caller code (a getter on `init`, a `Headers` iterator), which could change ownership; so the check is made **after** preparation, on plain values, immediately before transport (S2-24):
 ```
 guard()                                                                 // entry guard (busy / disposed / mode)
 if typeof input !== 'string' and !(input instanceof URL) → reject TypeError('unsupported request')   // S2-1
 try:                                                                    // preparation: may run caller code
   url = String(input)
   h = new Headers(init?.headers)
-  plain = { method: init?.method, body: init?.body, signal: init?.signal, headers: h }   // own plain object; no other init field is forwarded
+  cred = init?.credentials; if cred !== undefined and cred is not 'omit' | 'same-origin' | 'include' → throw   // S2-36
+  ctl = new AbortController()                                         // S2-24: host-owned signal
+  if init?.signal: if init.signal.aborted → throw AbortError; init.signal.addEventListener('abort', () => ctl.abort(), { once: true })
+  plain = { method: init?.method, body: init?.body, credentials: cred, signal: ctl.signal, headers: h }   // host-built; no other init field is forwarded
 catch → reject TypeError('bad request')
 guard()                                                                 // re-run after preparation
 if h.has('X-Retry-Count') → reject TypeError('retry refused')
+if binding is a handle h and !isOwner(h) → reject TypeError('session ended')      // S2-8
 a = h.get('Authorization')
+if binding is null and a !== null and a !== 'Bearer ' + publishableKey → reject TypeError('session ended')
 if a !== null:
   m = /^Bearer (.+)$/.exec(a); if !m → reject TypeError('bad authorization')
   b = m[1]
@@ -202,7 +211,7 @@ if a !== null:
     if e === undefined or r === null or r.id !== e.id or r.persistFailed or r.failureRev !== e.failureRev → reject TypeError('session ended')
 try return deps.fetch(url, plain) catch (x) → reject x                  // S2-21
 ```
-No caller code runs between the last check and the transport call (`plain` and `h` are host-built; `h` is not read again), and the exact checked `Headers` object is forwarded (S2-1, S2-24). Only `method`, `body`, `signal` and `headers` are forwarded — the fields PostgREST sets (postgrest-js 206). A request without `Authorization` carries no token and is dispatched. Every refusal is a rejected promise; a synchronous transport throw becomes a rejection. With the builder's default error handling a refusal is a `status: 0` result (P-1); a builder using `.throwOnError()` rejects instead (S2-28). The app's wrappers map status 0 to `uncertain` or their loading errors (D-A1); HOST-3 records that mapping (§3.8).
+No caller code runs between the last check and the transport call: `plain`, `h` and `ctl.signal` are host-built, and every read of caller objects (including the caller's signal: its `aborted` read and listener registration) happens during preparation, before the second guard (S2-24). The transport reads only host-owned objects (React Native's fetch reads `signal.aborted` and registers on the signal before `xhr.send`, `whatwg-fetch` 532–537, 626–637: that is now `ctl.signal`). The exact checked `Headers` object is forwarded (S2-1). Only `method`, `body`, `credentials` (validated, S2-36), `signal` (host-owned) and `headers` are forwarded — PostgREST sets `method`, `headers`, `body`, `signal` (postgrest-js 206). A request without `Authorization` carries no token and is dispatched. Every refusal is a rejected promise; a synchronous transport throw becomes a rejection. With the builder's default error handling a refusal is a `status: 0` result (P-1); a builder using `.throwOnError()` rejects instead (S2-28). The app's wrappers map status 0 to `uncertain` or their loading errors (D-A1); HOST-3 records that mapping (§3.8).
 
 **No re-send under a later owner (B1, S2-2).** `db.retry: false` makes every builder execution one attempt with one token read (P-1). `.retry(true)` is **outside the supported builder contract**: it would make supabase-js read a token again before each re-send — possibly a later owner's, possibly refreshing that owner's session — before `dataFetch` could refuse the re-send by its `X-Retry-Count` header. The refusal at dispatch stays as a backstop (no re-send ever leaves), and the exclusion is verified by a source check: no module outside tests calls `.retry(` on a data-client builder (D13; HOST-3 keeps it when it moves the call sites).
 
@@ -214,14 +223,14 @@ Placeholder. S3 must also add an installed-SDK test: token issued before `sessio
 
 ### 3.7 Public API of this card (completed in S4)
 
-S1 adds: `AuthHostDeps.appState`, `host.onEvent(fn)`, `host.sessionEventRev()`, types `AppStateSource`, `HostEvent`, `DeepReadonly`. S2 adds (HOST-2 mode only): `AuthHostDeps.dataUrl`, `publishableKey`, `fetch`; `host.accessToken()`, `host.dataFetch(input, init)`, `host.dataClient()`; `validSessionShape` exported from `views.ts`.
+S1 adds: `AuthHostDeps.appState`, `host.onEvent(fn)`, `host.sessionEventRev()`, types `AppStateSource`, `HostEvent`, `DeepReadonly`. S2 adds (working in HOST-2 mode only): `AuthHostDeps.dataUrl`, `publishableKey`, `fetch`; `host.accessToken()`, `host.dataFetch(input, init)`, `host.dataClient(h: Handle | null)`; `validSessionShape` exported from `views.ts`; core `tokenOwner()` (with `isTokenOwner` redefined over it).
 
 ### 3.8 Interfaces with HOST-1 and the TAW-57 P3 notes (S4 — not drafted yet)
 
 Placeholder. S4 checks every seam use above against the merged code and dispositions the six P3 notes. It also records the **HOST-3 handoff** from S2:
-  - *Action fencing (S2-8).* Each screen action captures the owner handle when the **screen or action starts** (not per request) and checks `isOwner` before **every** dispatch it makes, initial and follow-up (e.g. `myProfile()` → `myVerification()`), and again before applying any result; a handler retained from a previous identity's screen therefore neither dispatches nor publishes under the next identity (`PostRideFlow.tsx` 237–244, `CarEntryPoints.tsx` 13–23).
+  - *Action fencing (S2-8).* Each screen or action captures the owner handle when it **starts** and issues all its requests, initial and follow-up (e.g. `myProfile()` → `myVerification()`), through `host.dataClient(handle)`; the host then refuses them at token lookup and at dispatch once that handle is no longer owner (§3.5). The call site still checks `isOwner(handle)` before **applying** any result (responses are not fenced by the host). Signed-out flows use `host.dataClient(null)`. So a handler retained from a previous identity's screen neither dispatches (with any token, or anonymously) nor publishes under the next identity (`PostRideFlow.tsx` 237–244, `CarEntryPoints.tsx` 13–23).
   - *Refusal mapping (S2-16, S2-28).* A refused request is a `status: 0` result by default, mapped by today's wrappers to `uncertain` or a loading error. A persist failure surfaces to a protected action only as that generic error; HOST-3 decides whether such an action also triggers a provider session recheck that can observe S3's `unpersisted`, without changing an idle screen (O-11).
-  - *Owner selection (S2-29).* The attempt client becomes a token owner only through HOST-1's shared owner selection (§3.5).
+  - *Owner selection (S2-29).* The attempt client becomes a token owner only by extending `core.tokenOwner()` (§3.5); handles, views, S1 and S2 follow it.
   - *URL polyfill (S2-30).* `import 'react-native-url-polyfill/auto'` must run before `host.dataClient()` first constructs the raw client (supabase-js assigns `realtimeUrl.protocol`, which React Native's built-in `URL` does not allow; `lib/supabase.ts` 2–3 does this today). Node-based Jest cannot catch its omission.
   - *Call-site inventory (S2-31).* Besides the API modules, the provider's `accounts` query through `adaptAuthClient` (`lib/supabase.ts` 17–26, `AuthProvider.tsx` 126–146) moves to the façade with its derive and error classification unchanged.
   - *No key fallback.* A live owner whose session read yields no valid session now fails the request instead of falling back to the key as today's SDK does (`supabase-js` 825–830).
@@ -266,7 +275,7 @@ S1 tests (C = clients):
 - **C13 No unhandled rejections** across C1–C12 under the protocol above; R13 verified by the child-process case only.
 
 S2 tests (D = data), in HOST-2 mode, using `host.dataClient()` over the installed supabase-js with `deps.fetch` a recording mock (no network), the S1 harness, and a Jest environment that provides a `WebSocket` constructor (or a test-only stub assigned to `global.WebSocket` before construction; S2-20). Each case starts counting only after construction and start-up have settled (S2-9, S2-17). **S2 harness (S2-27):** `createTestHost` passes `dataUrl`, `publishableKey` and a recording `fetch`, and a module-level test interceptor around `createClient` (jest module mock of `@supabase/supabase-js` that calls the real one) wraps the `accessToken` option and the realtime callback **before** the real SDK captures them; the `data.ts` unit seam (`createData({ core, fetch, publishableKey })` with a stub core) gives direct access to `issued` and an explicit owner switch. *Margin fixtures (S2-26):* adopt with AppState inactive and the session outside the 90 s margin, await the wrapped `INITIAL_SESSION`, then move Jest's clock inside the margin before the step under test.
-- **D1 Construction (S2-3, S2-9, S2-25, S2-26).** `dataClient()` twice → same façade, frozen, with exactly `from` and `rpc`; missing `dataUrl`/`publishableKey` → `TypeError`; HOST-1 mode → `TypeError`. `dataClient().auth.getSession` read throws (T1). With the margin fixture (clock already inside the margin): construction makes **zero** `getSession` calls, zero auth refresh requests, zero storage calls and delivers no S1 event; the bootstrap `setAuth(null)` completes and realtime's callback returned `null`.
+- **D1 Construction (S2-3, S2-9, S2-25, S2-26).** `dataClient(null)` twice → same façade; `dataClient(h)` twice → same façade, different from the `null` one; each frozen, with exactly `from` and `rpc`; missing `dataUrl`/`publishableKey` → `TypeError`; HOST-1 mode → `TypeError`. `dataClient().auth.getSession` read throws (T1). With the margin fixture (clock already inside the margin): construction makes **zero** `getSession` calls, zero auth refresh requests, zero storage calls and delivers no S1 event; the bootstrap `setAuth(null)` completes and realtime's callback returned `null`.
 - **D2 Anonymous.** No owner (`signedOut`) → `from('t').select()` dispatches once with `apikey: <key>` and `Authorization: Bearer <key>`; same in `startFailed` and `signingOut`; same for `rpc('f')` (POST).
 - **D3 Owner.** Adopted owner → `from().select()` and `rpc()` each carry the owner's access token; one `getSession` per execution; `issued` holds `{ id: owner.id, failureRev }`.
 - **D4 No retry (B1, S2-2, S2-17, S2-19).** A GET answered 503 → one token read, one REST transport call, status 503; a GET whose transport rejects → one token read, one transport call, status 0. Backstop: a request carrying `X-Retry-Count` presented to `dataFetch` → refused, zero transport.
@@ -277,8 +286,10 @@ S2 tests (D = data), in HOST-2 mode, using `host.dataClient()` over the installe
 - **D9 Transport input (S2-1, S2-18, S2-21).** Direct `host.dataFetch` calls: a `Request` object carrying a retired owner's bearer and no `init.headers` → rejected, zero transport; caller-set `Authorization: Bearer <unknown>` → rejected; `Authorization: Basic x` → rejected; no `Authorization` → dispatched, and transport receives the same `Headers` object that was checked; transport throwing synchronously → returned promise rejects with that error. A separate fixture with a custom `accessToken` callback returning `''` through the real SDK → the request has no `Authorization` and is dispatched.
 - **D10 Guard and disposal (S2-4, S2-5, S2-22, S2-33).** Inside an `onOwnershipLost` listener, inside a Proxy trap during `beginSignOut` outcome validation, and inside an injected-clock callback (`inClock > 0`, `inTransition` clear): `dataClient()` throws `host busy` with zero construction; `dataFetch` with the key → rejected `host busy`, zero transport; `accessToken` → `host busy`, no `getSession`. After `host.dispose()`: `accessToken` throws, `dataFetch` rejects for every bearer including the key, the first `dataClient()` call after disposal → `TypeError` and no client constructed; with a façade obtained before disposal: a **new** `dataClient()` call after disposal throws (no cached fast path), and the old façade's requests are refused; `issued` is empty (unit seam).
 - **D11 Shape (S2-7, S2-26).** Margin fixture; the refresh answers 200 with token fields and `expires_in` but no `user.id` → exactly one auth refresh request, `host.accessToken()` rejects `no session`, zero REST transport calls, nothing added to `issued`.
-- **D13 Arguments and supported surface (S2-24, S2-2).** Direct `host.dataFetch` with an `init` whose `method` getter accepts sign-out (variant: disposes) → rejected, zero transport; same with a `headers` iterable whose iterator does so. Source check: no non-test module calls `.retry(`.
-- **D12 No unhandled rejections** across D1–D11 and D13 (protocol of §8); D1 and D10 wait for construction to settle before the final event-loop turn.
+- **D14 Handle binding (S2-8).** A façade from `dataClient(hA)`; `beginSignOut` accepted (A's ownership ends) before a builder from it is awaited → its token lookup refuses before any `getSession` (zero storage reads), zero transport, no anonymous dispatch; variant with the builder's lookup already past (gated as D6) → refused at dispatch. `dataClient(null)` with an owner present → requests carry the key, zero `getSession`; a caller-set user bearer on it → refused.
+- **D15 Shared selector (S2-29).** **(unit)** a stub core whose `tokenOwner()` returns a non-`current` record → S2 issues to that record and `isTokenOwner` agrees; HOST-1's suite unchanged with the redefined `isTokenOwner`.
+- **D13 Arguments and supported surface (S2-24, S2-2, S2-36).** Direct `host.dataFetch` with an `init` whose `method` getter accepts sign-out (variant: disposes) → rejected, zero transport; same with a `headers` iterable whose iterator does so, and with a caller `signal` whose `aborted` getter or `addEventListener` does so; transport always receives a host-owned signal, and aborting the caller's signal aborts it; `credentials: 'omit'` is forwarded, an invalid value is rejected. Source check: no non-test module calls `.retry(`.
+- **D12 No unhandled rejections** across D1–D11 and D13–D15 (protocol of §8); D1 and D10 wait for construction to settle before the final event-loop turn.
 
 ## 9. Findings and contract notes
 
@@ -293,6 +304,7 @@ S2 tests (D = data), in HOST-2 mode, using `host.dataClient()` over the installe
 | G10(b) | First issuer wins; ids (with `failureRev`) as tombstones; refusal at issue and at dispatch | §3.5, D8 |
 | B1 / G17 | `db.retry: false` default plus `X-Retry-Count` refused at dispatch: no re-send leaves | §3.5, D4 |
 | S2-1–S2-23 | Round 2; S2-2, S2-5, S2-6, S2-8, S2-16, S2-17 reopened by review 2 and repaired in round 3 | as cited per item |
+| S2-36, and S2-8, S2-24, S2-29 reopened by the closing check | Round 4: handle-bound clients checked at lookup and dispatch (S2-8), host-owned abort signal (S2-24), shared `core.tokenOwner()` (S2-29), validated `credentials` (S2-36) | §3.5, §3.8, D13–D15 |
 | S2-24–S2-35 | Round 3: post-preparation recheck on plain values (S2-24), REST-only façade (S2-25), `.retry(true)` excluded and source-checked (S2-2), immutable issue binding (S2-6), HOST-3 handoff (S2-8, S2-16, S2-29–S2-31), test recipes (S2-26–S2-28, S2-32–S2-34) | as cited per item |
 | O-11 | No persist-failure event; flag, ticker stop and event drop only | §1, §3.3, §3.4, C4(d) |
 | S1-1–S1-30 | Repaired in round 2 (S1-2 by owner decision O-19, R13) | as cited per item |
@@ -306,6 +318,6 @@ S2 tests (D = data), in HOST-2 mode, using `host.dataClient()` over the installe
 |---|---|---|
 | H8 event bridge (S1 part of H2-AC3) | §3.4 | C6–C13 |
 | H2-AC1 Isolation (events and clients) | §3.3, §3.4 | C3(c), C4, C5, C8 |
-| H2-AC2 Token ownership (at dispatch; action/response fencing is HOST-3's, §3.8) | §3.5 | D2–D11, D13 |
+| H2-AC2 Token ownership (at dispatch; action/response fencing is HOST-3's, §3.8) | §3.5 | D2–D11, D13–D15 |
 | H2 `accessToken`, `dataFetch`, `db.retry: false` (S2 part of H2-AC3; A3 `sessionOf` is S3) | §3.5 | D1–D13 |
 | H2-AC4 No app behaviour change | §3.1 (HOST-1 mode), and the unchanged existing suites: `npm test` and `npm run test:integration` in `apps/mobile` (S1-42) | C1 (S4 adds the no-app-wiring source check) |

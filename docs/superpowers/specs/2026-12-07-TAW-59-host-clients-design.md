@@ -52,8 +52,8 @@ New modules in `apps/mobile/src/features/auth/host/`, each tested alone:
 | Module | Job | Contract | Sprint |
 |---|---|---|---|
 | `clients.ts` | The HOST-2 `Lifecycle`: per-record ticker reconcile chain, AppState, event bridge, delivery queue, `onEvent`, `sessionEventRev` | H8, H2-AC1 | S1 |
-| `data.ts` | `accessToken`, `dataFetch`, issued-bearer map, data-client factory | H2 (tokens), A3, G10(b) | S2 |
-| `session.ts` | `sessionOf`, `readSession` classification, `sessionEnded`, persist-failure recovery, `retryCleanup`, `sessionConfirmed` | H2 (session), G18, G19(a), G73 host side | S3 |
+| `data.ts` | `accessToken`, `dataFetch`, issued-bearer map, data-client factory | H2 (tokens), G10(b) | S2 |
+| `session.ts` | `sessionOf` (A3), `readSession` classification, `sessionEnded`, persist-failure recovery, `retryCleanup`, `sessionConfirmed` | H2 (session), G18, G19(a), G73 host side | S3 |
 
 **No HOST-1 module changes in S1** other than the composition in `index.ts` below (round 2's `core.busy()` is withdrawn: event delivery no longer runs on the injected clock, §3.4).
 
@@ -136,7 +136,7 @@ An `'uncertain'` ticker is normalized (stopped, then restarted if desired) by th
 
 **Isolation (H2-AC1, events half).** An entry reaches a listener only while its record is attached, not retired, token owner and not in a (new) persist failure at that invocation. Every ownership loss in this card (sign-out acceptance; `sessionEnded`, S3; disposal) detaches or retires synchronously, so a retired or leaving client delivers no event, including one queued earlier.
 
-### 3.5 Data client and access token (S2; H2-AC2, A3, G10(b), B1)
+### 3.5 Data client and access token (S2; H2-AC2, H2 tokens, G10(b), B1)
 
 **Deps.** `AuthHostDeps` gains `dataUrl?: string`, `publishableKey?: string` and `fetch?: typeof fetch` (default `globalThis.fetch`). HOST-3 passes the project URL and publishable key. These do not depend on `appState`: the data functions behave the same in HOST-1 and HOST-2 mode (they only read HOST-1 state), so no HOST-1 test observes them.
 
@@ -270,5 +270,5 @@ S2 tests (D = data), using `host.dataClient()` built over the installed supabase
 | H8 event bridge (S1 part of H2-AC3) | §3.4 | C6–C13 |
 | H2-AC1 Isolation (events and clients) | §3.3, §3.4 | C3(c), C4, C5, C8 |
 | H2-AC2 Token ownership | §3.5 | D2–D10 |
-| H2 tokens, A3 (S2 part of H2-AC3) | §3.5 | D1–D11 |
+| H2 `accessToken`, `dataFetch`, `db.retry: false` (S2 part of H2-AC3; A3 `sessionOf` is S3) | §3.5 | D1–D11 |
 | H2-AC4 No app behaviour change | §3.1 (HOST-1 mode), and the unchanged existing suites: `npm test` and `npm run test:integration` in `apps/mobile` (S1-42) | C1 (S4 adds the no-app-wiring source check) |

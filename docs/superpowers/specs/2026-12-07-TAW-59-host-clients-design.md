@@ -2,7 +2,7 @@
 
 - Implementation card: **TAW-59 = HOST-2**, scope revision 1 (proposed 2026-12-06, TAW-57 split), `LANE: Critical — auth/session`. Acceptance criteria H2-AC1–H2-AC4 (Notion, read 2026-12-07).
 - Authoring card: **TAW-62** (docs only, branch `spec/TAW-62`, local), scope revision 2 approved by the owner 2026-12-07T05:41Z. Claude authors, Codex gates. Rev 2 is a **trial of sprint authoring**: this document is written one area at a time (S1–S4), each area reviewed on its own before the next, then one full gate.
-- **Status of this revision: Sprint S4, round 3** (repairs S4 review 2, `.clh/evidence/TAW-62/s4-review-2-last.md`). The owner chose to keep and repair the refresh-token protection (2026-12-07); it is rebuilt on the auth requests' own token chain instead of storage observations. S4's closing check is by Claude Fable (owner one-off exception). S1–S3 are CLOSED; S4 corrections inside them are marked *S4 correction*.
+- **Status of this revision: All four spec sprints (S1–S4) CLOSED.** S4 closing check: Claude Fable as Codex-role reviewer, owner one-off exception, PASS on 982932b (`.clh/evidence/TAW-62/s4-check-3-last.md`); its one P2 (S4-41) applied after. Next: one full-document gate at the exact final revision. The re-check of S3 round 5 was deferred to that gate.
 - Base: `main` d39a325 (HOST-1 merged, PR #23). Packages (`apps/mobile/package-lock.json`): `@supabase/supabase-js` 2.118.0, `@supabase/auth-js` 2.118.0, `react-native` 0.88.0. "SDK n" = line n of `@supabase/auth-js/dist/main/GoTrueClient.js`.
 - **Builds on HOST-1.** HOST-1's approved spec `docs/superpowers/specs/2026-12-06-TAW-57-host-core-design.md` (blob 2e58db45, "HOST-1 §n") and its code under `apps/mobile/src/features/auth/host/` on main. This card changes no HOST-1 behaviour that an existing test observes (H2-AC4) and uses only the seams HOST-1 defined for it (HOST-1 §3.1), plus the additive core query of §3.1.
 - **Provenance.** Derived from TAW-57 spec round 4 (`docs/superpowers/specs/2026-12-05-TAW-57-design.md` @ 9f192c0, local branch `spec/TAW-58`), §§2, 3.7, 3.8, 3.9 (host side) and the host parts of §§3.11–3.12 (`sessionOf`, `sessionEventRev`, `sessionConfirmed`, `onEvent`). Findings owned (split record `.clh/evidence/TAW-58/split-drafts-TAW-57.md` §4 and HOST-1 §9): G18, G19(a), G21, G26, G64, G69, G73 (host side), G10(b). Their last texts: `.clh/evidence/TAW-58/spec-gate-{1..5}-last.md`. Also carried: the six P3 notes of the TAW-57 final review (`.clh/evidence/TAW-57/final-review-1-result.md`), dispositioned in §3.8 (S4). S1 review 1: `.clh/evidence/TAW-62/s1-review-1-last.md`.
@@ -99,7 +99,7 @@ An `'uncertain'` ticker is normalized (stopped, then restarted if desired) by th
 |---|---|
 | `adopted(r)` (start-up hand-off) | attach the event bridge (§3.4); append a reconcile |
 | `signOutAccepted(r)` (`beginSignOut`) | detach the bridge; append a reconcile (stops the ticker: `r` is no longer token owner). The view stays live (HOST-1 §3.8) |
-| `persistFailed(r)` (main-key save failed on the token owner) | `r.failureRev += 1`; append a reconcile (stops the ticker while the flag is set). No host event (O-11) |
+| `persistFailed(r)` (main-key save failed on the token owner) | `r.failureRev += 1`; append a reconcile (stops the ticker while the flag is set); if a recovery operation `r.recovery` is running with `op.fr` ≠ the new `failureRev`, settle every caller waiting on it with `'unpersisted'` at once — single flight still holds until the SDK call physically settles (S3-49, S4-41). No host event (O-11) |
 | `retired(r)` (`retire`) | detach the bridge; append a reconcile; append `dispose()`; `disposeQueued = true` |
 
 `retired` runs for every record HOST-1 retires: start-up clients before hand-off (no bridge, ticker `'stopped'`: the reconcile does nothing and `dispose()` runs once), the leaving record at `finishSignOut`, and live records at `host.dispose()`.
@@ -305,7 +305,7 @@ timed:
 finally r.recovery = null (only if still op)
 continuation (deadline checked):
   !isOwner(h)                                          → 'stale'
-  r.failureRev !== op.fr                               → 'unpersisted'   // waiting callers settle at once (S3-49)
+  r.failureRev !== op.fr                               → 'unpersisted'   // normally already settled by the persistFailed hook (§3.3, S4-41), before the SDK's ~25 s in-call retries of the refused grant end
   res has a valid session (validSessionShape), saved   → r.persistFailed = false; reconcile (§3.3); enqueue sessionConfirmed → 'recovered'   // S4-30: success needs no storage predicate
   threw, retryable, or discard                         → 'transient'
   otherwise (non-retryable error, or no/invalid session) → CHECK READ: one timed getSession under §3.6's classification,
@@ -575,6 +575,7 @@ S3 tests (E = session), HOST-2 mode, installed SDK with intercepted auth fetch p
 | S1-31–S1-47 | Repaired in round 3: delivery on the platform timer with arm IDs and a single active drain (S1-5, S1-25, S1-31, S1-32, S1-47); listener snapshot (S1-33); guarded sampling (S1-34); R13 narrowed (S1-2); test recipes (S1-13, S1-26, S1-35–S1-43); S1-44–S1-46 wording | as cited per item |
 | TAW-57 P3 ×6 | Dispositioned: 2, 3, 4, 6 fixed; 1, 5 no change, with reasons | §3.8, F4 |
 | S4-1–S4-27 | Repaired in S4 round 2; R14 accepted by the owner (O-20) | §§3.5–3.8, 4–7, F1–F6 |
+| S4-41 | Applied after the S4 closing check: the `persistFailed` hook settles waiting recovery callers `unpersisted` at once | §3.3, §3.6, E12 |
 | S4-28–S4-40 and reopened S4-2–S4-25 | Round 3: chain fence from auth traffic + raw committed-key read (S4-7, S4-8, S4-28–S4-30); composition order and `HostClientOptions.fetch` (S4-3); handoff items (S4-13, S4-16, S4-31–S4-33); wording and tests (rest) | §§3.6, 3.8, 4, 7, E11–E15, F1–F6, D13 |
 
 ## 10. Contract conformance and criteria mapping

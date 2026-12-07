@@ -2,7 +2,7 @@
 
 - Implementation card: TAW-60 (lane Critical). Authoring card: TAW-63 (lane Standard). Gate key: TAW-60.
 - Written against main `fd8a8e3`: HOST-1 (`docs/superpowers/specs/2026-12-06-TAW-57-host-core-design.md`) and HOST-2 (`docs/superpowers/specs/2026-12-07-TAW-59-host-clients-design.md`) are merged. Source text: TAW-57 round 4 (`9f192c0`, `docs/superpowers/specs/2026-12-05-TAW-57-design.md`) §§3.9 (provider side), 3.10–3.12, 3.15, 5, 6, 8.
-- **Status of this revision: sprint S1 draft** (attempt lifecycle on the host). §§3.10–3.13 and the S2/S3 rows of §§5–10 are placeholders for sprints S2 (provider, derive, remount, Retry wiring) and S3 (call sites, email hook, production wiring, scope, existing-test inventory).
+- **Status of this revision: sprint S1 round 2** (attempt lifecycle on the host; repairs S1 review 1, S1-1..S1-27). §§3.10–3.13 and the S2/S3 rows of §§5–10 are placeholders for sprints S2 (provider, derive, remount, Retry wiring) and S3 (call sites, email hook, production wiring, scope, existing-test inventory).
 - Line references are to main `fd8a8e3` unless stated. "SDK" is the installed `@supabase/auth-js` 2.118.0 (`apps/mobile/node_modules/@supabase/auth-js/dist/main/`).
 
 ## 1. Owner decisions in force
@@ -26,144 +26,160 @@
 | O-40 | Only behaviour/safety findings against the H3 criteria block a gate; test choreography and wording settle during implementation. |
 | O-42 | TAW-59 P3 notes 1, 2, 4 are hardening tasks in the plan, not spec design. |
 
+
 ## 2. Verified facts (S1)
 
-- **F1** `state.ts` 11: `HostState` already contains `'attempt'`; nothing sets it today. `core.canAdmit()` (311–319) requires `state = signedOut`, no `current`/`leaving`, no obligation, no `mustClean`, no `mustNormalize`, not disposed.
-- **F2** `state.ts` 285–297: `tokenOwner()` is `core.current` when live; `ownerHandle()`/`isOwner()` read it; handles are minted only by `makeOwner` (299–303).
-- **F3** `views.ts` 153–163 `retire()`: marks retired, clears `current`/`leaving`/`provisional` when they hold the record, drops its handle, snapshots `drain` from in-flight storage operations, calls the `retired` hook. `retireLive()` (165–170) retires `provisional`, `current`, `leaving` on dispose (`index.ts` 79).
-- **F4** `views.ts` 87–100 live `setItem`: a failed write always counts `failures.write`; it sets `persistFailed` (and calls the hook) **only if** the record is the token owner. `getItem` counts read/shape failures and sets `readSuspect` on a failed main-key read (57–85).
-- **F5** `clients.ts` 183–186 `adopted(r)`: attaches the event bridge and reconciles the ticker. Events and the ticker exist only for a record that went through `adopted`.
-- **F6** `session.ts` 264–280 `endOwner(record)`: under `core.endOwner`, sets `mustClean`, queues marker `signed-out-v1`, retires the record, sets `state = signedOut`, posts `ended:<seq>` and enqueues its cleanup (fallback on refusal). `endSession(h)` (299–322) ends whichever record is `tokenOwner()` for `h`, whatever `core.state` is.
-- **F7** `state.ts` 451–462 `claimRetry`: accepts only an `ended` outcome with `obligation: 'incomplete'`, `result: 'incomplete'` and a matching request seq; the claim binds to the retry request's seq in `commitAttach` (549–551) and is released in `applyPublication` only when **that** seq publishes (562) or by `releaseRetryClaim` on refusal.
-- **F8** `cleanup.ts`: `enqueue(tag, outcomeId)` (161–176) runs behind the queue tail without waiting for any record's in-flight storage; `reserve` + `runReserved(res, drain, …)` (178–207) waits for `prev` and the given `drain` before publishing; `fallback` (209–217) publishes `incomplete` at once. Attaching to an outcome ID that has no stored outcome is allowed (`installAttachment`, `state.ts` 533–541); the obligation then points to that ID.
-- **F9** `installGuard.ts` 41–122 marker: one FIFO for `write`, `readAfterWrites`, `classify`; `queueWrite` swallows errors; `known()` is `'unknown'` while a write is pending.
-- **F10** SDK `GoTrueClient.js` 1742–1776 `signInWithIdToken`: one `POST /token?grant_type=id_token`; on success `_saveSession` then `_notifyAllSubscribers('SIGNED_IN')`; resolves `{ data, error }`; throws only non-auth errors. It does not await `initializePromise`. `getSession()` (2415) reads the session from storage through the client's storage view.
-- **F11** SDK `GoTrueAdminApi.js` 67–86 `admin.signOut(jwt, scope)`: one `POST /logout?scope=…` with the JWT; no storage access. `startup.ts` 357–374 already revokes through a dead client (`newDeadClient`, no storage) and disposes it.
-- **F12** Today (`AuthProvider.tsx` 103, 225–250): provider sheet first, then exchange under a 15 s timer started after the sheet (`begin`); exchange error → `signed_out` + `offline`/`failed` (`temporary`: no status or ≥ 500 → `offline`); timeout before commit → `signed_out` + `provider_failed`; after commit → derive.
+- **F1** `state.ts` 11: `HostState` already contains `'attempt'`; nothing sets it today. `core.canAdmit()` (311–319) requires `state = signedOut`, no `current`/`leaving`, no obligation, no `mustClean`, no `mustNormalize`, not disposed. `selectOutcome()` (431–449) puts an obligation first, then, while `mustClean` is set, the newest `ended` outcome whose request is `pending`, else the newest outcome.
+- **F2** `state.ts` 285–303: `tokenOwner()` is `core.current` when live; `ownerHandle()`/`isOwner()` read it; handles are minted only by `makeOwner`.
+- **F3** `views.ts` 153–163 `retire()`: marks retired, clears `current`/`leaving`/`provisional` when they hold the record, drops its handle, snapshots `drain` from in-flight storage operations, calls the `retired` hook. `retireLive()` (165–170) runs as the first dispose hook (`index.ts` 79).
+- **F4** `views.ts` 57–100: the live view counts read/shape failures and sets `readSuspect` on a failed **main-key** read; a failed write counts `failures.write`, and a failed **main-key** write sets `persistFailed` (and calls the hook) only if the record is the token owner; a retired record's view ignores writes (88) and returns `null` for reads.
+- **F5** `clients.ts` 143–165, 183–186: `adopted(r)` attaches the event bridge and reconciles the ticker. The bridge increments `sessionEventRev` synchronously inside the SDK callback for every owner event except `INITIAL_SESSION` (153). Events and the ticker exist only for a record that went through `adopted`.
+- **F6** `session.ts` 264–280 `endOwner(record)`: under `core.endOwner`, sets `mustClean`, queues marker `signed-out-v1`, retires the record, sets `state = signedOut`, posts `ended:<seq>` and enqueues its cleanup (fallback on refusal). `endSession(h)` (299–322) ends whichever record is `tokenOwner()` for `h`, whatever `core.state` is. `retryCleanup` (324–331) checks only disposal, busy and `claimRetry`.
+- **F7** `state.ts` 451–462, 549–551, 561–562: `claimRetry` accepts only an `ended` outcome with `obligation: 'incomplete'`, `result: 'incomplete'` and a matching request seq; the claim binds to the Retry request's seq in `commitAttach` and is released only when **that** seq publishes, or by `releaseRetryClaim` on refusal. A clean completion of an earlier request can reopen admission while a bound Retry is still pending (`src/__tests__/auth/host/session.test.ts` 826–857).
+- **F8** `cleanup.ts`: `enqueue(tag, outcomeId)` (161–176) runs behind the queue tail; `reserve` + `runReserved(res, drain, …)` (178–207) runs the deletes and checks after `prev`, then waits for `drain` before its completion publication (its deadline publication can come first); `fallback` (209–217) publishes `incomplete` at once, then runs the direct deletes after `prev` and `drain`. Forwarded writes of a retired record reach the raw adapter FIFO before the cleanup's deletes (`secureStorage.ts` 20–26). Attaching to an outcome ID with no stored outcome is allowed (`state.ts` 533–541).
+- **F9** `installGuard.ts` 41–122 marker: one FIFO for `write`, `readAfterWrites`, `classify`; `write` rejects with `submitted: true` when the file write started (the bytes may have changed); `queueWrite` swallows errors; `known()` is `'unknown'` while a write is pending.
+- **F10** SDK `GoTrueClient.js` 1742–1776 `signInWithIdToken`: one `POST /token?grant_type=id_token`; on success `_saveSession` then `_notifyAllSubscribers('SIGNED_IN')`; resolves `{ data, error }`; an incomplete response resolves `AuthInvalidTokenResponseError` (status 500, `lib/errors.js` 129–139); throws only non-auth errors. `getSession()` (2415–2427, 2513–2575) loads through storage and **can refresh** a token inside the refresh margin, saving a new one — so it is not a pure readback. `initialize()` (347–378) reads storage.
+- **F11** SDK `GoTrueAdminApi.js` 67–86 `admin.signOut(jwt, scope)`: one `POST /logout?scope=…`; no storage. `startup.ts` 357–374 revokes through a dead client (`newDeadClient`, no storage) and disposes it.
+- **F12** Today (`AuthProvider.tsx` 103, 225–250): sheet first, then the exchange under a 15 s timer started after the sheet; an exchange error with no status or status ≥ 500 → `signed_out` + `offline`; any other exchange failure (a definitive rejection, no session) and the timeout → `signed_out` + `provider_failed`; sheet results `cancelled`, `unavailable`, `offline` keep their notice; after the exchange → derive. A successful account query with no row → `account_provision_error` with notice `null` (140–147).
 
 ## 3. Design
 
 ### 3.1 Units and changes to merged code (S1)
 
-New module `features/auth/host/attempt.ts` (attempt lifecycle), composed in `index.ts` in HOST-2 mode only (HOST-1 mode keeps no attempt API; nothing in the app uses HOST-1 mode after the switch-over). Changes to merged code, each required by this section:
+New module `features/auth/host/attempt.ts`, composed in `index.ts` in HOST-2 mode only (HOST-1 mode has no attempt API). Changes to merged code:
 
 | File | Change |
 |---|---|
-| `state.ts` | `core.attempt: AttemptSlot \| null` (§3.2); `Snapshot` gains `attempt: Readonly<{ id: string; phase: Phase; notice: Notice }> \| null`, built from the slot; `claimRetry` also accepts `kind: 'abandon'` (HOST-2 §3.8 item 8); the Retry-claim release rule (§3.7). |
-| `views.ts` | `retire(core, r)`: if `core.attempt?.record === r`, clear the slot (`core.attempt = null`). `retireLive` also retires `core.attempt?.record`. An attempt timer still armed after the slot is gone finds no slot with its `id` and does nothing; the attempt module clears it whenever it ends the slot itself. |
-| `index.ts` | compose `attempt.ts` after `session`; add its members to the frozen host (§3.12 lists them). |
+| `state.ts` | `core.attempt: { id; phase; notice } \| null` (the snapshot-visible part of the slot, §3.2); `Snapshot` gains `attempt` built from it; `canAdmit()` also requires no Retry claim (§3.7); `selectOutcome()`'s pending-end rule also selects `abandon` (§3.6); `claimRetry` also accepts `abandon`; the Retry-claim release rule (§3.7); `core.retryPending()` (claim held). |
+| `views.ts` | `retire(core, r)`: if `r` is the attempt's record, call the attempt module's `onRecordRetired(r)` (§3.9). |
+| `session.ts` | `retryCleanup` is refused while `core.attempt !== null` (§3.7). |
+| `index.ts` | compose `attempt.ts` after `session`, register its dispose finalizer (§3.9), add its members to the frozen host. |
 
-Nothing else in HOST-1 or HOST-2 code changes in S1.
+### 3.2 Attempt slot, phases and fences
 
-### 3.2 Attempt slot, phases and the snapshot
+The attempt module keeps one module-local slot reference `active` (it does not rely on `core.attempt` for its own bookkeeping, so a `retire()` or a dispose hook order cannot lose it). Slot: `{ id, phase, record, deadline, timers, derive, promoteFrom, exchangeToken, abandoned, revoked, outcomeId, notice, settle }`.
 
-`AttemptSlot = { id, phase, record, deadline, timer, deriveSeq, derive, exchangeToken, abandoned, revoked, outcomeId, notice }`.
+- **Identifiers (S1-26).** At admission `n = ++core.nextSeq`; `id = 'attempt:' + n`, `outcomeId = 'abandon:' + n`. A sheet failure uses `'abandon:' + (++core.nextSeq)`. One allocator, so no two outcomes share an ID. The `abandon:` prefix is refused for external outcome input (HOST-2 P3 note 2).
+- **Phases:** `preparing` → `exchanging` → `provisioning` → `promoting` ⇄ (`provisioning` or `held`). Only `preparing` and `exchanging` can abandon (§3.6). The attempt ends by abandonment, by promotion (§3.5), when its record is retired (an `endSession` on the owner), or by disposal; in no other way.
+- **Record:** `null` until §3.3 step 5. Before `provisioning` it is **not** the token owner (`core.current` stays `null`, no handle, no bridge, no ticker; F2, F5). From hand-off on it is `core.current` with a handle.
+- **Snapshot:** `core.state = 'attempt'` for the slot's whole life. `snapshot().attempt = { id, phase, notice }`; `notice` is set only in `held` (`'failed'`, `'offline'` or `null`). Every snapshot-visible change is one `core.commit`; private bookkeeping (`exchangeToken`, `revoked`, timers) is not committed and publishes nothing (S1-27).
 
-- `id`: `'attempt:' + n` (host counter). `outcomeId`: `'abandon:' + n`, reserved at admission (the `abandon:` prefix is refused for external outcome input, HOST-2 P3 note 2).
-- `phase`: `preparing` → `exchanging` → `provisioning` → (`promoting` ↔ `held`). Only `preparing` and `exchanging` can abandon (§3.6). The attempt ends by abandonment, by promotion (§3.5), by its record's retirement (an `endSession` on the owner, or dispose), and in no other way.
-- `record`: the attempt's own client record, `null` until §3.3 step 5. Before `provisioning` it is **not** the token owner (`core.current` stays `null`, no handle, no bridge, no ticker, F2, F5). From `provisioning` on it is `core.current` with a handle (§3.4).
-- `core.state = 'attempt'` for the whole slot lifetime; the snapshot's `attempt` field exposes `{ id, phase, notice }` (`notice` is set only in `held`: `'failed'` or `'offline'`). Every slot change is one `core.commit`, so subscribers see each phase.
+**Fence (S1-2).** `fence(slot, phase, record?, seq?)` is true only if `!core.disposed`, `active === slot`, `slot.phase === phase`, the given record is `slot.record` and not retired, and the given derive seq is `slot.derive.seq`. It is evaluated (a) after every `await`, (b) **after every `core.commit` returns** (subscribers can call `abandon`, `endSession` or `dispose` during its delivery), and (c) immediately before every SDK call, marker operation or cleanup submission. A false fence ends the operation as in §3.2 "Settlement". The admission deadline is **not** part of the fence: it is checked only where a *result* of initial work is accepted (§3.3 steps 3–7 and hand-off), so the timer's own transition at expiry is always allowed (G81, S1-5).
 
-**Owner check.** `live(id, phase)` is true only if `!core.disposed`, `core.attempt?.id === id`, `core.attempt.phase === phase`, and, while `phase` is `preparing`, `exchanging` or `provisioning`, `clock.now() < slot.deadline` (G81: the admission deadline bounds initial work only). Every continuation re-checks it after each `await` and before each state change; a false check returns `'stale'` and changes nothing.
+**Re-entry (S1-3).** Every new public mutator refuses while `core.inTransition` or `core.inClock > 0` (`beginAttempt` → `null`; `beginDerive` → `null`; `promote` → `'stale'`; `hold`, `abandon`, `invalidateDerive`, `noteSignInFailure` → no-op). During a delivery round (`core.inRound()`): `beginAttempt`, `beginDerive`, `promote` and `noteSignInFailure` refuse the same way (the provider calls them from async continuations, never from a subscriber); `abandon`, `hold` and `invalidateDerive` are deferred with `core.defer` and re-validated (fence) when they run. The attempt timer defers the same way.
+
+**Settlement (S1-4).** Each public operation returns a promise that settles **exactly once** and never rejects: `beginAttempt`'s `result` (§3.3) settles on hand-off, on abandonment (any cause, including the deadline) with `{ kind: 'abandoned', notice }`, and on disposal with `{ kind: 'stale' }`; `promote` settles at commit, failure, deadline, invalidation, record retirement or disposal. Settlement detaches the operation: late physical work (a held marker write, initialize, grant or readback) keeps running but its continuation finds the fence false and does nothing, except the token observer (§3.6), which only records the token for revocation.
 
 ### 3.3 Admission and initial work (H7, G6, HG62, HG63)
 
-The provider runs `providers.google()` first, as today; no host state exists while the sheet is open (O-8). Pre-admission failure: §3.6.
+The provider runs `providers.google()` first, as today; no host state exists while the sheet is open (O-8).
 
-1. **Admission**, synchronous: `host.beginAttempt()` returns `null` (provider shows today's busy path) unless `core.canAdmit()` and the host is not in a transition, round or clock call. Otherwise one commit: slot `{ phase: 'preparing', deadline: now + 15 000, deriveSeq: 0 }`, `state = 'attempt'`; arm the attempt timer (§3.8). Returns `id`.
-2. `host.exchange(id, { token, nonce })` → `Promise<{ kind: 'provisioning'; handle } | { kind: 'abandoned'; notice } | { kind: 'stale' }>` runs steps 3–7. It never rejects; an unexpected throw abandons with `failed`.
-3. **Marker first (HG63).** If `marker.known() !== 'notVerified'`, `await marker.write('signed-out-v1')`. Rejection → abandon (`failed`). So a restart during or after the exchange takes the start-up cleaning path; no uncommitted attempt is ever adopted.
-4. **Pre-clear (HOST-2 §3.8 item 3).** `req = queue.enqueue({ kind: 'preclear', attempt: id }, slot.outcomeId)`; it runs behind any pending cleanup (F8). Enqueue refusal, or a result other than `clean` → abandon (`failed`).
-5. **Create.** `r = newRecord(...)`; set `slot.record = r` synchronously (dispose and abandonment now retire it); `live` check; `await r.client.initialize()`; `live` check.
-6. **Exchange.** One commit: `phase = 'exchanging'`. `base = failuresOf(r)`. `p = r.client.signInWithIdToken({ provider: 'google', token, nonce })`. Attach once: `p.then(res => { if (res.data?.session) noteExchangeToken(slot, res.data.session.access_token) }, noop)` (§3.6). Await `p`:
-   - `error` → abandon (`offline` if the error has no status or status ≥ 500, else `failed`; F12); thrown → abandon (`offline`); no session → abandon (`failed`).
-7. **Readback and hand-off (HG62).** `s = await r.client.getSession()` (F10: reads storage through `r`'s view). Hand-off only if `live(id, 'exchanging')`, `s.data.session?.access_token === exchangeToken`, no error, and `changed(r, base, op)` is false for `read`, `shape`, `write` and `remove`. Otherwise abandon (`failed`). Hand-off is one `core.commit`: `phase = 'provisioning'`, `core.current = r`, `h = core.makeOwner(r)`, `core.callHook('adopted', r)` (bridge, ticker; HOST-2 §3.8 item 2). Return `{ kind: 'provisioning', handle: h }`.
+1. **Admission (single flight, S1-1).** `host.beginAttempt({ token, nonce })` → `{ id, result: Promise<AttemptResult> } | null`, synchronous. Refused (`null`, provider shows today's busy path) unless `core.canAdmit()` and §3.2's re-entry rule allows it. Otherwise: arm the attempt timer **first** through `core.callClock` (a throwing `setTimeout` refuses admission with nothing changed, S1-18); then one commit: slot `{ phase: 'preparing', deadline: now + 15 000 }`, `active = slot`, `core.attempt` and `state = 'attempt'`. Then fence (b). The initial work (steps 2–7) starts inside this call and is the only exchange this slot ever runs; there is no separate `exchange(id)` entry. `AttemptResult = { kind: 'provisioning'; handle } | { kind: 'abandoned'; notice } | { kind: 'stale' }`.
+2. Steps 3–7 run as one async continuation. An unexpected throw anywhere abandons with `provider_failed`.
+3. **Marker first (HG63).** If `marker.known() !== 'notVerified'`: fence (c), `await marker.write('signed-out-v1')`. Rejection → abandon (`provider_failed`). So a restart during or after the exchange reads a non-`verified-v1` marker unless the write itself failed — and a failed write abandons before any exchange.
+4. **Pre-clear (HOST-2 §3.8 item 3).** Fence (c); `req = queue.enqueue({ kind: 'preclear', attempt: id }, slot.outcomeId)`; it runs behind any pending cleanup (F8). Enqueue refusal, or a result other than `clean` → abandon (`provider_failed`; the cleanup's own obligation, if any, adds `failed` + Retry, §3.7).
+5. **Create.** Fence (c); `r = newRecord(...)`; `slot.record = r` synchronously (dispose and abandonment now retire it); `base = failuresOf(r)` (S1-20: the baseline is taken **before** initialization); `res = await r.client.initialize()`; `res.error` → abandon (`provider_failed`).
+6. **Exchange.** One commit: `phase = 'exchanging'`; fence (b) and (c). `p = r.client.signInWithIdToken({ provider: 'google', token, nonce })`. The token observer is attached once, synchronously: `p.then(res => { if (res?.data?.session) noteExchangeToken(slot, res.data.session.access_token) }, noop)` (§3.6). Await `p`:
+   - `error` with no status or status ≥ 500 → abandon (`offline`); any other `error`, or no session → abandon (`provider_failed`); thrown → abandon (`offline` if it carries no status or status ≥ 500, else `provider_failed`). This is today's mapping (F12, S1-13).
+7. **Readback and hand-off (HG62, S1-15).** Fence (c); `raw = await r.view.getItem(storageKey)` — the record's own storage view, **not** SDK `getSession()` (which can refresh, F10). Hand-off only if fence (a) holds, `clock.now() < slot.deadline`, `raw` parses and passes Shape (`validSessionShape`), its `access_token === slot.exchangeToken`, and `changed(r, base, op)` is false for `read`, `shape`, `write` and `remove`. Otherwise abandon (`provider_failed`). Hand-off is one commit: `phase = 'provisioning'`, `core.current = r`, `h = core.makeOwner(r)`, `core.callHook('adopted', r)` (bridge, ticker; HOST-2 §3.8 item 2). After it returns, fence (b) with `phase = 'provisioning'`; then settle `result` with `{ kind: 'provisioning', handle: h }`.
 
-After hand-off a failed save of `r` sets `persistFailed` (F4) and HOST-2's persist-failure handling applies; the provider then ends the session (O-35, §3.11).
+After hand-off a failed main-key save of `r` sets `persistFailed` (F4); HOST-2's handling applies and the provider ends the session (O-35; §3.4 status rule).
 
 ### 3.4 Provisioning, derive fencing and hold (G23, B3)
 
-The provider derives with `h` through HOST-2 (`readSession(h, 'derive')`, `dataClient(h)`); the attempt adds only fencing:
+The provider derives with `h` through HOST-2 (`readSession(h, 'derive', { deadline })`, `dataClient(h)`); the attempt adds fencing only.
 
-- `host.beginDerive(id)` → `{ seq, deadline } | null`: allowed in `provisioning` and `held` (`live`); increments `slot.deriveSeq`; `deadline = now + 15 000`, and in `provisioning` `min(deadline, slot.deadline)`. The phase does not change: a held Retry derive stays `held` with its own deadline (G81).
-- `host.hold(id, seq, notice)`: if `seq === slot.deriveSeq` and the phase is `provisioning`, `promoting` or `held` → one commit: `phase = 'held'`, `slot.notice = notice` (`'failed'` or `'offline'`), `deriveSeq += 1`. Else no-op. The provider calls it when a derive ends in `account_provision_error` (row error, read error, timeout).
-- `held` keeps `r` as token owner: Retry starts a new derive (`beginDerive`); the marker stays `signed-out-v1`, so a restart in `held` cleans storage and the user signs in again (B3).
-- A stale derive (its `seq` no longer equals `slot.deriveSeq`) changes nothing: it never promotes, holds or abandons.
-- In `provisioning`/`promoting`/`held` nothing abandons. The attempt ends by promotion, or by `endSession(h)` (O-35 or a `ended` read), which retires `r` and so clears the slot (§3.1, F6).
+- `host.beginDerive(id)` → `{ seq, deadline } | null`: allowed in `provisioning` and `held` (fence, re-entry rule). `seq = ++slot.derive.seq`; `deadline = now + 15 000`, and in `provisioning` `min(…, slot.deadline)`; `slot.derive = { seq, deadline }`. The phase does not change: a held Retry derive stays `held` with its own deadline (G81). The provider must pass this absolute deadline to `readSession`, to the `accounts` query's abort, to any confirming `endSession` and to `promote` (S1-6; HOST-2 HG37).
+- `host.invalidateDerive(id)` (S1-7): allowed in `provisioning`, `promoting`, `held`. Increments `slot.derive.seq` with no new deadline (no derive is live afterwards). In `promoting` it also returns the phase to `promoteFrom` (one commit) and settles the pending promotion `'stale'`. The provider calls it on unmount and on revision change in these phases; a remounted provider then calls `beginDerive` (O-37).
+- `host.hold(id, seq, notice)`, `notice ∈ { 'failed', 'offline', null }` (S1-14: `null` for a successful query with no `accounts` row, as today): if `seq === slot.derive.seq` and the phase is `provisioning` or `held` → one commit: `phase = 'held'`, `slot.notice = notice`, `slot.derive.seq += 1`. Else no-op.
+- **Timer at expiry (S1-5).** When the attempt deadline fires (§3.8) and the slot is still `active` in `provisioning`, the timer does `hold(id, slot.derive.seq, 'failed')` directly; the deadline is not re-checked, so the slot always leaves `provisioning`.
+- `held` keeps `r` as token owner: Retry starts a new derive (`beginDerive`); the marker is not `verified-v1` (§3.3 step 3), so a restart in `held` cleans storage and the user signs in again (B3).
+- A stale derive (seq ≠ `slot.derive.seq`) changes nothing: it never promotes or holds, and nothing abandons in these phases.
+- **Status rule for the caller (S1-10, O-35).** At the completion or refusal of every derive read, data request and promotion, the provider samples `sessionStatus(h)`; on `'unpersisted'` it calls `endSession(h)` (with the derive's deadline) and nothing else. `promote` also returns `'unpersisted'` explicitly (§3.5). An `endSession` that ends the owner retires `r`, which ends the slot (§3.9).
 
-### 3.5 Promotion (G66, HG74, HG101, B7 as O-36)
+### 3.5 Promotion (G66, HG33, HG74, HG101, B7 as O-36)
 
-`host.promote(id, seq)` → `Promise<'committed' | 'failed' | 'stale'>`, called by the provider when a live derive reaches `ready_to_browse` or `needs_profile`, **before** publishing it (HG33, HG74):
+`host.promote(id, seq, rev)` → `Promise<'committed' | 'failed' | 'rederive' | 'unpersisted' | 'stale'>`, called when a live derive reaches `ready_to_browse` or `needs_profile`, **before** the route is published. `rev` is the `rev` of the derive's `readSession` result (the session evidence the derive used, S1-9).
 
-1. Synchronously: requires `seq === slot.deriveSeq`, phase `provisioning` or `held`, `isOwner(h)`, `sessionStatus(h) === 'ok'`; else `'stale'`. One commit: `phase = 'promoting'`. The derive's deadline (from `beginDerive`) bounds the rest.
-2. `await marker.write('verified-v1')` (verdict ignored), then `bytes = await marker.readAfterWrites()` — the same FIFO, so the read sees the write's physical result (HG101).
-3. At settlement, or at the derive deadline, whichever first (timer through `callClock`; the later one is inert):
-   - still `live(id, 'promoting')`, `seq === slot.deriveSeq`, `sessionStatus(h) === 'ok'`, before the deadline, and `bytes === 'verified-v1'` → one commit: `state = 'signedIn'`, `core.attempt = null` (clear the timer), `core.current` and its handle, bridge, ticker and data bindings **unchanged** (no new handle, no second `adopted` call; HOST-2 HG21). Return `'committed'`; only now may the provider publish the route.
-   - slot no longer this attempt or `seq` changed → `'stale'` (nothing changes; a late write is ignored, O-36).
-   - otherwise (write or read rejected, other bytes, deadline) → `hold(id, seq, 'failed')`; return `'failed'`. The user sees `account_provision_error` + `failed` + Retry; Retry derives again and promotes again.
-4. A late `verified-v1` that lands after `'failed'` changes nothing in this process. A restart follows the disk (H3-AC1, B3): `verified-v1` adopts the user's own saved session; anything else cleans.
+1. **Entry, synchronous.** Re-entry rule; `seq === slot.derive.seq`; phase `provisioning` or `held`; `isOwner(h)` for the slot's handle; `clock.now() < slot.derive.deadline` (S1-6). Else `'stale'`. `sessionStatus(h) === 'unpersisted'` → `'unpersisted'`. `clients.sessionEventRev() !== rev` → `'rederive'` (an owner event arrived since the read; today such an event re-derives). Arm the promotion timer at `slot.derive.deadline` first (a throwing `setTimeout` → `'failed'` via `hold(id, seq, 'failed')`, no marker I/O, S1-18). One commit: `promoteFrom = phase`, `phase = 'promoting'`; fence (b).
+2. **Write, then the ordered read, whatever the write verdict (S1-8, HG101).** Fence (c); `try { await marker.write('verified-v1') } catch {}`; fence (a) and `clock.now() < deadline`; `bytes = await marker.readAfterWrites()` (same FIFO, so it reads the physical result, F9); a rejected read → `bytes = null`.
+3. **Settle** at the read's completion or at the deadline, whichever comes first (the later one is inert):
+   - fence (a) false (slot gone, record retired, phase or seq changed) → `'stale'`, nothing changes; a late write is ignored (O-36);
+   - `sessionStatus(h) === 'unpersisted'` → phase back to `promoteFrom` (one commit), `'unpersisted'`;
+   - `clients.sessionEventRev() !== rev` → phase back to `promoteFrom`, `'rederive'`;
+   - before the deadline and `bytes === 'verified-v1'` → one commit: `state = 'signedIn'`, `core.attempt = null`, `active = null`, timers cleared; `core.current`, its handle, bridge, ticker and data bindings **unchanged** (no new handle, no second `adopted`; HOST-2 HG21). After the commit returns, fence (b) on the record: if it was retired meanwhile, `'stale'`; else `'committed'`.
+   - otherwise (other bytes, rejected read, deadline) → `hold(id, seq, 'failed')`, `'failed'`: `account_provision_error` + `failed` + Retry; Retry derives and promotes again.
+4. The provider publishes the route only after `'committed'` and only if, at that moment, `isOwner(h)`, `sessionStatus(h) === 'ok'` and its own invocation is current (HOST-2 HG33; §3.10).
 
-There is no `committing`, `commitFailed` or `commitRev` state: the attempt is not `signedIn` until the marker is confirmed.
+There is no `committing`, `commitFailed` or `commitRev`: the app is not `signedIn` until the marker is confirmed. A `verified-v1` that lands after `'failed'` changes nothing in this process; a restart follows the physical marker (§4).
 
 ### 3.6 Abandonment and revocation (G24, B6, HG86, G78)
 
-`abandon(id, notice)` — internal, and `host.abandon(id, notice)` for the provider (unmount or revision change while `preparing`/`exchanging`, notice `null`). Allowed only in `preparing` or `exchanging` (any `live` deadline state, including at or after the deadline: the timer's own abandon is authorized, G81). Idempotent: one transition, later calls no-op.
+`abandon(id, notice)` — internal, and `host.abandon(id, notice)` for the provider (unmount or revision change while `preparing`/`exchanging`, `notice = null`). Allowed only while `active === slot` in `preparing` or `exchanging`, at any time (the timer's abandon at expiry is allowed, G81). Idempotent.
 
-One `core.commit`:
-1. `slot.abandoned = true`; if `slot.record`, `retire(core, r)` (no ownership loss: `r` was never owner).
-2. `core.attempt = null` (timer cleared), `state = 'signedOut'`.
+One commit (`core.commit`):
+1. `slot.abandoned = true`; `active = null`, `core.attempt = null`, timers cleared; if `slot.record`, `retire(core, r)` (never owner: no ownership loss).
+2. `state = 'signedOut'`; `core.mustClean ??= { since: core.nextSeq }` (S1-11: admission stays closed until a later cleanup publishes clean).
 3. `seq = ++core.nextSeq`; `core.post({ id: slot.outcomeId, kind: 'abandon', seq, notice, canRetry: false })`.
-4. Cleanup: `res = queue.reserve({ kind: 'abandon', attempt: id }, slot.outcomeId)`; `queue.runReserved(res, r?.drain ?? null, noop)`; on throw `queue.fallback(res, r?.drain ?? null, noop)` (as HOST-1's sign-out run; the cleanup waits for `r`'s in-flight storage, F8).
-5. If `slot.exchangeToken` is set, revoke (below).
+4. Cleanup: `res = queue.reserve({ kind: 'abandon', attempt: id }, slot.outcomeId)`; `queue.runReserved(res, r?.drain ?? null, noop)`; on throw `queue.fallback(res, r?.drain ?? null, noop)` (as HOST-1's sign-out run; F8: the deletes run after `prev`; the completion publication waits for `r.drain`; a deadline publication can come earlier; the fallback publishes `incomplete` at once).
+5. Settle `result` with `{ kind: 'abandoned', notice }`; if `slot.exchangeToken` is set, revoke.
 
-**Revocation, either order (HG86).** `noteExchangeToken(slot, t)` sets `slot.exchangeToken = t` and revokes if `slot.abandoned`. Revocation runs at most once per slot (`slot.revoked`): a dead client (`newDeadClient`, no storage, F11) sends `admin.signOut(t, 'local')`; every error is caught; the dead client is disposed in `finally`. It has no storage effect and does not wait for anything. A hand-off attempt never revokes.
+**Selection (S1-11).** `selectOutcome()`'s pending-end rule (F1) also selects an `abandon` outcome whose request is `pending` while `mustClean` is set, so a later `noteSignInFailure` or `postOutcome` cannot hide it; the obligation branch still comes first. The provider shows `checking` while it is selected and pending (§3.10).
 
-**Pre-admission failure (G78).** `host.noteSignInFailure(notice)`: allowed only while `state === 'signedOut'` and not in a transition; posts `{ id: 'abandon:' + n, kind: 'abandon', seq, notice, canRetry: false, result: 'clean' }` with no request. It supersedes an earlier outcome as the newest (a dominating obligation keeps precedence, F7/`selectOutcome`). The provider calls it for `cancelled`, `unavailable`, `offline`, `provider_failed` from the sheet.
+**Revocation, either order (HG86).** `noteExchangeToken(slot, t)` records `t` and revokes if `slot.abandoned`. Revocation runs at most once per slot (`slot.revoked`): a dead client (`newDeadClient`, no storage, F11) sends `admin.signOut(t, 'local')`; every error is caught; the dead client is disposed in `finally`. No storage effect, nothing waits for it. A slot that handed off never revokes.
 
-**Late continuations.** After abandonment a late `initialize`, exchange or readback fails `live` and stops; it cannot claim the slot, change a phase or enqueue. The retired record's view ignores later writes (`views.ts` 88) and delivers no events (never adopted). A hung `p` holds nothing: the next admission does not wait for it; its later session is revoked by the rule above.
+**Pre-admission failure (G78).** `host.noteSignInFailure(notice)`: allowed only while `state === 'signedOut'` (and the re-entry rule); posts `{ id: 'abandon:' + (++core.nextSeq), kind: 'abandon', seq, notice, canRetry: false, result: 'clean' }` with no request. It becomes the newest outcome; an obligation or a pending selected cleanup keeps precedence. **Caller precondition (S1-19):** the provider calls it only from the current, mounted sheet invocation (its own invocation token, §3.10); a sheet that settles after unmount or a revision change is ignored by the provider.
+
+**Late continuations.** After abandonment, any late `initialize`, grant or readback finds the fence false and stops; it cannot claim a slot, change a phase or enqueue. The retired record's view ignores later writes and returns no session (F4); it never had a bridge. A hung grant holds nothing; its session is revoked when it arrives.
 
 ### 3.7 Cleanup outcomes and the Retry claim (G65 host side, TAW-59 final review finding 3)
 
-- An abandonment's cleanup is attached to `abandon:<n>`; a pre-clear request is attached to the same ID before the outcome exists (F8). A pre-clear `incomplete` always abandons, whose own cleanup (higher seq) then decides the obligation.
-- `claimRetry` accepts `kind ∈ { ended, abandon }` with the same other conditions; `retryCleanup` is unchanged.
-- **Release rule (finding 3).** `applyPublication(seq, …)` releases a bound claim when `seq >= retryClaim.seq` (today: only `===`). A publication at or above the claimed seq means the claimed request can no longer publish first (`canPublish`, `state.ts` 556–559), so the claim cannot be honoured; keeping it would block every later Retry. Safety: a claim is taken only against the live selection (F7), so releasing it cannot allow a second Retry on a superseded outcome. Reachability: in HOST-3 a higher seq can publish while a claim is held only if a new cleanup is enqueued meanwhile; admission is closed while an obligation exists (F1) and `endSession` needs an owner, so no HOST-3 path creates it today. The rule makes the claim safe if one is added later.
+- Abandonment cleanup is attached to `abandon:<n>`; a pre-clear request is attached to the same ID before the outcome exists (F8). A pre-clear that is not `clean` always abandons, and the abandonment's own cleanup (higher seq) then decides the obligation.
+- `claimRetry` accepts `kind ∈ { ended, abandon }`, other conditions unchanged.
+- **Mutual exclusion (S1-12).** `canAdmit()` also requires `!core.retryPending()` (no Retry claim held), and `retryCleanup` is refused while `core.attempt !== null`. So a cleanup Retry and an attempt's pre-clear, exchange and hand-off never overlap on the shared keys.
+- **Release rule (finding 3, S1-22).** In `applyPublication(seq, …)`: `if (retryClaim !== null && retryClaim.seq !== null && seq >= retryClaim.seq) retryClaim = null` (today: only `===`). A publication at or above the claimed seq means the claimed request can no longer publish first (`canPublish`, `state.ts` 556–559); keeping the claim would block every later Retry. Safety: a claim is taken only against the live selection (F7), so the release cannot enable a Retry on a superseded outcome. Reachability: before this card, an older clean completion could reopen admission while a Retry was bound (F7), and an abandonment's fallback could then publish a higher seq; the mutual-exclusion rule above closes that path, and the release rule makes the claim safe if a path is added later.
 
 ### 3.8 Deadlines (attempt part of H10)
 
 | Deadline | Value | Bounds | On expiry |
 |---|---|---|---|
-| attempt deadline | 15 s from admission | `preparing`, `exchanging`, `provisioning` | `preparing`/`exchanging` → abandon (`provider_failed`, F12); `provisioning` → `hold(id, slot.deriveSeq, 'failed')` |
-| derive deadline | 15 s from `beginDerive` (capped by the attempt deadline in `provisioning`) | a derive in `provisioning`/`held`, and its promotion | derive: the provider's `account_provision_error` mapping (S2); promotion: `failed` → `held` |
+| attempt deadline | 15 s from admission | accepting results of `preparing`, `exchanging`, `provisioning` work | timer: `preparing`/`exchanging` → abandon (`provider_failed`, F12); `provisioning` → `hold(id, seq, 'failed')` (§3.4) |
+| derive deadline | 15 s from `beginDerive` (capped by the attempt deadline in `provisioning`) | the derive's read, query, confirming end and promotion | derive: the provider's `account_provision_error` mapping (§3.10); promotion: `hold(…, 'failed')` |
 | Google sheet | none | before admission | none (O-8, TAW-54) |
 
-The attempt timer is armed through `core.callClock` at admission and cleared when the slot ends. It never fires a transition inside a round: its callback checks `core.inRound()` and defers (`core.defer`).
+Timers are armed through `core.callClock` **before** the state that needs them is committed (§3.3 step 1, §3.5 step 1); an arm failure refuses with nothing changed. Timer callbacks fence and defer during rounds (§3.2).
 
-### 3.9 Disposal
+### 3.9 Ending the slot by retirement or disposal (S1-16, S1-17)
 
-`dispose()` retires the attempt record through `retireLive` (§3.1), which clears the slot; the timer is cleared by an `onDispose` hook. Every pending `exchange`/`promote` continuation then resolves `'stale'`. No outcome is posted and nothing is enqueued after disposal.
+- `onRecordRetired(r)` (called from `retire()`): if `active?.record === r` and the phase is `provisioning`, `promoting` or `held` (an `endSession` on the owner, F6), set `active = null`, `core.attempt = null` inside the same transition (no separate commit; `endOwner`'s commit carries it), clear timers, settle a pending promotion `'stale'`. In `preparing`/`exchanging`, only `abandon` and disposal retire the record, and both clear the slot themselves.
+- **Dispose finalizer**, registered by the attempt module with `core.onDispose`: always runs (also for a record-less `preparing` slot); clears every timer of `active`; if the slot had not handed off, sets `slot.abandoned = true` so that a token known now or arriving later is revoked through a dead client (no storage, no raw adapter); settles every pending operation (`{ kind: 'stale' }` / `'stale'`); sets `active = null`. It posts no outcome and enqueues nothing. The record itself is retired by `retireLive` (which also retires `active.record` if present). The last committed snapshot is what `snapshot()` returns after disposal (HOST-1 O-13, unchanged).
 
 ### 3.10 Provider integration and derive disposition — *S2 placeholder*
 
+Inputs from S1: the invocation token rule for `beginAttempt`/`noteSignInFailure` (§3.6); passing the derive deadline through read, query, end and promotion (§3.4); the status rule (§3.4); publishing only after `'committed'` with the HG33 check (§3.5); `'rederive'` → start a new derive; `checking` while a selected `abandon` cleanup is pending.
+
 ### 3.11 Remount (O-37) and Retry wiring (G11, G65, G73, G85) — *S2 placeholder*
+
+Inputs from S1: `invalidateDerive` on unmount (§3.4); `snapshot().attempt` for the phase.
 
 ### 3.12 Public API — *S2/S3 placeholder*
 
-S1 adds: `beginAttempt`, `exchange`, `beginDerive`, `hold`, `promote`, `abandon`, `noteSignInFailure`, and `snapshot().attempt`.
+S1 adds: `beginAttempt`, `beginDerive`, `invalidateDerive`, `hold`, `promote`, `abandon`, `noteSignInFailure`, `snapshot().attempt`.
 
 ### 3.13 Call sites, email hook, production wiring — *S3 placeholder*
 
 ## 4. Why an abandoned or failed attempt cannot become usable (H3-AC1, TAW-7 guarantees)
 
-- **In the process:** an abandoned record is retired before the transition delivers (§3.6 step 1); it was never owner, so no handle, token, event or data request exists for it. A record that reached `provisioning` is owner but the app sees no route until promotion confirms the marker (§3.5).
-- **After a restart:** the marker is `signed-out-v1` before the exchange can save anything (§3.3 step 3) and stays so until promotion (§3.5), so start-up cleans any attempt that did not promote. A promotion whose write landed late is the user's own confirmed session (O-36).
-- **On the server:** an exchanged session that is not handed off is revoked, best effort, in either order (§3.6).
-- **Next attempt:** admission needs no obligation; its pre-clear runs behind the previous cleanup and must verify clean before a new session is written (§3.3 step 4).
+- **In the process:** an abandoned record is retired inside the abandoning transition (§3.6); it was never owner, so no handle, token, event or data request exists for it. A record in `provisioning`/`held` is owner, but no route is published until promotion confirms the marker (§3.5).
+- **After a restart** (S1-25), by physical marker value: `verified-v1` is written only by a promotion (§3.5); a pre-existing `verified-v1` is replaced by `signed-out-v1` before any exchange, and a failed replacement abandons before the exchange (§3.3 step 3). So an attempt that never reached §3.5 step 2 leaves a non-`verified-v1` marker, and start-up takes its cleaning (or, for an unreadable file, `startFailed`) path. A promotion whose write landed physically — even if this process reported `'failed'` or crashed before its readback — leaves `verified-v1`, and start-up adopts the user's own saved session (O-36).
+- **On the server:** an exchanged session that does not hand off is revoked, best effort, whichever of token and abandonment (or disposal) comes first (§3.6, §3.9).
+- **Next attempt:** admission needs no obligation, no pending `mustClean` and no Retry claim; its pre-clear runs behind the previous cleanup and must verify clean before a new session is written (§3.3 step 4, §3.7).
 
 ## 5. Data and scope — *S3 placeholder*
 
 ## 6. Observable behaviour changes — *S2/S3 placeholder*
 
-S1 contributes: B6 (revocation through a dead client), B7 as read by O-36 (§3.5), and a short `checking` while an abandonment's cleanup is pending before `signed_out` + its notice (S2 table).
+S1 contributes: B6 (revocation through a dead client), B7 as read by O-36 (§3.5), and a short `checking` while an abandonment's cleanup is pending before `signed_out` + its notice (§3.6 selection; S2 table). Exchange notices are today's (F12).
 
 ## 7. Residuals
 
@@ -171,46 +187,50 @@ HOST-2's R6, R9, R12–R15 carry unchanged. S1 adds none. Not a residual: a prom
 
 ## 8. Tests (S1)
 
-Real host in HOST-2 mode with the installed `AuthClient` (`fetch` intercepted), real `secureStorage` over an inspectable map, real marker over a mocked file, fake AppState, injectable clock. Per O-40 the behaviour each case asserts is binding; set-up details settle in the plan.
+Real host in HOST-2 mode with the installed `AuthClient` (`fetch` intercepted), real `secureStorage` over an inspectable map, real marker over a mocked file, fake AppState, injectable clock. Per O-40 the behaviour each case asserts is binding; set-up details settle in the plan. Unreachable defensive branches (a fulfilled no-session result, a thrown exchange) use a narrow method seam; reachable ones use the SDK's real classification (S1-24).
 
 | Id | Behaviour |
 |---|---|
-| A1 | Admission refused (returns `null`, no state change) when `canAdmit()` is false, in a round, or during a clock call; accepted → `state = 'attempt'`, `phase = 'preparing'`. |
-| A2 | Marker: a non-`notVerified` marker is written `signed-out-v1` before any exchange request; a rejected write abandons with `failed` and sends no `/token` request. |
-| A3 | Pre-clear: queued behind a pending cleanup; `incomplete` or refusal abandons with `failed` and no `/token` request. |
-| A4 | Exchange errors map to `offline`/`failed` as today; a thrown exchange → `offline`; no session → `failed`. |
-| A5 | Readback: a failed write, read or shape on `r` during the exchange, or a different stored token, abandons with `failed` and revokes. |
-| A6 | Hand-off: `phase = 'provisioning'`, `ownerHandle()` returns the new handle, the bridge is attached and the ticker reconciled; before hand-off `ownerHandle()` is `null` and `r` delivers no events. |
-| A7 | Attempt deadline: in `preparing`/`exchanging` abandons with `provider_failed`; in `provisioning` holds with `failed`; a success arriving after the deadline cannot hand off. |
-| A8 | Derive fencing: a stale `seq` cannot hold or promote; `hold` increments `deriveSeq`; a held Retry derive gets its own deadline and can promote after the attempt deadline. |
-| A9 | Promotion success: `state = 'signedIn'`, same handle, façade from `dataClient(h)` still valid, bridge and ticker untouched (HG21/HG47 identity test); the route is published only after `'committed'`. |
-| A10 | Promotion failure: rejected write, wrong bytes, or deadline → `held` + `failed`, `'failed'` returned; a later `verified-v1` changes nothing; Retry derives and promotes. |
-| A11 | Promotion fenced: `endSession(h)` or a newer derive during `promoting` → `'stale'`, no state change; marker order leaves `signed-out-v1` last after `endSession`. |
-| A12 | Abandonment: one transition (record retired, slot cleared, `state = signedOut`, `abandon:<n>` posted, cleanup waits for `r.drain`); idempotent; unmount in `preparing`/`exchanging` abandons; nothing abandons in `provisioning`/`held`. |
-| A13 | Revocation, both orders: abandonment then late session; session then failed readback. Exactly one `/logout?scope=local` each, through a dead client; none after hand-off. |
-| A14 | Retry claim: an `abandon` outcome with an incomplete cleanup can be retried; a bound claim is released by a publication of a higher seq (unit test on `core`). |
-| A15 | `noteSignInFailure` posts a clean `abandon` outcome only while `signedOut`; it does not override a dominating obligation. |
-| A16 | Dispose during each phase: record retired, slot cleared, timer cleared, pending calls resolve `'stale'`, nothing posted or enqueued afterwards. |
-| A17 | Restart after an attempt that did not promote takes the cleaning path (marker `signed-out-v1`). |
+| A1 | Admission: refused (`null`, nothing changed) when `canAdmit()` is false, a Retry claim is held, in a transition, round or clock call, or when arming the timer throws; accepted → `state = 'attempt'`, `phase = 'preparing'`. A second `beginAttempt` while a slot exists returns `null`. |
+| A2 | Marker: a non-`notVerified` marker is written `signed-out-v1` before any `/token` request; a rejected write abandons with `provider_failed` and sends no `/token` request. |
+| A3 | Pre-clear: queued behind a pending cleanup; `incomplete` or refusal abandons and sends no `/token` request. |
+| A4 | Exchange results map as today: status ≥ 500 or none → `offline`; 400 → `provider_failed`; SDK `AuthInvalidTokenResponseError` → `offline` (status 500, the SDK's own classification). |
+| A5 | Readback: a failed read, shape, write or remove on `r`, a failed `initialize`, or a different stored token abandons with `provider_failed` and revokes; a token near expiry is **not** refreshed by the readback (no second `/token` request). |
+| A6 | Hand-off: `phase = 'provisioning'`, `ownerHandle()` returns the new handle, bridge attached, ticker reconciled; before hand-off `ownerHandle()` is `null` and `r` delivers no events. |
+| A7 | Attempt deadline: `preparing`/`exchanging` → abandon `provider_failed`, `result` settles at once even with a held marker write, pre-clear, initialize, grant or readback; `provisioning` → `held` + `failed`; a success after the deadline cannot hand off. |
+| A8 | Derive fencing: a stale `seq` cannot hold or promote; `hold` increments the seq; a held Retry derive has its own deadline and can promote after the attempt deadline; `hold(…, null)` for a missing row. |
+| A9 | Promotion success: `state = 'signedIn'`, same handle; a data request dispatched through `dataClient(h)` before promotion is still pending and completes after it; bridge and ticker untouched; the route is published only after `'committed'` (HG21/HG47). |
+| A10 | Promotion: a write that rejects before or after changing the file is decided by the ordered read; other bytes, a rejected read, or the deadline → `held` + `failed`; a later `verified-v1` changes nothing; Retry derives and promotes. |
+| A11 | Promotion fenced: `endSession(h)`, `invalidateDerive`, a newer derive or dispose during `promoting` → `'stale'` at once; an owner event since the read → `'rederive'`; `persistFailed` → `'unpersisted'`; an expired derive deadline at entry → `'stale'` with no marker I/O; after `endSession` the marker's last write is `signed-out-v1`. |
+| A12 | Abandonment: one transition (record retired, slot cleared, `state = signedOut`, `mustClean` set, `abandon:<n>` posted and selected while its cleanup is pending, cleanup ordered as F8); idempotent; unmount in `preparing`/`exchanging` abandons; nothing abandons in `provisioning`/`held`. |
+| A13 | Revocation in both orders, and after disposal (token before and after dispose): exactly one `/logout?scope=local` through a dead client; none after hand-off. |
+| A14 | Retry claim: an `abandon` outcome with an incomplete cleanup can be retried; Retry is refused during an attempt; admission is refused while a claim is held; a bound claim is released by a higher-seq publication (core unit test). |
+| A15 | `noteSignInFailure` posts a clean `abandon` outcome only while `signedOut`; it hides neither an obligation nor a pending selected cleanup; consecutive sheet and attempt failures get distinct IDs. |
+| A16 | Dispose in each phase, including a record-less `preparing` slot: slot cleared, timers cleared, pending operations settle `'stale'`, nothing posted or enqueued afterwards, last committed snapshot returned; no ownership-loss notification on dispose. |
+| A17 | Restart after an attempt that never wrote `verified-v1` takes the cleaning path; restart after a promotion whose write landed adopts. |
+| A18 | Re-entry: a subscriber calling `abandon`/`hold`/`invalidateDerive` during a round is deferred and re-validated; `beginAttempt`/`beginDerive`/`promote`/`noteSignInFailure` in a round refuse; `canAdmit()` and `snapshot()` agree after each round. |
+| A19 | Owner lifecycle while `held`: AppState changes reconcile the attempt owner's ticker; `endSession(h)` detaches the bridge and aborts its dispatches before one ownership-loss notification, and ends the slot. |
 
 ## 9. Findings disposition (S1)
 
 | Finding | Where |
 |---|---|
 | G6 admission | §3.3 step 1 |
-| G23 who may abandon, derive fencing | §3.4, §3.6 |
+| G23 who may abandon, derive fencing | §§3.4, 3.6 |
 | G24 revocation | §3.6 |
 | G66 publication fenced by the live derive; commit across persist failure | §3.5 (no commit state; persist failure ends the session, O-21/O-35) |
 | G78 pre-admission failure | §3.6 |
-| G81 deadline scope, held Retry deadline | §3.2 owner check, §3.4, §3.8 |
+| G81 deadline scope, timer transition at expiry, held Retry deadline | §§3.2, 3.4, 3.8 |
 | HG21/HG47 promotion identity | §3.5, A9 |
+| HG33 publish only for a saved session | §3.5 step 4 (S2 completes) |
 | HG62 attempt entry readback | §3.3 step 7 |
 | HG63 marker before exchange | §3.3 step 3 |
 | HG74, HG101 durable promotion | §3.5 |
-| HG86 revocation either order | §3.6 |
-| HOST-2 §3.8 items 2, 3, 8 (attempt owner, new sessions, `abandon` claim) | §§3.1, 3.3, 3.7 |
-| HOST-2 P3 note 5 (`finish()` during start-up) | No change: every S1 publication path requires `signedOut` or `attempt` state, never `starting`/`cleaning` |
+| HG86 revocation either order | §§3.6, 3.9 |
+| HOST-2 §3.8 items 2, 3, 8 | §§3.1, 3.3, 3.7 |
+| HOST-2 P3 note 5 (`finish()` during start-up) | No change: every S1 publication requires `signedOut` or `attempt`, never `starting`/`cleaning` |
 | TAW-59 final review finding 3 | §3.7 |
+| S1 review 1: S1-1 §3.3 step 1; S1-2 §3.2 fence; S1-3 §3.2 re-entry; S1-4 §3.2 settlement; S1-5 §3.4; S1-6 §§3.4–3.5; S1-7 §3.4 `invalidateDerive`; S1-8 §3.5 step 2; S1-9 §3.5 `rev`; S1-10 §3.4 status rule; S1-11 §3.6; S1-12 §3.7; S1-13 §3.3 step 6, F12; S1-14 §3.4; S1-15 §3.3 step 7; S1-16, S1-17 §3.9; S1-18 §§3.3, 3.5, 3.8; S1-19 §3.6; S1-20 §3.3 step 5; S1-21 F8, §3.6; S1-22 §3.7; S1-23 A9, A16, A19; S1-24 §8; S1-25 §4, A17; S1-26 §3.2; S1-27 F4, §3.2 | |
 | G11, G65 (provider side), G73, G80, G85 | S2/S3 |
 
 ## 10. Contract conformance and criteria mapping — *placeholder (filled at S3)*

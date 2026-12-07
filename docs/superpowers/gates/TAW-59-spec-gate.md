@@ -10,7 +10,8 @@ Revision: afff94a:23453e8de422ca5c660de6ce1d522bd8dd2d6fbd
 Card binding: criteria snapshot rev 1 H2-AC1..H2-AC4 sha256 88817e31de369f9db8ec3c66fcbf57bfbad2b32ea25fbee53b4c152a02479962; Figma revision n/a
 Author: Claude claude-opus-5-5   Reviewer: Codex gpt-6.2-sol (high)
 Raw output: .clh/evidence/TAW-62/spec-gate-1-raw.jsonl (no last message)
-Started: 2026-12-07T09:16Z  Ended: 2026-12-07T09:52:58Z
+Usage: not reported; charged conservatively at 227,587 (largest full spec gate run, attempt 4; owner decision O-33, integration review 1 finding)
+Started: 2026-12-07T09:49:52Z  Ended: 2026-12-07T09:52:58Z (start corrected from 09:16Z per integration review 1)
 Notes: Codex stopped with "You've hit your usage limit ... try again at 12:46 PM" (local) before producing a verdict. Fail closed: technical failure, no findings. Consecutive technical failures for this document: 1.
 Verdict: TECHNICAL-FAILURE
 
@@ -50,7 +51,7 @@ Document: docs/superpowers/specs/2026-12-07-TAW-59-host-clients-design.md
 Revision: c8d4813:f572ef60ce5d03512dd210bac2556e1ba0c16b16
 Card binding: criteria snapshot rev 1 H2-AC1..H2-AC4 sha256 88817e31de369f9db8ec3c66fcbf57bfbad2b32ea25fbee53b4c152a02479962; Figma revision n/a
 Author: Claude claude-opus-5-5   Reviewer: Codex gpt-6.2-sol (high)
-Findings: prior open items: 26 RESOLVED; OPEN HG31, HG36 (P1, downstream under O-24), HG39, HG40 (P2), HG49 (P3). New HG52–HG70. Blocking (behaviour/safety, this card): P0 HG54 (bearer canonical form; OkHttp trims header whitespace); P1 HG52 (retryCleanup refused with no owner), HG53 (handle-bound façade can dispatch with a caller-set key bearer), HG55 (ownership recheck after the raw evidence read), HG56 (NaN deadline or clock sample), HG57 (ordinary end: restart before queued marker/deletes run). Downstream under O-24 (non-blocking here): P1 HG31, HG36, HG60–HG64; P2 HG65. Other non-blocking: P2 HG39, HG40, HG58, HG59, HG66–HG68, HG70; P3 HG49, HG69.
+Findings: prior open items: 28 RESOLVED (corrected from 26 per integration review 1); OPEN HG31, HG36 (P1, downstream under O-24), HG39, HG40 (P2), HG49 (P3). New HG52–HG70. Blocking (behaviour/safety, this card): P0 HG54 (bearer canonical form; OkHttp trims header whitespace); P1 HG52 (retryCleanup refused with no owner), HG53 (handle-bound façade can dispatch with a caller-set key bearer), HG55 (ownership recheck after the raw evidence read), HG56 (NaN deadline or clock sample), HG57 (ordinary end: restart before queued marker/deletes run). Downstream under O-24 (non-blocking here): P1 HG31, HG36, HG60–HG64; P2 HG65. Other non-blocking: P2 HG39, HG40, HG58, HG59, HG66–HG68, HG70; P3 HG49, HG69.
 Raw output: .clh/evidence/TAW-62/spec-gate-4-raw.jsonl; last message .clh/evidence/TAW-62/spec-gate-4-last.md
 Usage: 227,587 (input 4,096,970 − cached 3,895,296 + output 25,913). Codex cumulative for TAW-62: 2,239,351 / 3,300,000.
 Started: 2026-12-07T11:33:03Z  Ended: 2026-12-07T11:42:40Z
@@ -65,7 +66,7 @@ Document: docs/superpowers/specs/2026-12-07-TAW-59-host-clients-design.md
 Revision: 7cdfd27:20a0915a22341bc10aca9bf27e484671c6478d71
 Card binding: criteria snapshot rev 1 H2-AC1..H2-AC4 sha256 88817e31de369f9db8ec3c66fcbf57bfbad2b32ea25fbee53b4c152a02479962; Figma revision n/a
 Author: Claude claude-opus-5-5   Reviewer: Codex gpt-6.2-sol (high)
-Findings: prior open items: 22 RESOLVED; OPEN HG39, HG40 (P2), HG67 (P2), HG68, HG69 (P3). New HG71–HG81. Blocking (behaviour/safety, this card): P1 HG71 (timed end can return timeout after committing signedOut), HG72 (opts.deadline re-read after validation). Downstream under O-24: P1 HG73–HG75. Other non-blocking: P2 HG76–HG80; P3 HG81.
+Findings: prior open items: 19 RESOLVED (corrected from 22 per integration review 1); OPEN HG39, HG40 (P2), HG67 (P2), HG68, HG69 (P3). New HG71–HG81. Blocking (behaviour/safety, this card): P1 HG71 (timed end can return timeout after committing signedOut), HG72 (opts.deadline re-read after validation). Downstream under O-24: P1 HG73–HG75. Other non-blocking: P2 HG76–HG80; P3 HG81.
 Raw output: .clh/evidence/TAW-62/spec-gate-5-raw.jsonl; last message .clh/evidence/TAW-62/spec-gate-5-last.md
 Usage: 192,280 (input 2,874,927 − cached 2,708,352 + output 25,705). Codex cumulative for TAW-62: 2,431,631 / 3,300,000.
 Started: 2026-12-07T12:28:37Z  Ended: 2026-12-07T12:38:07Z

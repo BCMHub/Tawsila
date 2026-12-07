@@ -11,6 +11,7 @@ Revision: cf42f92:7b62a2232896e47d3cab59e68c967f6db19e0228
 Card binding: criteria snapshot rev 1 H2-AC1..H2-AC4 sha256 88817e31de369f9db8ec3c66fcbf57bfbad2b32ea25fbee53b4c152a02479962; Figma revision n/a
 Author: Claude claude-opus-5-5   Reviewer: Codex gpt-6.2-sol (high)
 Raw output: .clh/evidence/TAW-62/plan-gate-1-raw.jsonl (no last message)
+Usage: not reported; charged conservatively at 243,533 (full plan gate run, attempt 2; owner decision O-33, integration review 1 finding)
 Started: 2026-12-07T15:42:58Z  Ended: 2026-12-07T15:47:13Z
 Notes: Codex stopped with "You've hit your usage limit ... try again at 5:49 PM" (local) before a verdict. Fail closed: technical failure, no findings, no usage reported. Consecutive technical failures: 1. Retry scheduled after the reset (attempt 2, same revision, same brief).
 Verdict: TECHNICAL-FAILURE
@@ -85,7 +86,7 @@ Author: Claude claude-opus-5-5   Reviewer: Claude Fable claude-fable-5-1 (Codex-
 Scope: PG52–PG54 (+ PG49) and the diff 883e4a6..dfbddbb.
 Findings: PG49, PG52, PG53, PG54 RESOLVED. New: PG55 (P3 wording: R-4 mismatch handling in Task 6.2).
 Raw output: subagent report; summary .clh/evidence/TAW-62/plan-gate-6-last.md
-Usage: Claude Fable tokens not reported by the subagent tool (separate from the Codex budget). Codex cumulative unchanged: 3,798,032 / 4,000,000.
+Usage: 81,638 Claude Fable tokens (subagent report); counted in the card total from O-33 (review-subagent rule). Codex cumulative unchanged: 3,798,032 / 4,000,000.
 Started: 2026-12-07T17:51:37Z
 Notes: Plan gate closed under O-30. After the PASS, PG55's wording (one clause in Task 6.2) and its disposition row were applied; no other change. Next: owner approval of the plan.
 Verdict: PASS
@@ -111,3 +112,7 @@ Verdict: PASS
 
 Owner re-confirmation 2026-12-07T18:23:29Z (chat, answer "Re-confirm, run review"), after spec attempt 11 and plan attempt 7 PASS on the same blobs. Bindings unchanged from the 18:04:37Z approval:
 Approved: owner (Sherif Ehab) 2026-12-07T18:23:29Z https://app.notion.com/p/42e94bb4244781769c6ac3024b7df648 authoringCard=TAW-62 implCard=TAW-59 spec=b32bd4156e32500777470b0ce97cc82fd987f256 plan=d2e1216fb7d4ca029648cf2e2ce347974c107776 authoringScopeDigest=8481db53096427c67316b013312b3804cba2164256c6d052508bdcabd4905365 implCriteriaHash=88817e31de369f9db8ec3c66fcbf57bfbad2b32ea25fbee53b4c152a02479962 figma=n/a
+
+Final integration review 1 (Codex gpt-6.2-sol high, 2026-12-07T18:24:09Z–18:28:27Z, on 9420ff8; .clh/evidence/TAW-62/integration-review-1-last.md): FAIL, P0=0 P1=1 P2=5 P3=1, usage 133,263. All findings are records; none changes the spec or plan.
+Owner decision O-33 (2026-12-07T18:30:02Z, "Raise to 5.3M"): unreported runs charged conservatively (spec attempt 1: 227,587; plan attempt 1: 243,533; S3 check 3a: 154,305; total 625,425); Fable review-subagent usage (502,541) counted in the card total. Card total: Codex reported 3,987,137 + conservative 625,425 + Fable 502,541 = 5,115,103 / 5,300,000 (stop-and-ask 5.2M). Record fixes: spec attempts 4 and 5 resolved counts, spec attempt 1 start time, plan attempt 6 Fable usage. P3 (status text in the spec and plan) left unapplied so the approved blobs are unchanged.
+Lane reassessment (Checklist A): the scope approval 2026-12-07T05:41Z (.clh/evidence/TAW-62/taw62-approved-scope.txt) records TAW-62 lane Standard and TAW-59 lane Critical; no separate reassessment was recorded before the plan gate. Owner reconfirmed before integration (2026-12-07T18:30:02Z, O-33 answer): TAW-59 stays Critical; TAW-62 is a documentation card (Standard).

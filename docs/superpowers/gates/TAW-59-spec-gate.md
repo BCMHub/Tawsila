@@ -59,3 +59,15 @@ Verdict: FAIL (blocking P0=1 P1=5)
 
 Owner decisions after attempt 4 (2026-12-07 ~11:45Z): O-26 — R14 widened to a restart before an ordinary end's queued marker write and deletes run (HG57); "Yes, repair and run attempt 5".
 Repair 3 (Claude): 7cdfd27, blob 20a0915a22341bc10aca9bf27e484671c6478d71. HG52–HG70 dispositioned in spec §9.
+
+Attempt: 5   Round: repair 3 (Claude)
+Document: docs/superpowers/specs/2026-12-07-TAW-59-host-clients-design.md
+Revision: 7cdfd27:20a0915a22341bc10aca9bf27e484671c6478d71
+Card binding: criteria snapshot rev 1 H2-AC1..H2-AC4 sha256 88817e31de369f9db8ec3c66fcbf57bfbad2b32ea25fbee53b4c152a02479962; Figma revision n/a
+Author: Claude claude-opus-5-5   Reviewer: Codex gpt-6.2-sol (high)
+Findings: prior open items: 22 RESOLVED; OPEN HG39, HG40 (P2), HG67 (P2), HG68, HG69 (P3). New HG71–HG81. Blocking (behaviour/safety, this card): P1 HG71 (timed end can return timeout after committing signedOut), HG72 (opts.deadline re-read after validation). Downstream under O-24: P1 HG73–HG75. Other non-blocking: P2 HG76–HG80; P3 HG81.
+Raw output: .clh/evidence/TAW-62/spec-gate-5-raw.jsonl; last message .clh/evidence/TAW-62/spec-gate-5-last.md
+Usage: 192,280 (input 2,874,927 − cached 2,708,352 + output 25,705). Codex cumulative for TAW-62: 2,431,631 / 3,300,000.
+Started: 2026-12-07T12:28:37Z  Ended: 2026-12-07T12:38:07Z
+Notes: Blocking count 6 → 2, both in-card and local. Repaired automatically (auto-run rule).
+Verdict: FAIL (blocking P0=0 P1=2)

@@ -28,3 +28,17 @@ Notes: Consecutive technical failures reset to 0. PG6–PG12 come from referring
 Verdict: FAIL (blocking P0=0 P1=12)
 
 Repair 1 (Claude): e1cbe17, blob dac1c9942e6b4079ac97cd0431068d72acf12892. PG1–PG38 dispositioned in the plan's last section. Next: narrow check (O-30).
+
+Attempt: 3 (narrow check, O-30)   Round: repair 1 (Claude)
+Document: docs/superpowers/plans/2026-12-07-TAW-59-host-clients.md
+Revision: e1cbe17:dac1c9942e6b4079ac97cd0431068d72acf12892
+Author: Claude claude-opus-5-5   Reviewer: Codex gpt-6.2-sol (high)
+Scope: PG1–PG12 and the diff cf42f92..e1cbe17.
+Findings: PG1, PG2, PG4, PG5, PG6, PG7, PG9, PG11 RESOLVED; PG3, PG8, PG10, PG12 OPEN via new items. Blocking in scope: P1 PG39 (throwing AppState remove skips teardown), PG40 (marker not passed to createSession), PG41 (per-task commits vs the harness VALIDATING checkpoint), PG42 (tsc has no --json), PG43 (Codex lint writes outside its grant), PG44 (criteria hash vs live serialization; two approval records), PG45 (regression must run on the prepared merge commit). Non-blocking: PG22, PG23, PG25 recipes.
+Raw output: .clh/evidence/TAW-62/plan-gate-3-raw.jsonl; last message .clh/evidence/TAW-62/plan-gate-3-last.md
+Usage: 180,111 (input 3,504,326 − cached 3,337,856 + output 13,641). Codex cumulative for TAW-62: 3,587,117 / 4,000,000.
+Started: 2026-12-07T16:04:11Z  Ended: 2026-12-07T16:09:39Z
+Notes: PG41 resolved by stating the procedural worktree route TAW-57 and TAW-30 actually used (owner confirmation requested). A further narrow check (~180K) would end near the 3.8M stop line; stopped to ask.
+Verdict: FAIL (blocking in scope P0=0 P1=7)
+
+Repair 2 (Claude): 97fbecb, blob ef552d750643cf6b9d5b36182ca0bbe1ab73562d.

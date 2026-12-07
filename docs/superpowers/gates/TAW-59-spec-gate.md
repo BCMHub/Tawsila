@@ -24,8 +24,8 @@ Criteria mapping: H2-AC1 covered except C2 regression (HG17); H2-AC2 open on HG1
 Raw output: .clh/evidence/TAW-62/spec-gate-2-raw.jsonl; last message .clh/evidence/TAW-62/spec-gate-2-last.md
 Usage: 210,561 (input 4,876,595 − cached 4,692,992 + output 26,958). Codex cumulative for TAW-62: 1,805,348 / 3,300,000.
 Started: 2026-12-07T10:49:24Z  Ended: 2026-12-07T10:59:30Z
-Notes: Consecutive technical failures reset to 0. Several findings need owner decisions before repair (HG10 needs a HOST-1 cleanup.ts change outside §5 allowed paths; HG12 derive behaviour; HG13 TAW-9 contract; HG1/HG19 transport scope or residuals). Stopped to ask the owner.
-Verdict: FAIL (P0=2 P1=12 P2=7 P3=3)
+Notes: Consecutive technical failures reset to 0. Several findings need owner decisions before repair (HG10 needs a HOST-1 cleanup.ts change outside §5 allowed paths; HG12 derive behaviour; HG13 TAW-9 contract; HG1/HG19 transport scope or residuals). Stopped to ask the owner. Verdict counts: P0=2 P1=12 P2=7 P3=3.
+Verdict: FAIL
 
 Owner decisions after attempt 2 (2026-12-07 ~11:10Z, "Yes"): O-21 — a failed session save ends the session at the next action; background recovery, chain fence, recoverPersist, failureRev and epochs withdrawn. O-22 — from attempt 3, only behaviour/safety findings block; test-setup and wording findings are settled during implementation (as O-18 on TAW-61).
 Repair 1 (Claude): f0d50e3, blob 2d45f854d8b0409f81d03eb41d39da73713b159c. HG1-HG24 dispositioned in spec §9.
@@ -39,8 +39,8 @@ Findings: prior HG1–HG24: 13 RESOLVED, 5 NO LONGER APPLY (HG3, HG4, HG5, HG9, 
 Raw output: .clh/evidence/TAW-62/spec-gate-3-raw.jsonl; last message .clh/evidence/TAW-62/spec-gate-3-last.md
 Usage: 206,416 (input 3,200,447 − cached 3,017,728 + output 23,697). Codex cumulative for TAW-62: 2,011,764 / 3,300,000.
 Started: 2026-12-07T11:17:19Z  Ended: 2026-12-07T11:26:06Z
-Notes: Blocking count flat (14 → 14). Three findings are in Expo's native iOS/Android code, five are obligations on HOST-3/TAW-9 specs, one asks for durability across restart. Stopped to ask the owner (scope of H2-AC2's dispatch boundary, where handoff obligations are gated, O-21 across restart).
-Verdict: FAIL (blocking P0=1 P1=13)
+Notes: Blocking count flat (14 → 14). Three findings are in Expo's native iOS/Android code, five are obligations on HOST-3/TAW-9 specs, one asks for durability across restart. Stopped to ask the owner (scope of H2-AC2's dispatch boundary, where handoff obligations are gated, O-21 across restart). Verdict counts: blocking P0=1 P1=13.
+Verdict: FAIL
 
 Owner decisions after attempt 3 (2026-12-07 ~11:28Z): O-23 — dispatch = hand-off past Expo fetch's JavaScript abort check; native window and body cancel are residual R15; React Native's fetch unsupported. O-24 — HOST-3/TAW-9 obligations (HG33–HG37, HG42) recorded as required inputs, gated by TAW-63 and the TAW-9 update. O-25 — R14 widened to a restart after an O-21 end (HG38).
 Repair 2 (Claude): c8d4813, blob f572ef60ce5d03512dd210bac2556e1ba0c16b16. HG25–HG51 dispositioned in spec §9.
@@ -54,8 +54,8 @@ Findings: prior open items: 26 RESOLVED; OPEN HG31, HG36 (P1, downstream under O
 Raw output: .clh/evidence/TAW-62/spec-gate-4-raw.jsonl; last message .clh/evidence/TAW-62/spec-gate-4-last.md
 Usage: 227,587 (input 4,096,970 − cached 3,895,296 + output 25,913). Codex cumulative for TAW-62: 2,239,351 / 3,300,000.
 Started: 2026-12-07T11:33:03Z  Ended: 2026-12-07T11:42:40Z
-Notes: Blocking count 14 → 6. HG57 needs an owner decision (extend O-20/R14 to the pending-write window, or add a durable boundary). Stopped to ask.
-Verdict: FAIL (blocking P0=1 P1=5)
+Notes: Blocking count 14 → 6. HG57 needs an owner decision (extend O-20/R14 to the pending-write window, or add a durable boundary). Stopped to ask. Verdict counts: blocking P0=1 P1=5.
+Verdict: FAIL
 
 Owner decisions after attempt 4 (2026-12-07 ~11:45Z): O-26 — R14 widened to a restart before an ordinary end's queued marker write and deletes run (HG57); "Yes, repair and run attempt 5".
 Repair 3 (Claude): 7cdfd27, blob 20a0915a22341bc10aca9bf27e484671c6478d71. HG52–HG70 dispositioned in spec §9.
@@ -69,8 +69,8 @@ Findings: prior open items: 22 RESOLVED; OPEN HG39, HG40 (P2), HG67 (P2), HG68, 
 Raw output: .clh/evidence/TAW-62/spec-gate-5-raw.jsonl; last message .clh/evidence/TAW-62/spec-gate-5-last.md
 Usage: 192,280 (input 2,874,927 − cached 2,708,352 + output 25,705). Codex cumulative for TAW-62: 2,431,631 / 3,300,000.
 Started: 2026-12-07T12:28:37Z  Ended: 2026-12-07T12:38:07Z
-Notes: Blocking count 6 → 2, both in-card and local. Repaired automatically (auto-run rule).
-Verdict: FAIL (blocking P0=0 P1=2)
+Notes: Blocking count 6 → 2, both in-card and local. Repaired automatically (auto-run rule). Verdict counts: blocking P0=0 P1=2.
+Verdict: FAIL
 
 Attempt: 6   Round: repair 4 (Claude)
 Document: docs/superpowers/specs/2026-12-07-TAW-59-host-clients-design.md
@@ -81,8 +81,8 @@ Findings: prior: 11 RESOLVED; OPEN HG71 (P1), HG74 (P1 downstream), HG40, HG67, 
 Raw output: .clh/evidence/TAW-62/spec-gate-6-raw.jsonl; last message .clh/evidence/TAW-62/spec-gate-6-last.md
 Usage: 223,846 (input 4,896,047 − cached 4,698,112 + output 25,911). Codex cumulative for TAW-62: 2,655,477 / 3,300,000.
 Started: 2026-12-07T12:39:17Z  Ended: 2026-12-07T12:49:09Z
-Notes: Blocking 2 → 3. HG82 needs an owner residual decision; HG71/HG83 come from a test clock that re-enters the host inside its own calls. One more attempt (~2.88M) fits before the 3.1M stop-and-ask. Stopped to ask.
-Verdict: FAIL (blocking P0=0 P1=3)
+Notes: Blocking 2 → 3. HG82 needs an owner residual decision; HG71/HG83 come from a test clock that re-enters the host inside its own calls. One more attempt (~2.88M) fits before the 3.1M stop-and-ask. Stopped to ask. Verdict counts: blocking P0=0 P1=3.
+Verdict: FAIL
 
 Owner decisions after attempt 6 (2026-12-07 ~12:55Z): O-27 — R14 as one general rule (restart before all of an end's marker write and deletes have landed; HG82). O-28 — injected clock must not re-enter the host; HOST-1 cleanup.ts unchanged (HG71/HG83). "Yes, repair and run attempt 7" (last attempt before the 3.1M stop-and-ask).
 Repair 5 (Claude): a14407e, blob ca70c6e3c1853a3ee56548b26de76815719ff903. HG82–HG91 dispositioned in spec §9.
@@ -96,13 +96,13 @@ Findings: prior: 10 RESOLVED (incl. HG71, HG82), HG83 NO LONGER APPLIES (O-28); 
 Raw output: .clh/evidence/TAW-62/spec-gate-7-raw.jsonl; last message .clh/evidence/TAW-62/spec-gate-7-last.md
 Usage: 224,572 (input 4,734,535 − cached 4,536,960 + output 26,997). Codex cumulative for TAW-62: 2,880,049 / 3,300,000.
 Started: 2026-12-07T12:53:05Z  Ended: 2026-12-07T13:03:36Z
-Notes: Blocking trend 14 → 6 → 2 → 3 → 3. Last attempt within the 3.1M stop-and-ask line; stopped to ask the owner.
-Verdict: FAIL (blocking P0=0 P1=3)
+Notes: Blocking trend 14 → 6 → 2 → 3 → 3. Last attempt within the 3.1M stop-and-ask line; stopped to ask the owner. Verdict counts: blocking P0=0 P1=3.
+Verdict: FAIL
 
 Owner decision after attempt 7 (2026-12-07 ~13:08Z): O-29 — "Fix + narrow check": HG92–HG94 repaired and verified by a Codex check scoped to those fixes and the lines changed since a14407e, instead of another full-document gate; if it finds no blocking item in scope, the spec gate closes (owner exception).
 Repair 6 (Claude): 0c989ad, blob 7d32f11249865c6f8fd51d53522bbe843cb795ff. HG92–HG102 dispositioned in spec §9.
 
-Attempt: 8 (narrow check, O-29)   Round: repair 6 (Claude)
+Attempt: 8   Round: repair 6 (Claude); narrow check, O-29
 Document: docs/superpowers/specs/2026-12-07-TAW-59-host-clients-design.md
 Revision: 0c989ad:7d32f11249865c6f8fd51d53522bbe843cb795ff
 Card binding: criteria snapshot rev 1 H2-AC1..H2-AC4 sha256 88817e31de369f9db8ec3c66fcbf57bfbad2b32ea25fbee53b4c152a02479962; Figma revision n/a
@@ -112,12 +112,12 @@ Findings: HG92, HG94 RESOLVED; HG93 OPEN via HG103. Blocking in scope: P1 HG103 
 Raw output: .clh/evidence/TAW-62/spec-gate-8-raw.jsonl; last message .clh/evidence/TAW-62/spec-gate-8-last.md
 Usage: 120,266 (input 757,032 − cached 646,784 + output 10,018). Codex cumulative for TAW-62: 3,000,315 / 3,300,000.
 Started: 2026-12-07T13:50:10Z  Ended: 2026-12-07T13:53:55Z
-Notes: Both blocking items are in the new HG93 selection rule. Repaired (repair 7). Another narrow check (~120K) would cross the 3.1M stop-and-ask line; stopped to ask.
-Verdict: FAIL (blocking in scope P0=0 P1=2)
+Notes: Both blocking items are in the new HG93 selection rule. Repaired (repair 7). Another narrow check (~120K) would cross the 3.1M stop-and-ask line; stopped to ask. Verdict counts: blocking in scope P0=0 P1=2.
+Verdict: FAIL
 
 Owner 2026-12-07 ~13:58Z: "Yes, one more narrow check" (crosses the 3.1M stop-and-ask line, under the 3.3M budget). Repair 7: 4fc1ce9, blob 39412059db02e7d840e66afd2d07c88280f35744.
 
-Attempt: 9 (second narrow check, O-29)   Round: repair 7 (Claude)
+Attempt: 9   Round: repair 7 (Claude); second narrow check, O-29
 Document: docs/superpowers/specs/2026-12-07-TAW-59-host-clients-design.md
 Revision: 4fc1ce9:39412059db02e7d840e66afd2d07c88280f35744
 Card binding: criteria snapshot rev 1 H2-AC1..H2-AC4 sha256 88817e31de369f9db8ec3c66fcbf57bfbad2b32ea25fbee53b4c152a02479962; Figma revision n/a
@@ -127,12 +127,12 @@ Findings: HG93, HG103, HG105, HG106, HG107 RESOLVED; HG104 OPEN via HG108. Block
 Raw output: .clh/evidence/TAW-62/spec-gate-9-raw.jsonl; last message .clh/evidence/TAW-62/spec-gate-9-last.md
 Usage: 83,816 (input 739,377 − cached 662,784 + output 7,223). Codex cumulative for TAW-62: 3,084,131 / 3,300,000.
 Started: 2026-12-07T13:55:31Z  Ended: 2026-12-07T13:58:18Z
-Notes: One blocking item, a display-rule wording that Codex prescribed precisely; applied as repair 8. Stopped to ask the owner as promised.
-Verdict: FAIL (blocking in scope P0=0 P1=1)
+Notes: One blocking item, a display-rule wording that Codex prescribed precisely; applied as repair 8. Stopped to ask the owner as promised. Verdict counts: blocking in scope P0=0 P1=1.
+Verdict: FAIL
 
 Owner 2026-12-07 ~14:02Z: "One last narrow check". Repair 8: 53e39c0, blob a2fa0c7a9ac343e2e9974254757cb9e75f6d25d5.
 
-Attempt: 10 (final narrow check, O-29)   Round: repair 8 (Claude)
+Attempt: 10   Round: repair 8 (Claude); final narrow check, O-29
 Document: docs/superpowers/specs/2026-12-07-TAW-59-host-clients-design.md
 Revision: 53e39c0:a2fa0c7a9ac343e2e9974254757cb9e75f6d25d5
 Card binding: criteria snapshot rev 1 H2-AC1..H2-AC4 sha256 88817e31de369f9db8ec3c66fcbf57bfbad2b32ea25fbee53b4c152a02479962; Figma revision n/a
@@ -146,3 +146,17 @@ Notes: Spec gate closed under O-29 (full gate attempts 2–7, narrow checks 8–
 Verdict: PASS
 
 Owner approval 2026-12-07 ~14:05Z: "Specs approved" — TAW-59 spec approved at e9778c8 (blob b32bd4156e32500777470b0ce97cc82fd987f256), including §3.8 item 12 as required inputs for TAW-63/TAW-9 and the O-1 reading. Budget raised to 4.0M Codex (stop-and-ask 3.8M) for the plan.
+
+Integration note (2026-12-07 ~18:20Z): the docs gate on candidate 929ca24 failed (.clh/evidence/TAW-62/docs-gate-929ca24.txt): record format, and the attempt-10 PASS was bound to blob a2fa0c7a while the approved spec is blob b32bd415 (HG110 wording and status line applied after the PASS). Owner decision O-32 ("Codex for both, 4.3M"): earlier blocks reformatted (counts moved from the verdict lines to the Notes lines, check type moved from the Attempt lines to the round text; no facts changed), and a Codex narrow check of the post-PASS change, recorded as attempt 11. Budget 4.3M Codex, stop-and-ask 4.2M.
+
+Attempt: 11   Round: post-PASS wording (HG110) on the approved revision; narrow check, O-32
+Document: docs/superpowers/specs/2026-12-07-TAW-59-host-clients-design.md
+Revision: e9778c8:b32bd4156e32500777470b0ce97cc82fd987f256
+Card binding: criteria snapshot rev 1 H2-AC1..H2-AC4 sha256 88817e31de369f9db8ec3c66fcbf57bfbad2b32ea25fbee53b4c152a02479962; Figma revision n/a
+Author: Claude claude-opus-5-5   Reviewer: Codex gpt-6.2-sol (high)
+Findings: P0=0 P1=0 P2=0 P3=1
+Criteria mapping: H2-AC1 -> §§3.3–3.4, 4, 8; H2-AC2 -> §§3.5–3.6, 4, 8; H2-AC3 -> §§3.4–3.6, 3.8, 8; H2-AC4 -> §§3.1, 3.8, 5–6, 8
+Raw output: .clh/evidence/TAW-62/postpass-check-raw.jsonl (last message postpass-check-last.md)
+Usage: 55842 tokens   Started: 2026-12-07T18:20:52Z  Ended: 2026-12-07T18:22:21Z
+Notes: Scope = diff 53e39c0..e9778c8 (one run also covered the plan, attempt 7 there; usage charged once, here). HG110 RESOLVED. HG111 (P3 wording: the status line could read as if the attempt-10 PASS covered e9778c8) left unapplied so the approved blob is unchanged; settled in implementation or a later edit. Codex cumulative for TAW-62: 3,853,874 / 4,300,000.
+Verdict: PASS

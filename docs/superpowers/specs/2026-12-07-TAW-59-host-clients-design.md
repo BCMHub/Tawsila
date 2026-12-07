@@ -2,7 +2,7 @@
 
 - Implementation card: **TAW-59 = HOST-2**, scope revision 1 (proposed 2026-12-06, TAW-57 split), `LANE: Critical — auth/session`. Acceptance criteria H2-AC1–H2-AC4 (Notion, read 2026-12-07).
 - Authoring card: **TAW-62** (docs only, branch `spec/TAW-62`, local), scope revision 2 approved by the owner 2026-12-07T05:41Z. Claude authors, Codex gates. Rev 2 is a **trial of sprint authoring**: this document is written one area at a time (S1–S4), each area reviewed on its own before the next, then one full gate.
-- **Status of this revision: Sprint S2, round 4** (repairs the S2 closing check, `.clh/evidence/TAW-62/s2-check-3-last.md`: S2-8, S2-24, S2-29 open there, new S2-36). S1 is CLOSED. §§3.6–3.8 are placeholders for S3–S4.
+- **Status of this revision: Sprints S1 and S2 CLOSED.** S2 closed by its second narrow check (`.clh/evidence/TAW-62/s2-check-4-last.md`, PASS on dba27a9; S2-37, S2-38 P2 applied after it). §§3.6–3.8 are placeholders for S3–S4.
 - Base: `main` d39a325 (HOST-1 merged, PR #23). Packages (`apps/mobile/package-lock.json`): `@supabase/supabase-js` 2.118.0, `@supabase/auth-js` 2.118.0, `react-native` 0.88.0. "SDK n" = line n of `@supabase/auth-js/dist/main/GoTrueClient.js`.
 - **Builds on HOST-1.** HOST-1's approved spec `docs/superpowers/specs/2026-12-06-TAW-57-host-core-design.md` (blob 2e58db45, "HOST-1 §n") and its code under `apps/mobile/src/features/auth/host/` on main. This card changes no HOST-1 behaviour that an existing test observes (H2-AC4) and uses only the seams HOST-1 defined for it (HOST-1 §3.1), plus the additive core query of §3.1.
 - **Provenance.** Derived from TAW-57 spec round 4 (`docs/superpowers/specs/2026-12-05-TAW-57-design.md` @ 9f192c0, local branch `spec/TAW-58`), §§2, 3.7, 3.8, 3.9 (host side) and the host parts of §§3.11–3.12 (`sessionOf`, `sessionEventRev`, `sessionConfirmed`, `onEvent`). Findings owned (split record `.clh/evidence/TAW-58/split-drafts-TAW-57.md` §4 and HOST-1 §9): G18, G19(a), G21, G26, G64, G69, G73 (host side), G10(b). Their last texts: `.clh/evidence/TAW-58/spec-gate-{1..5}-last.md`. Also carried: the six P3 notes of the TAW-57 final review (`.clh/evidence/TAW-57/final-review-1-result.md`), dispositioned in §3.8 (S4). S1 review 1: `.clh/evidence/TAW-62/s1-review-1-last.md`.
@@ -195,7 +195,9 @@ try:                                                                    // prepa
   h = new Headers(init?.headers)
   cred = init?.credentials; if cred !== undefined and cred is not 'omit' | 'same-origin' | 'include' → throw   // S2-36
   ctl = new AbortController()                                         // S2-24: host-owned signal
-  if init?.signal: if init.signal.aborted → throw AbortError; init.signal.addEventListener('abort', () => ctl.abort(), { once: true })
+  sig = init?.signal
+  if sig: if sig.aborted → return Promise.reject(new DOMException('Aborted', 'AbortError'))   // S2-38: keep the cancellation class
+          onAbort = () => ctl.abort(); sig.addEventListener('abort', onAbort, { once: true })
   plain = { method: init?.method, body: init?.body, credentials: cred, signal: ctl.signal, headers: h }   // host-built; no other init field is forwarded
 catch → reject TypeError('bad request')
 guard()                                                                 // re-run after preparation
@@ -209,7 +211,8 @@ if a !== null:
   if b !== publishableKey:
     e = issued.get(b); r = owner()
     if e === undefined or r === null or r.id !== e.id or r.persistFailed or r.failureRev !== e.failureRev → reject TypeError('session ended')
-try return deps.fetch(url, plain) catch (x) → reject x                  // S2-21
+try return deps.fetch(url, plain).finally(detach) catch (x) → detach(); reject x   // S2-21
+// detach() = sig?.removeEventListener('abort', onAbort), caught; also called on every refusal after registration (S2-37)
 ```
 No caller code runs between the last check and the transport call: `plain`, `h` and `ctl.signal` are host-built, and every read of caller objects (including the caller's signal: its `aborted` read and listener registration) happens during preparation, before the second guard (S2-24). The transport reads only host-owned objects (React Native's fetch reads `signal.aborted` and registers on the signal before `xhr.send`, `whatwg-fetch` 532–537, 626–637: that is now `ctl.signal`). The exact checked `Headers` object is forwarded (S2-1). Only `method`, `body`, `credentials` (validated, S2-36), `signal` (host-owned) and `headers` are forwarded — PostgREST sets `method`, `headers`, `body`, `signal` (postgrest-js 206). A request without `Authorization` carries no token and is dispatched. Every refusal is a rejected promise; a synchronous transport throw becomes a rejection. With the builder's default error handling a refusal is a `status: 0` result (P-1); a builder using `.throwOnError()` rejects instead (S2-28). The app's wrappers map status 0 to `uncertain` or their loading errors (D-A1); HOST-3 records that mapping (§3.8).
 
@@ -304,6 +307,7 @@ S2 tests (D = data), in HOST-2 mode, using `host.dataClient()` over the installe
 | G10(b) | First issuer wins; ids (with `failureRev`) as tombstones; refusal at issue and at dispatch | §3.5, D8 |
 | B1 / G17 | `db.retry: false` default plus `X-Retry-Count` refused at dispatch: no re-send leaves | §3.5, D4 |
 | S2-1–S2-23 | Round 2; S2-2, S2-5, S2-6, S2-8, S2-16, S2-17 reopened by review 2 and repaired in round 3 | as cited per item |
+| S2-37, S2-38 | Applied after the S2 closing check: abort listener detached on every exit; pre-aborted signal keeps `AbortError` | §3.5 |
 | S2-36, and S2-8, S2-24, S2-29 reopened by the closing check | Round 4: handle-bound clients checked at lookup and dispatch (S2-8), host-owned abort signal (S2-24), shared `core.tokenOwner()` (S2-29), validated `credentials` (S2-36) | §3.5, §3.8, D13–D15 |
 | S2-24–S2-35 | Round 3: post-preparation recheck on plain values (S2-24), REST-only façade (S2-25), `.retry(true)` excluded and source-checked (S2-2), immutable issue binding (S2-6), HOST-3 handoff (S2-8, S2-16, S2-29–S2-31), test recipes (S2-26–S2-28, S2-32–S2-34) | as cited per item |
 | O-11 | No persist-failure event; flag, ticker stop and event drop only | §1, §3.3, §3.4, C4(d) |

@@ -43,3 +43,6 @@ Raw output: .clh/evidence/TAW-63/plan-gate-3-raw.jsonl; last message .clh/eviden
 Usage: 19,052 tokens (input 90,649 − cached 72,320 + output 723)   Started: 2026-12-08T15:51:01Z  Ended: 2026-12-08T15:51:28Z
 Notes: PT13 RESOLVED; no new findings. All plan-gate findings PT1–PT13 resolved. Attempts used: 3 of 3. Cumulative all-in 2,704,472 / 3,000,000 (O-52).
 Verdict: PASS
+
+Owner approval 2026-12-08T15:53:32Z: "Approved" — TAW-60 plan approved at 9f411cc (blob f0d8238c24fb3240767c2d1761b7dc38b5ae915f), the exact revision of the attempt-3 PASS, together with the spec approved at 09a4a35 (blob 80058d43d94b3823afc0361d6e5cdf4fc2d3662e).
+Approved: owner (Sherif Ehab) 2026-12-08T15:53:32Z https://app.notion.com/p/42e94bb4244781ff836cd377840b3118 authoringCard=TAW-63 implCard=TAW-60 spec=80058d43d94b3823afc0361d6e5cdf4fc2d3662e plan=f0d8238c24fb3240767c2d1761b7dc38b5ae915f authoringScopeDigest=03ceb7a266c4a9f26d6b47d27486d618ec99667f7e961cf69d05782837eeeadc implCriteriaHash=b609f0b431a5a8b162115674893e9eff8e7b3e57ecf7e8f0c8ebaceb514e691c figma=n/a

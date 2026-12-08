@@ -17,3 +17,16 @@ Raw output: .clh/evidence/TAW-63/plan-gate-1-raw.jsonl; last message .clh/eviden
 Usage: 192,437 tokens (input 2,732,763 − cached 2,556,544 + output 16,218)   Started: 2026-12-08T14:20:56Z  Ended: 2026-12-08T14:27:04Z
 Notes: Blocking BEHAVIOUR/SAFETY P1: PT1 (initial admission status), PT2 (tests assigned before their behaviour exists), PT3 (mutation (c) cannot go red), PT4 (committedRev lifetime), PT5 (provider/call-site/test ordering cannot stay green per task), PT6 (merged app-import guards fail before Task 6), PT7 (named conflicts missing in the test migration), PT8 (identity parity misses dropped assertions/skips). Non-blocking: PT9–PT12. Consecutive technical failures: 0. Attempts used: 1 of 2.
 Verdict: FAIL
+
+Attempt: 2   Round: narrow re-check of PT1–PT12 and the repair diff (O-52)
+Document: docs/superpowers/plans/2026-12-08-TAW-60-host-attempts.md
+Revision: bbe192d:5789b2293e1959fa827d7e55ce43c1d3fe9793e9
+Spec revision (plan gate only): 09a4a35:80058d43d94b3823afc0361d6e5cdf4fc2d3662e
+Card binding: criteria snapshot rev 1 H3-AC1..H3-AC4 sha256 b609f0b431a5a8b162115674893e9eff8e7b3e57ecf7e8f0c8ebaceb514e691c; Figma revision n/a
+Author: Claude claude-opus-5-5   Reviewer: Codex gpt-6.2-sol (high)
+Findings: P0=0 P1=1 P2=0 P3=0
+Criteria mapping: H3-AC1 -> Tasks 1–5; H3-AC2 -> Tasks 1–4 and Checks; H3-AC3 -> Tasks 1–5; H3-AC4 -> Tasks 2–5
+Raw output: .clh/evidence/TAW-63/plan-gate-2-raw.jsonl; last message .clh/evidence/TAW-63/plan-gate-2-last.md
+Usage: 63,914 tokens (input 607,887 − cached 549,760 + output 5,787)   Started: 2026-12-08T15:48:01Z  Ended: 2026-12-08T15:50:27Z
+Notes: PT1–PT12 RESOLVED. New blocking BEHAVIOUR/SAFETY P1: PT13 (committedRev ownership rule must not alter the last committed snapshot returned after disposal). Budget O-52 (Fable): HARD cap 3.0M; attempt 3 allowed (1 local P1, no P0, no restructuring, remainder covers 70K + 150K review reserve), narrow, last. Attempts used: 2 of 3.
+Verdict: FAIL

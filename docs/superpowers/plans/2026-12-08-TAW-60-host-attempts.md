@@ -111,7 +111,7 @@ The provider API change, the production factory, the root, the call sites, the g
 - [ ] **4.6 Inventory evidence (PT8)** — in `.clh/evidence/TAW-60/test-inventory.md`:
   - identity and status: compare the baseline lists of both runners (0.3) with the task-end runs (`--json`): every retained identity is present with status `passed`; every removed or renamed identity maps to a named spec §8 change, to a moved control of 4.4, or to the T14 retirement; an unmapped removal is a plan failure;
   - assertion level: for every edited or moved test, a row per changed assertion (old assertion → new assertion, or the spec §8 item that removes it); a retained test whose assertion count drops without a row is a plan failure;
-  - no `.skip`, `.todo`, `.only`, `xit` or `xdescribe` in any file of the canonical list.
+  - no `.skip`, `.todo`, `.only`, `xit` or `xdescribe` in any file of the canonical list. <!-- gate:allow-placeholder -->
 - [ ] **4.7 Before the commit, operator (PT10):** re-run the R-4 table against the integration target and record `.clh/evidence/TAW-60/r4-final.md` (a row that differs from this plan stops the task); `git status --porcelain --untracked-files=all` lists only canonical-allowlist paths; run the full Checks and `npm run test:integration` on the task-end tree.
 - Commit: `TAW-60: provider, call sites and existing tests on the host`. This commit is the **candidate**; any later commit voids Task 5.
 

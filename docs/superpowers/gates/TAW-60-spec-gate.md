@@ -39,3 +39,15 @@ Raw output: .clh/evidence/TAW-63/spec-gate-3-raw.jsonl; last message .clh/eviden
 Usage: 132,173 tokens (input 1,449,312 − cached 1,327,104 + output 9,965)   Started: 2026-12-08T13:14:49Z  Ended: 2026-12-08T13:18:45Z
 Notes: GT3, GT11, GT12, GT14, GT18 RESOLVED. Blocking BEHAVIOUR/SAFETY P1: GT19 (aged derive overtaking termination contradicts O-46; GT7 still open through it). Non-blocking: GT20 (restart wording; GT15). Consecutive technical failures: 0. Attempts used: 3 of 4.
 Verdict: FAIL
+
+Attempt: 4   Round: repair 3, narrow check (GT19, GT20 and changed lines)
+Document: docs/superpowers/specs/2026-12-08-TAW-60-host-attempts-design.md
+Revision: 4f8571a:38afc00ddebbf42db4fc0f913a6f9e8859c7e132
+Card binding: criteria snapshot rev 1 H3-AC1..H3-AC4 sha256 b609f0b431a5a8b162115674893e9eff8e7b3e57ecf7e8f0c8ebaceb514e691c; Figma revision n/a
+Author: Claude claude-opus-5-5   Reviewer: Codex gpt-6.2-sol (high)
+Findings: P0=0 P1=3 P2=1 P3=0
+Criteria mapping: H3-AC1 -> §§3.3–3.7, 3.10–3.13, 4, 8; H3-AC2 -> §§3.2, 3.4–3.5, 3.7–3.11, 8; H3-AC3 -> §§3.1–3.11, 8, 10; H3-AC4 -> §§1, 3.10, 3.13, 6, 8
+Raw output: .clh/evidence/TAW-63/spec-gate-4-raw.jsonl; last message .clh/evidence/TAW-63/spec-gate-4-last.md
+Usage: 72,371 tokens (input 400,645 − cached 333,056 + output 4,782)   Started: 2026-12-08T13:35:00Z  Ended: 2026-12-08T13:36:57Z
+Notes: GT19 RESOLVED. Blocking BEHAVIOUR/SAFETY P1 introduced by the repair-3 queue-timeout fallback: GT21 (timeout can close protected routes for a valid user), GT22 (Retry on that screen is a no-op behind termination), GT23 (per-call timeout drops a shared item). Non-blocking: GT20. Attempt cap (O-41: 4) reached; no further attempt without the owner. Consecutive technical failures: 0.
+Verdict: FAIL

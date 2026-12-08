@@ -75,3 +75,15 @@ Raw output: .clh/evidence/TAW-63/spec-gate-6-raw.jsonl; last message .clh/eviden
 Usage: 71,071 tokens (input 312,241 − cached 244,096 + output 2,926)   Started: 2026-12-08T13:53:22Z  Ended: 2026-12-08T13:54:38Z
 Notes: GT24 RESOLVED. Blocking BEHAVIOUR/SAFETY P1: GT25 (the repair-5 paraphrase of HOST-1 start-up also catches the revocation snapshot read on the cleaning path). Per O-50 the spec loop stops here and is reported to the owner. Consecutive technical failures: 0.
 Verdict: FAIL
+
+Attempt: 7   Round: repair 6, narrow check (GT25 and changed lines); budget decision O-51 (last attempt)
+Document: docs/superpowers/specs/2026-12-08-TAW-60-host-attempts-design.md
+Revision: 09a4a35:80058d43d94b3823afc0361d6e5cdf4fc2d3662e
+Card binding: criteria snapshot rev 1 H3-AC1..H3-AC4 sha256 b609f0b431a5a8b162115674893e9eff8e7b3e57ecf7e8f0c8ebaceb514e691c; Figma revision n/a
+Author: Claude claude-opus-5-5   Reviewer: Codex gpt-6.2-sol (high)
+Findings: P0=0 P1=0 P2=0 P3=0
+Criteria mapping: H3-AC1 -> §§3.3–3.7, 3.10–3.13, 4, 8; H3-AC2 -> §§1, 3.2, 3.4–3.5, 3.7–3.11, 7, 8; H3-AC3 -> §§3.1–3.11, 8, 10; H3-AC4 -> §§1, 3.10, 3.13, 6, 8
+Raw output: .clh/evidence/TAW-63/spec-gate-7-raw.jsonl; last message .clh/evidence/TAW-63/spec-gate-7-last.md
+Usage: 52,946 tokens (input 280,500 − cached 229,376 + output 1,822)   Started: 2026-12-08T13:55:36Z  Ended: 2026-12-08T13:56:34Z
+Notes: GT25 RESOLVED; no new finding in scope. Spec gate closed (full attempt 1; narrow checks 2–7 under O-40, O-49, O-50, O-51). The spec is not edited after this PASS; any later change needs a re-check. Next: owner approval of the spec.
+Verdict: PASS

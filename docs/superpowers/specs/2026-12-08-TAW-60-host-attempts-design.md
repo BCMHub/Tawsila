@@ -2,7 +2,7 @@
 
 - Implementation card: TAW-60 (lane Critical). Authoring card: TAW-63 (lane Standard). Gate key: TAW-60.
 - Written against main `fd8a8e3`: HOST-1 (`docs/superpowers/specs/2026-12-06-TAW-57-host-core-design.md`) and HOST-2 (`docs/superpowers/specs/2026-12-07-TAW-59-host-clients-design.md`) are merged. Source text: TAW-57 round 4 (`9f192c0`, `docs/superpowers/specs/2026-12-05-TAW-57-design.md`) §§3.9 (provider side), 3.10–3.12, 3.15, 5, 6, 8.
-- **Status of this revision: sprint S1 round 3, S1 CLOSED by the owner without a further check (O-43)** (attempt lifecycle on the host; repairs S1 reviews 1–2, S1-1..S1-47). The full-document spec gate after S3 re-checks S1. §§3.10–3.13 and the S2/S3 rows of §§5–10 are placeholders for sprints S2 (provider, derive, remount, Retry wiring) and S3 (call sites, email hook, production wiring, scope, existing-test inventory).
+- **Status of this revision: sprint S2 draft** (provider integration, derive, termination, remount, Retry wiring: §§3.10–3.11, §6, B-tests). S1 CLOSED by the owner without a further check (O-43); the full-document spec gate after S3 re-checks S1. §3.13 and the S3 rows of §§5–10 are placeholders for sprint S3 (call sites, email hook, production wiring, scope, existing-test inventory).
 - Line references are to main `fd8a8e3` unless stated. "SDK" is the installed `@supabase/auth-js` 2.118.0 (`apps/mobile/node_modules/@supabase/auth-js/dist/main/`).
 
 ## 1. Owner decisions in force
@@ -96,7 +96,7 @@ The provider derives with `h` through HOST-2 (`readSession(h, 'derive', { deadli
 
 - `host.beginDerive(id)` → `{ seq, deadline } | null`: allowed in `provisioning` and `held` (fence, re-entry rule); refused in `promoting`. `seq = ++slot.derive.seq`; `deadline = now + 15 000`, and in `provisioning` `min(…, slot.deadline)`; `slot.derive = { seq, deadline }`. The phase does not change: a held Retry derive stays `held` with its own deadline (G81). The provider must pass this absolute deadline to `readSession`, to the `accounts` query's abort, to any confirming `endSession` and to `promote` (S1-6; HOST-2 HG37).
 - `host.invalidateDerive(id, seq)` (S1-7): allowed in `provisioning` and `held`, and only if `seq === slot.derive.seq` (a deferred call keeps its captured seq and is refused on mismatch). Increments `slot.derive.seq` with no new deadline. The provider calls it on unmount and on revision change; a remounted provider then calls `beginDerive` (O-37). It does nothing to a running promotion (O-43): the remounted provider waits for the snapshot to leave `promoting`.
-- `host.hold(id, seq, notice)`, `notice ∈ { 'failed', 'offline', null }` (S1-14: `null` for a successful query with no `accounts` row, as today): if `seq === slot.derive.seq`, the phase is `provisioning` or `held`, and `clock.now() < slot.derive.deadline` (a result-driven hold cannot replace the expiry disposition, S1-6) → one commit: `phase = 'held'`, `slot.notice = notice`, `slot.derive.seq += 1`. Else no-op.
+- `host.hold(id, seq, notice)`, `notice ∈ { 'failed', 'offline', null }` (S1-14: `null` for a successful query with no `accounts` row, as today): if `seq === slot.derive.seq`, the phase is `provisioning` or `held`, and `clock.now() < slot.derive.deadline` (a result-driven hold cannot replace the expiry disposition, S1-6) → one commit: `phase = 'held'`, `slot.notice = notice`, `slot.derive.seq += 1`. Else no-op. `host.expireDerive(id, seq)` is the deadline's own hold: same seq and phase checks, allowed only when `clock.now() >= slot.derive.deadline`, notice `'failed'`; the provider's deadline timer calls it (§3.10).
 - **Timer at expiry (S1-5).** When the attempt deadline fires (§3.8) and the slot is still `active` in `provisioning`, the timer does `hold(id, slot.derive.seq, 'failed')` directly; the deadline is not re-checked, so the slot always leaves `provisioning`.
 - `held` keeps `r` as token owner: Retry starts a new derive (`beginDerive`); the marker is not `verified-v1` (§3.3 step 3), so a restart in `held` cleans storage and the user signs in again (B3).
 - A stale derive (seq ≠ `slot.derive.seq`) changes nothing: it never promotes or holds, and nothing abandons in these phases.
@@ -159,17 +159,76 @@ Timers are armed through `core.callClock` before the state that needs them is co
 - `onRecordRetired(r)` (called from `retire()`): if `active?.record === r` and the phase is `provisioning`, `promoting` or `held` (an `endSession` on the owner, F6), `endSlot(slot, retired)` inside the same transition (no separate commit; `endOwner`'s commit carries it). It cannot throw under the clock contract, so `endOwner` always completes (S1-37). In `preparing`/`exchanging`, only `abandon` and disposal retire the record, and both clear the slot themselves.
 - **Dispose finalizer**, registered by the attempt module with `core.onDispose`: it keeps its own reference to the slot as of disposal (the module's `active`, captured before `retireLive` runs, or the slot `onRecordRetired` just ended), so it always runs, also for a record-less `preparing` slot. If the slot had not handed off, it sets `slot.abandoned = true` so that a token known now or arriving later is revoked through a dead client (no storage, no raw adapter); `endSlot(slot, disposed)` (no-op if already ended). It posts no outcome and enqueues nothing. The record itself is retired by `retireLive` (which also retires `active.record` if present). The last committed snapshot is what `snapshot()` returns after disposal (HOST-1 O-13, unchanged).
 
-### 3.10 Provider integration and derive disposition — *S2 placeholder*
+### 3.10 Provider integration and derive disposition (S2; H7 provider side, HOST-2 items 4–6, HG33, HG34, HG37, HG42, HG61, HG64, HG65, HG99)
 
-Inputs from S1: the invocation token rule for `beginAttempt`/`noteSignInFailure` (§3.6); passing the derive deadline through read, query, end and promotion (§3.4); the status rule (§3.4); publishing only after `'committed'` with the HG33 check and the deadline cutoff (§3.5 step 4); `checking` while a selected `abandon` cleanup is pending; the two failure displays (§3.7). From S1 review 2, to be designed in S2: **S1-30** a derive settles and releases its invocation at its deadline independently of token lookup, transport and body (abort physical work, drop late results); **S1-31** one action budget across a confirming `endSession` `'live'` re-derive, a fresh budget only for a new action; **S1-32** before every follow-up query and confirming `endSession`, check current invocation, slot, derive seq, owner and budget (HG64 for an end already submitted, O-35 for an observed persist failure); **S1-36** a blank sheet token → `provider_failed` without admission, and a refused `beginAttempt` after the sheet releases the invocation and renders the current snapshot (never stays `authenticating`); **S1-40** the UI and Retry guard follow the matching request's publication (deadline or completion), never only `CleanupRequest.result`.
+**Interface.** `AuthProvider` keeps its public value (`state`, `notice`, `canRetry`, `signIn`, `retry`, `refresh`) and its `AuthState`/`Notice` types. Props: `host` (default: the production host, §3.13), `providers`. The `client`, `installGuard` and `timeoutMs` props are removed (every deadline is the host's 15 s; tests use fake timers; the existing-test changes are listed in S3). On mount it calls `host.start()` (idempotent, `startup.ts` 182–188), subscribes to `host.subscribe` and `host.onEvent`, and renders from the snapshot at once (§3.11).
 
-### 3.11 Remount (O-37) and Retry wiring (G11, G65, G73, G85) — *S2 placeholder*
+**Rendering.** The published value is a pure function of the host snapshot plus the provider's local work (`local`: `idle`, `sheet`, or a derive's display). Host-owned rows:
 
-Inputs from S1: `invalidateDerive(id, seq)` on unmount (§3.4); `snapshot().attempt` for the phase; a remount during `promoting` waits for the snapshot to leave it (O-43).
+| Snapshot | Published |
+|---|---|
+| `starting`, `cleaning` | `checking` |
+| `startFailed` | `signed_out` + `failed` |
+| `signingOut` | `checking` (TAW-9 renders its own run on top) |
+| `signedOut`, selected outcome has `obligation: 'incomplete'`, kind `abandon` | `account_provision_error` + `failed` (today's compensation-failure screen, §3.7) |
+| `signedOut`, selected outcome has `obligation: 'incomplete'`, other kinds | `signed_out` + `failed` (B5) |
+| `signedOut`, selected outcome's request `pending` | `checking` |
+| `signedOut`, otherwise | `signed_out` + the selected outcome's `notice` (or `null`) |
+| `attempt`, `preparing`/`exchanging` | `authenticating` |
+| `attempt`, `provisioning`/`promoting` | `checking` |
+| `attempt`, `held` | `account_provision_error` + `attempt.notice` |
+| `signedIn` | the current derive's display (`checking` while it runs) |
 
-### 3.12 Public API — *S2/S3 placeholder*
+`local = sheet` (the Google sheet is open, no host state, O-8) publishes `authenticating`. `canRetry` keeps today's formula on the published value (`account_provision_error`, or `signed_out` + `failed`).
 
-S1 adds: `beginAttempt`, `beginDerive`, `invalidateDerive`, `hold`, `promote`, `abandon`, `noteSignInFailure`, `snapshot().attempt`.
+**Invocations.** Every async provider operation (sign-in, derive, termination) carries an invocation token from a provider-local counter; its results apply only while the provider is mounted and the token is current (S1-19, S1-32). There is at most one sign-in and one derive invocation at a time; termination has its own lock (item 6 below).
+
+**Sign-in (H7 provider side).** `signIn(p)`: only if mounted, no sign-in invocation, and the published state is `signed_out` (today's busy path otherwise). `local = sheet`; `res = await providers[p]()`; if the invocation is no longer current → stop (a late sheet result changes nothing, S1-19). Sheet failure → `host.noteSignInFailure(notice)` with today's mapping (`cancelled`, `unavailable`, `offline`, else `provider_failed`); a blank or missing `idToken` → `noteSignInFailure('provider_failed')` without admission (S1-36). Then `a = host.beginAttempt({ token, nonce })`; `null` → `local = idle`, render the snapshot, release (never left `authenticating`, S1-36). Else `local = idle` and `r = await a.result`: `abandoned`/`stale` → release (the snapshot shows the outcome); `provisioning` → release the sign-in invocation and start an attempt derive with `r.handle`.
+
+**Derive** (one invocation; attempt or owner). Budget: attempt → `host.beginDerive(id)` gives `{ seq, deadline }` (`null` → stop); owner (`signedIn`) → provider-local `seq` and `deadline = now + 15 000`. **One budget for the whole action (HG37, S1-31):** every step below passes `{ deadline }`, and a re-read after `'live'` or a token change reuses it; only a new action (a new trigger, Retry, or `refresh()`) gets a new budget. A **deadline timer** settles the invocation at the deadline whatever is still pending — token lookup, transport, body (S1-30): it aborts the `accounts` request (`.abortSignal()` on the builder), shows the timeout disposition (attempt: `host.expireDerive(id, seq)`, which shows `held` + `failed`; owner: `account_provision_error` + `failed`, today), releases the invocation and drops late results. Before **every** follow-up step (the query, the re-read, a confirming `endSession`, promotion, publication) the invocation must be current, `isOwner(h)`, the budget unexpired, and for an attempt `seq` still current (S1-32); an `endSession` already submitted is host-owned and its committed result is rendered from the snapshot (HG64).
+
+1. `r1 = await host.readSession(h, 'derive', { deadline })`, disposition (HOST-2 item 5; changes in §6):
+
+   | `r1` | Action |
+   |---|---|
+   | `session` | step 2 |
+   | `ended` (`absent` or `refused`) | `host.endSession(h, { deadline })` → `'ended'`: render the snapshot; `'live'`: back to step 1 (same budget); `transient` → error `offline`; `timeout` → error `failed`; `stale` → drop |
+   | `unpersisted` | `host.endSession(h)` (O-35) |
+   | `transient` | error `offline` |
+   | `timeout` | error `failed` |
+   | `stale` | drop |
+
+2. `row = await host.dataClient(h).from('accounts').select('profile_completed_at').eq('user_id', r1.userId).maybeSingle()` (HOST-2 item 4: the façade).
+3. **Post-query check (HG65):** `r2 = await host.readSession(h, 'derive', { deadline })`. `session` with `r2.accessToken === r1.accessToken` → step 4; `session` with another token → back to step 1 (same budget, today's rule); any other result → as in step 1's table.
+4. Map: `row.error` → error (`offline` if its status is falsy or ≥ 500, else `failed`); no row → error with notice `null` (today); `profile_completed_at` set → `ready_to_browse`; else `needs_profile`.
+5. **Outcome.** Error with notice `n`: attempt → `host.hold(id, seq, n)` (the snapshot then shows it); owner → publish `account_provision_error` + `n`. Route: attempt → `host.promote(id, seq, r1.userId)`: `'committed'` → publish; `'failed'` → the snapshot shows `held` + `failed`; `'unpersisted'` → `host.endSession(h)` (O-35); `'stale'` → drop. Owner → publish. **Publish (HG33):** only if, at that moment, the invocation is current, `isOwner(h)`, `host.sessionStatus(h) === 'ok'`, and (for an owner derive and for an attempt after `'committed'`) the derive deadline has not passed (S1-6); otherwise the result is dropped and, if the owner is still live, a new derive is deferred.
+6. **Status rule (O-35, HG34, HG61):** at the completion or refusal of every read, query, end and promotion — success, error, abort, status `0` or `session not persisted` — the provider samples `host.sessionStatus(h)`; `'unpersisted'` → `host.endSession(h)` instead of any other action. This holds for automatic triggers too (O-35 replaces O-11's idle rule, HG35/HG61/HG73).
+
+**Triggers (HG99).** An owner `auth` or `recheck` event (`host.onEvent`) and a screen's `refresh()` start a new owner derive (today's `deriveDeferred`); while a sign-in or derive invocation runs, the trigger is deferred and flushed when it settles. An owner `SIGNED_OUT` event and `appActive` start a termination round (below). `refresh()` while the published state is `signed_out` and nothing runs does nothing (today).
+
+**Termination (HOST-2 item 6; HG42; G73).** One round at a time (lock); each round has an invocation token and one absolute budget: `t = await host.readSession(h, 'termination')`, then for `ended` → `host.endSession(h, { deadline: t.deadline })`, for `unpersisted` → `host.endSession(h)`. Results apply only to the current round: `session` or `'live'` → keep, flush a deferred derive (a `session` result never skips the deferred derive, HG99); `transient` with `reason: 'fault'` or `timeout` → keep the state, set notice `offline` (today), release the lock, flush a deferred derive; `transient` with `reason: 'discard'` → keep, silent (HG42); `stale` → drop, release the lock only if this round holds it; `'ended'` → render the snapshot (the `ended` outcome and its cleanup). A round always ends by its deadline, so the lock is released and the next trigger starts a fresh round (G73: the timeout keeps today's display — the route with `offline`, no new Retry control — and recovery is the next trigger, as today).
+
+### 3.11 Remount (O-37), unmount and Retry wiring (G11, G65, G85)
+
+**Remount.** A provider never runs start-up again and never awaits before its first publication. It renders the snapshot at once (§3.10 table), then: for owner states — `attempt` `provisioning`/`held`, `signedIn` — it publishes `checking` and starts a fresh derive (attempt: `beginDerive`; it never publishes a route before promotion, O-37); if `sessionStatus(ownerHandle())` is `'unpersisted'` it calls `endSession` instead (O-35); for `promoting` it publishes `checking` and waits for the snapshot to leave `promoting` (O-43), then acts on the new state. The snapshot's `attempt` field and `sessionStatus` are synchronous, so every row is distinguishable without missed signals (G85).
+
+**Unmount** (and a revision change of `host` or `providers`): current invocations become stale; if this provider's sign-in owns a slot in `preparing`/`exchanging` → `host.abandon(id, null)`; if its derive owns an attempt derive → `host.invalidateDerive(id, seq)`; nothing else (a running promotion continues, O-43; a submitted `endSession` continues, HG64). Subscriptions are removed.
+
+**Retry dispatch (G65, G11).** `retry()` acts on what is published:
+
+| Published / snapshot | `retry()` |
+|---|---|
+| `startFailed` | `host.restart()` |
+| `signedOut` with an `incomplete` obligation (either display) | `host.retryCleanup(outcome.id, outcome.request.seq)` for the **rendered** outcome; `null` → nothing. No awaiting of `CleanupRequest.result`: the display follows the snapshot's publications (deadline or completion, S1-40) |
+| `attempt` `held` | a new attempt derive |
+| `signedIn`, any published state (including `needs_profile`, `ready_to_browse`, `account_provision_error`) | a new owner derive (today's Retry also re-derives from these states, G11) |
+| anything else | nothing |
+
+A refused `retryCleanup` (a claim already held, an attempt running) changes nothing. G11's remount case (an incomplete cleanup surviving a remount) recovers through this Retry, not through a remount start-up; the existing test that expected remount recovery is a mechanism-specific change listed in S3.
+
+### 3.12 Public API — *S3 completes*
+
+S1 adds: `beginAttempt`, `beginDerive`, `invalidateDerive`, `hold`, `expireDerive`, `promote`, `abandon`, `noteSignInFailure`, `snapshot().attempt`. S2 uses the merged HOST-2 members `readSession`, `endSession`, `sessionStatus`, `dataClient`, `retryCleanup`, `onEvent`, `restart`, `start`, `subscribe`, `snapshot`, `ownerHandle`, `isOwner`.
 
 ### 3.13 Call sites, email hook, production wiring — *S3 placeholder*
 
@@ -184,13 +243,29 @@ S1 adds: `beginAttempt`, `beginDerive`, `invalidateDerive`, `hold`, `promote`, `
 
 ## 6. Observable behaviour changes — *S2/S3 placeholder*
 
-S1 contributes: B6 (revocation through a dead client), B7 as read by O-36 (§3.5), and a short `checking` while an abandonment's cleanup is pending before `signed_out` + its notice (§3.6 selection; S2 table). Exchange notices are today's (F12).
+Each with a test (§8). S3 completes the list (call sites) and the existing-assertion inventory.
+
+| Id | Today | After | Basis | Test |
+|---|---|---|---|---|
+| B1 | Data GETs re-send up to 3 times on 503/520 or a dropped connection | One attempt; the existing `offline`/`failed` display | O-3 (HOST-2) | S3 |
+| B2 | Start-up has no deadline | Start-up ends within 20 s with `failed` + Retry | O-3 (HOST-1) | B-tests in S3 |
+| B3 | A provisioning error survives a restart (session re-derived) | After a restart in `held`, storage is cleared and the user signs in again; in-app Retry works as today | O-3 | A17 |
+| B4 | A malformed stored session can be adopted or crash the SDK's first read | Cleared at start-up; Welcome | O-3 (HOST-1) | S3 |
+| B5 | Expiry: local clear then `signed_out`; a clear failure shows `offline` | Same when clean; an unverified cleanup shows `signed_out` + `failed` + Retry and sign-in is refused until a cleanup verifies | O-3 | B6 |
+| B6 | An abandoned sign-in's late session is revoked with SDK `signOut` on the shared client | Revoked with `admin.signOut(token, 'local')` on a dead client; same request, no storage effect | O-3 | A13 |
+| B7 | A successful sign-in opens the app; no marker is written at sign-in | The app opens once `verified-v1` is saved and read back; otherwise `account_provision_error` + `failed` + Retry until a Retry confirms it (O-36) | O-9, O-36 | A9, A10 |
+| B8 | A derive whose session read is conclusively refused (or a statusless `AuthUnknownError`) shows `account_provision_error` + `failed` (or `offline`) | The session ends with verified cleanup: `checking`, then `signed_out` (HOST-2 item 5, HG37) | **needs owner approval** (HOST-2 asked HOST-3 to record it) | B4 |
+| B9 | A background save that fails while idle changes nothing until the next account action (O-11) | The next trigger — app becomes active, `refresh()`, an owner event or any action — ends the session; the user signs in again | O-35 | B5 |
+| B10 | A failed exchange shows `signed_out` + its notice at once | `checking` while the abandonment's cleanup runs (a few storage operations), then `signed_out` + the same notice | follows from O-2 (retire-and-clear) | A12, B2 |
+| U1 (a) | Every existing install holds `verified-v1` | The first launch after the update adopts the stored session as today | O-3 | S3 |
+
+Not changes: exchange notices are today's (F12); the termination timeout keeps today's display (§3.10); Retry still re-derives from signed-in screens (§3.11).
 
 ## 7. Residuals
 
-HOST-2's R6, R9, R12–R15 carry unchanged; R13 also applies when bridge attachment at hand-off starts the SDK's initial-session read (S1-41); R14 covers a restart after a promotion ended `'failed'`/`'unpersisted'` with its write landed (§3.5, same user). S1 adds none. Not a residual: a promotion whose marker write lands after `'failed'` makes a restart adopt the user's own session (O-36).
+HOST-2's R6, R9, R12–R15 carry unchanged (S2 adds none); R13 also applies when bridge attachment at hand-off starts the SDK's initial-session read (S1-41); R14 covers a restart after a promotion ended `'failed'`/`'unpersisted'` with its write landed (§3.5, same user). S1 adds none. Not a residual: a promotion whose marker write lands after `'failed'` makes a restart adopt the user's own session (O-36).
 
-## 8. Tests (S1)
+## 8. Tests (S1: A1–A20; S2: B1–B12)
 
 Real host in HOST-2 mode with the installed `AuthClient` (`fetch` intercepted), real `secureStorage` over an inspectable map, real marker over a mocked file, fake AppState, injectable clock. Per O-40 the behaviour each case asserts is binding; set-up details settle in the plan. Unreachable defensive branches (a fulfilled no-session result, a thrown exchange) use a narrow method seam; reachable ones use the SDK's real classification (S1-24).
 
@@ -217,7 +292,24 @@ Real host in HOST-2 mode with the installed `AuthClient` (`fetch` intercepted), 
 | A19 | Owner lifecycle while `held`: AppState changes reconcile the attempt owner's ticker; `endSession(h)` detaches the bridge and aborts its dispatches before one ownership-loss notification, and ends the slot. |
 | A20 | TAW-7 next attempt: hold A's grant, time A out, run B to `'committed'`, then release A: exactly one revocation for A, B's storage and ownership unchanged, B adopted on restart (S1-43). |
 
-## 9. Findings disposition (S1)
+Provider tests (S2) render the real `AuthProvider` over the real host as above and assert only the public value and observable effects:
+
+| Id | Behaviour |
+|---|---|
+| B1 | Rendering: each row of §3.10's table from a seeded snapshot, published synchronously on mount; `canRetry` per today's formula. |
+| B2 | Sign-in: sheet → `authenticating`; sheet failure notices as today (posted as a host outcome, survives remount); blank token → `provider_failed`, no admission; refused admission → snapshot rendered, never stuck in `authenticating`; a sheet that settles after unmount changes nothing; two taps → one `/token` request (today's test). |
+| B3 | Attempt derive → promotion → `needs_profile`/`ready_to_browse` published only after `'committed'`; missing row → `account_provision_error` + `null`; row error → `offline`/`failed`; derive timeout in `held` → `failed` via `expireDerive`; Retry from `held` re-derives and can promote after the attempt deadline. |
+| B4 | Derive disposition: `ended` → `endSession` → `checking` → `signed_out` (B8); `'live'` → re-read in the same budget; `transient` → `offline`; `timeout` → `failed`; post-query token change → re-derive in the same budget; a stalled token lookup or response body still settles at the deadline and a late answer is dropped. |
+| B5 | Failed save (O-35): a derive, query, promotion or termination that observes `unpersisted`, or a `session not persisted` refusal, ends the session; also from `appActive` with no action (B9); a remount with a failed owner ends it on mount. |
+| B6 | Cleanup displays: pending → `checking`; incomplete `ended` → `signed_out` + `failed`, Retry → `retryCleanup` for the rendered outcome; incomplete `abandon` → `account_provision_error` + `failed` + Retry; a stalled native delete still lets the display follow the deadline publication; a second tap while a claim is held does nothing. |
+| B7 | Termination: `SIGNED_OUT`/`appActive` → one round; `session`/`'live'` keep and flush a deferred derive; `fault`/`timeout` → `offline`, lock released by the deadline, next trigger starts a fresh round; `discard` silent; `ended` → snapshot. |
+| B8 | Triggers: owner events and `refresh()` re-derive; deferred while a sign-in or derive runs and flushed after; `refresh()` while `signed_out` and idle does nothing. |
+| B9 | Remount in each state: host-owned rows rendered from the snapshot without start-up; owner rows → `checking` + fresh derive; `promoting` → waits; `startFailed` Retry → `restart()`. |
+| B10 | Unmount in `preparing`/`exchanging` abandons; in `provisioning`/`held` invalidates the derive only; during `promoting` the promotion still completes and a remount renders `signedIn` after it. |
+| B11 | Retry dispatch per §3.11's table, including Retry from `needs_profile` and `ready_to_browse` (G11) and a refused `retryCleanup` changing nothing. |
+| B12 | Publication fence (HG33): a route is dropped if ownership, `sessionStatus` or the invocation changed, or the deadline passed, between the result and publication. |
+
+## 9. Findings disposition (S1, S2)
 
 | Finding | Where |
 |---|---|
@@ -237,6 +329,13 @@ Real host in HOST-2 mode with the installed `AuthClient` (`fetch` intercepted), 
 | HOST-2 P3 note 5 (`finish()` during start-up) | No change: every S1 publication requires `signedOut` or `attempt`, never `starting`/`cleaning` |
 | TAW-59 final review finding 3 | §3.7 |
 | S1 review 1: S1-1 §3.3 step 1; S1-2 §3.2 fence; S1-3 §3.2 re-entry; S1-4 §3.2 settlement; S1-5 §3.4; S1-6 §§3.4–3.5; S1-7 §3.4 `invalidateDerive`; S1-8 §3.5 step 2; S1-9 §3.5 `rev`; S1-10 §3.4 status rule; S1-11 §3.6; S1-12 §3.7; S1-13 §3.3 step 6, F12; S1-14 §3.4; S1-15 §3.3 step 7; S1-16, S1-17 §3.9; S1-18 §§3.3, 3.5, 3.8; S1-19 §3.6; S1-20 §3.3 step 5; S1-21 F8, §3.6; S1-22 §3.7; S1-23 A9, A16, A19; S1-24 §8; S1-25 §4, A17; S1-26 §3.2; S1-27 F4, §3.2. S1 review 2 (O-43): S1-2 §3.2 forward fence deadline; S1-4 §§3.2, 3.3 step 7, 3.9; S1-6 §§3.4, 3.5; S1-7 §3.4; S1-9 §3.5 step 3; S1-13 F10, F12, §3.3; S1-18, S1-37 clock contract (O-43); S1-25 §4, A17; S1-28, S1-29, S1-33, S1-39 §3.5 (non-cancellable promotion); S1-30, S1-31, S1-32, S1-36, S1-40 → §3.10 (S2); S1-34 §3.7; S1-35 §3.7; S1-38 §3.2; S1-41 §7; S1-42 A5; S1-43 A20; S1-44 A9; S1-45 §3.1; S1-46 F10, A4; S1-47 §3.7 | |
-| G11, G65 (provider side), G73, G80, G85 | S2/S3 |
+| G11 remount recovery, Retry from `needs_profile` | §3.11 (Retry), B9, B11; the remount test change is listed in S3 |
+| G65 cleanup display and Retry by outcome kind | §§3.10 table, 3.11, B6 |
+| G73 termination timeout recovery | §3.10 Termination: every round ends by its deadline; recovery is the next trigger (today's display); no new Retry control |
+| G85 remount distinguishes owner states | §3.11 (snapshot `attempt` + `sessionStatus`) |
+| HOST-2 item 4 (façade), item 5 (derive), item 6 (termination), item 8 (cleanup display) | §§3.10, 3.11 |
+| HG33, HG34, HG37, HG42, HG61, HG64, HG65, HG99 | §3.10 (HG35, HG61, HG73 idle rules replaced by O-35) |
+| S1-30, S1-31, S1-32, S1-36, S1-40 | §§3.10, 3.11 |
+| G80, HG100, HG39, HOST-2 item 1 | S3 |
 
 ## 10. Contract conformance and criteria mapping — *placeholder (filled at S3)*

@@ -1,0 +1,5 @@
+# TAW-60 spec gate (HOST-3)
+
+Document: docs/superpowers/specs/2026-12-08-TAW-60-host-attempts-design.md (authoring card TAW-63, scope revision 2). Before this gate the document was written and reviewed in three scoped sprints, S1–S3, each closed by an owner decision without a further check (O-43, O-46, O-48). Their records are in .clh/evidence/TAW-63/s{1..3}-review-*-last.md, and the sprint ledger is in .clh/evidence/TAW-63/accounting-TAW-63.md. Gate bar (owner O-40): only behaviour/safety findings against the H3 criteria block. Budget (owner O-41): hard 2.5M all-in, at most 4 spec gate attempts, narrow checks included. Gate reviewer: Codex gpt-6.2-sol (high), from CLH-Mobile policies/harness.json task_routing critical_plan_gate. Decision routing during the gate (owner, 2026-12-08): technical decisions go to Fable, product decisions to the owner. Counters start at attempt 1.
+Criteria snapshot: .clh/evidence/TAW-63/criteria-TAW-60-rev1.md sha256 b609f0b431a5a8b162115674893e9eff8e7b3e57ecf7e8f0c8ebaceb514e691c.
+Spec revision at gate start: d9480a7:15247c46492fa24c5cc6a693ad2c7e4c7993a28f

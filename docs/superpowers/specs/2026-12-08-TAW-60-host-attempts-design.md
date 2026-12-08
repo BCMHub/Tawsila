@@ -239,7 +239,8 @@ Timers are armed through `core.callClock` before the state that needs them is co
 
 | Published / snapshot | `retry()` |
 |---|---|
-| an explicit derive, Retry or termination of this mount is running or queued, or the published state is `checking`/`authenticating` | nothing (no renewal of a running budget) |
+| an explicit derive or Retry of this mount is running or queued, or the published state is `checking`/`authenticating` | nothing (no renewal of a running budget) |
+| a termination of this mount is running or queued (any other published state) | the Retry queues one explicit item behind it (repeat taps coalesce; termination stays first, O-46), dispatched by the rows below when it starts (GT22) |
 | `startFailed` | `host.restart()` |
 | `signedOut`, obligation with a published `incomplete` latest request (either failure display) | `host.retryCleanup(outcome.id, outcome.request.seq)` for the **rendered** outcome; `null` → nothing. The display follows the snapshot's publications (deadline or completion); `CleanupRequest.result` is never awaited (S1-40) |
 | `attempt` `held` | an explicit attempt derive |

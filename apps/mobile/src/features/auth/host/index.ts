@@ -106,6 +106,8 @@ export function createAuthHost(deps: AuthHostDeps): AuthHost {
     });
     attempt = createAttempt({
       core, queue, marker: deps.marker,
+      sessionEventRev: clients.sessionEventRev,
+      sessionStatus: session.sessionStatus,
       newRecord: () => newRecord(core, deps.rawStorage, deps.newAuthClient),
       newDeadClient: () => newDeadClient(deps.newAuthClient, deps.storageKey),
     });

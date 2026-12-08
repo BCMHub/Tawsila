@@ -49,6 +49,7 @@ export interface HostCore {                        // implemented in state.ts (t
   state: HostState; current: ClientRecord | null; leaving: ClientRecord | null;
   provisional: ClientRecord | null;               // start-up client between construction and hand-off; dispose retires it (PG15)
   attempt: AttemptSnapshot | null;
+  committedRev: Readonly<{ handle: Handle; rev: number }> | null;
   attemptRecord(): ClientRecord | null;
   onRecordRetired(record: ClientRecord): void;
   inTransition: boolean; disposed: boolean; startGen: number;
@@ -229,6 +230,7 @@ export function createHostCore(deps: { clock: Clock; lifecycle?: Partial<Lifecyc
     set attempt(value) {
       attempt = value === null ? null : Object.freeze({ id: value.id, phase: value.phase, notice: value.notice });
     },
+    committedRev: null,
     attemptRecord: () => null,
     onRecordRetired: noop,
     inTransition: false,
@@ -383,7 +385,9 @@ export function createHostCore(deps: { clock: Clock; lifecycle?: Partial<Lifecyc
   }
 
   function buildSnapshot(): Snapshot {
-    return Object.freeze({ state: core.state, outcome: selectOutcome(), startupMarker, attempt: core.attempt, committedRev: null });
+    const promotion = core.committedRev;
+    const committedRev = promotion && ownerHandle() === promotion.handle ? promotion.rev : null;
+    return Object.freeze({ state: core.state, outcome: selectOutcome(), startupMarker, attempt: core.attempt, committedRev });
   }
 
   function queueCommit(mutate: () => void, beforeDelivery?: () => void): void {

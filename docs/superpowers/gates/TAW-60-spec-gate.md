@@ -87,3 +87,5 @@ Raw output: .clh/evidence/TAW-63/spec-gate-7-raw.jsonl; last message .clh/eviden
 Usage: 52,946 tokens (input 280,500 − cached 229,376 + output 1,822)   Started: 2026-12-08T13:55:36Z  Ended: 2026-12-08T13:56:34Z
 Notes: GT25 RESOLVED; no new finding in scope. Spec gate closed (full attempt 1; narrow checks 2–7 under O-40, O-49, O-50, O-51). The spec is not edited after this PASS; any later change needs a re-check. Next: owner approval of the spec.
 Verdict: PASS
+
+Owner approval 2026-12-08T14:19:01Z: "approved" — TAW-60 spec approved at 09a4a35 (blob 80058d43d94b3823afc0361d6e5cdf4fc2d3662e), the exact revision of the attempt-7 PASS, including owner decisions O-1..O-51, residuals R16 and R17, and follow-ups TAW-65 and TAW-66. The binding approval line (spec and plan blobs, scope digest, criteria hash) is recorded after the plan gate. Next: plan.

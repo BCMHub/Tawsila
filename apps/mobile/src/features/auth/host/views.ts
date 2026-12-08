@@ -160,10 +160,11 @@ export function retire(core: HostCore, record: ClientRecord): void {
   core.dropOwner(record);
   record.drain = Promise.allSettled([...record.inflight]).then(() => undefined);
   core.callHook('retired', record);
+  if (core.attemptRecord() === record) core.onRecordRetired(record);
 }
 
 export function retireLive(core: HostCore): void {
-  for (const record of [core.provisional, core.current, core.leaving]) {
+  for (const record of [core.provisional, core.current, core.leaving, core.attemptRecord()]) {
     if (record) retire(core, record);
   }
   core.provisional = null;

@@ -2,7 +2,7 @@
 
 - Implementation card: TAW-60 (lane Critical). Authoring card: TAW-63 (lane Standard). Gate key: TAW-60.
 - Written against main `fd8a8e3`: HOST-1 (`docs/superpowers/specs/2026-12-06-TAW-57-host-core-design.md`) and HOST-2 (`docs/superpowers/specs/2026-12-07-TAW-59-host-clients-design.md`) are merged. Source text: TAW-57 round 4 (`9f192c0`, `docs/superpowers/specs/2026-12-05-TAW-57-design.md`) §§3.9 (provider side), 3.10–3.12, 3.15, 5, 6, 8.
-- **Status of this revision: sprint S2 round 3, S2 CLOSED without a further check (O-46)** (repairs S2 reviews 1–2, S2-1..S2-49): provider integration, derive, termination, remount, Retry wiring (§§3.10–3.11, §6, B-tests). S1 CLOSED by the owner without a further check (O-43); the full-document spec gate after S3 re-checks S1. §3.13 and the S3 rows of §§5–10 are placeholders for sprint S3 (call sites, email hook, production wiring, scope, existing-test inventory).
+- **Status of this revision: sprint S3 draft** (call sites, email hook, production wiring, scope, existing-test inventory, criteria mapping: §§3.13–3.14, 5, 8, 10). S1 and S2 CLOSED by the owner without a further check (O-43, O-46); the full-document spec gate after S3 re-checks all three sprints. No placeholders remain.
 - Line references are to main `fd8a8e3` unless stated. "SDK" is the installed `@supabase/auth-js` 2.118.0 (`apps/mobile/node_modules/@supabase/auth-js/dist/main/`).
 
 ## 1. Owner decisions in force
@@ -245,11 +245,32 @@ Timers are armed through `core.callClock` before the state that needs them is co
 
 G11's remount case (an incomplete cleanup surviving a remount) recovers through this Retry, not through a remount start-up; the existing test that expected remount recovery is a mechanism-specific change listed in S3.
 
-### 3.12 Public API — *S3 completes*
+### 3.12 Public API
 
-S1 adds: `beginAttempt`, `beginDerive`, `invalidateDerive`, `hold`, `expireDerive`, `promote`, `abandon`, `snapshot().attempt`. S2 adds `host.isDeriveCurrent(id, seq)` (read-only: the slot is `id` and its derive seq is `seq`) and `host.clock` (a read-only view `{ now(), setTimeout(fn, ms), clearTimeout(h) }` delegating to the host's injected clock, under HOST-2's full clock contract: finite samples and delays, no throw, no re-entry; S2-49). S2 uses the merged HOST-2 members `readSession`, `endSession`, `sessionStatus`, `dataClient`, `retryCleanup`, `onEvent`, `restart`, `start`, `subscribe`, `snapshot`, `ownerHandle`, `isOwner`, `canAdmit`.
+See §3.14 (complete list).
 
-### 3.13 Call sites, email hook, production wiring — *S3 placeholder*
+### 3.13 Call sites, email hook and production wiring (S3; HOST-2 items 1, 4, 7, HG39, HG100, G80)
+
+**Production host (HOST-2 item 1)** — `lib/supabase.ts` replaces today's shared SDK client with one memoized host, `getHost()`:
+- `url`, `key` from `EXPO_PUBLIC_SUPABASE_URL` / `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`; missing → throws as today (the root shows the configuration screen, `_layout.tsx` 84–97).
+- `storageKey` = today's `sb-<project ref>-auth-token` (`lib/supabase.ts` 11), so existing installs keep their stored session (U1 (a)).
+- `newAuthClient: options => new AuthClient({ ...options, url: url + '/auth/v1', headers: { apikey: key, Authorization: 'Bearer ' + key } })` — the SDK's default fetch (the runtime's global `fetch`).
+- `rawStorage: secureStorage`, `marker` (`installGuard.ts` 119), `clock: { now: Date.now, setTimeout, clearTimeout }` (platform timers; HOST-2 clock contract), `appState: AppState` (React Native's `AppState` satisfies `AppStateSource`, `clients.ts` 5–8), `dataUrl: url`, `publishableKey: key`, `fetch: globalThis.fetch` (Expo's `expo/fetch`; `EXPO_PUBLIC_USE_RN_FETCH` is never set, O-23). The existing `react-native-url-polyfill/auto` import stays as today; the plan's first task probes that `dataClient()` construction succeeds under it (HOST-2 item 1, HG69).
+- The host is never disposed in production (it lives for the process; S2-36).
+
+**Data call sites (HOST-2 item 4, B1).** `getSupabase()` keeps its name and becomes a thin shim `{ from(...), rpc(...) }`: each call samples `h = host.ownerHandle()` **when the request is built**, and returns `host.dataClient(h).from(...)` / `.rpc(...)` (anonymous `dataClient(null)` when signed out). Before returning it applies the status rule (O-35): if `h` is owned and `host.sessionStatus(h) === 'unpersisted'`, it calls `host.endSession(h)` (the façade then refuses the request, HOST-2 §3.5). So `features/rides/api.ts`, `rides/rideConfig.ts`, `requests/api.ts` and `onboarding/api.ts` are **unchanged**: their requests are handle-bound by construction, a request built for an owner is refused after that owner is lost (HOST-2 §3.5), and results for a lost owner reach only screens that the route guard has already unmounted (`Stack.Protected`, `_layout.tsx` 69–78). Their wrappers keep mapping a status-0 result to `uncertain` or a loading error, as today. `adaptAuthClient` is deleted (the provider uses the host directly, §3.10).
+
+**`requests/attemptSession.ts`.** `getAttemptSession()`: `h = host.ownerHandle()`; `s = await host.sessionOf(h)`; returns `{ userId, accessToken }` only if `s` is not null and, in the continuation, `host.isOwner(h)` and `host.sessionStatus(h) === 'ok'`; otherwise `null`. Callers (`RideDetailRoute`, `TripsScreen`, `RequestSeatScreen`) are unchanged; the seat transport's own checks are TAW-9's (O-34).
+
+**Email hook `onboarding/useSessionEmail.ts` (O-38, HG39).** On mount and whenever the snapshot's owner handle changes: `h = ownerHandle()`; if `null` → email `''`; else `rev = ++readRev`, `s = await host.sessionOf(h)`, applied only if `rev === readRev`, the hook is mounted and `host.isOwner(h)`. Host events (`host.onEvent`): an owner `auth` event applies its normalized `email` field (never a field of `event.session`) and bumps `readRev` (so an older read cannot overwrite it); `SIGNED_OUT` and ownership loss (`host.onOwnershipLost`) clear the email and bump `readRev`. No `sessionEventRev` or `sessionConfirmed` fence (O-38).
+
+**Root (`app/_layout.tsx`, HG100).** The configuration builds `host = getHost()`, the three data APIs (unchanged factories over the shim) and the providers; `<AuthProvider host={host} providers={…}>`. The `onAuthStateChange` effect (98–107) is replaced by `host.onOwnershipLost(() => clearPendingAttempts())` (unsubscribed on unmount). `clearPendingAttempts` only clears in-memory state, so it is safe inside the host's guarded loss callback. Ownership loss covers every ordinary end, an O-21 end (which emits no SDK `SIGNED_OUT`) and a user switch (a new owner can only follow a loss). `AuthRoutes`' own `signed_out` clearing (54–63) stays.
+
+**Shared test fixture (G80).** HOST-3 adds `__tests__/helpers/hostProviderFixture.tsx`: the real host in HOST-2 mode with the installed `AuthClient` (`fetch` intercepted), the real `secureStorage` over an inspectable `SecureStore` fake with per-key, per-operation fault injection (so the owner's own view and the raw adapter see the same faults), the real marker over a mocked file, a fake AppState, and the real `AuthProvider`. It covers HOST-3's provider tests and gives TAW-9's Task 5.1 (owner-view faults plus an accepted provider tap in one case) a fixture it can reuse; reconciling Task 5.1 with it is part of TAW-9's spec update (O-34 handoff list).
+
+### 3.14 Public API (complete)
+
+Host members used by the app after this card: HOST-1/HOST-2 as merged (`start`, `restart`, `snapshot`, `subscribe`, `ownerHandle`, `isOwner`, `onOwnershipLost`, `canAdmit`, `postOutcome`, `beginSignOut`, `failedSince`, `finishSignOut`, `cleanup`, `dispose`, `lifecycleErrors`, `onEvent`, `sessionEventRev`, `dataClient`, `accessToken`, `dataFetch`, `readSession`, `sessionOf`, `sessionStatus`, `endSession`, `retryCleanup`) plus this card's `beginAttempt`, `beginDerive`, `isDeriveCurrent`, `invalidateDerive`, `hold`, `expireDerive`, `promote`, `abandon`, `clock`, and `snapshot().attempt`. App modules: `getHost()`, the `getSupabase()` shim, `getAttemptSession()`, `useSessionEmail()`, `AuthProvider({ host, providers })`.
 
 ## 4. Why an abandoned or failed attempt cannot become usable (H3-AC1, TAW-7 guarantees)
 
@@ -258,25 +279,38 @@ S1 adds: `beginAttempt`, `beginDerive`, `invalidateDerive`, `hold`, `expireDeriv
 - **On the server:** an exchanged session that does not hand off is revoked, best effort, whichever of token and abandonment (or disposal) comes first (§3.6, §3.9).
 - **Next attempt:** admission needs no obligation, no pending `mustClean` and no Retry claim; its pre-clear runs behind the previous cleanup and must verify clean before a new session is written (§3.3 step 4, §3.7).
 
-## 5. Data and scope — *S3 placeholder*
+## 5. Data and scope
 
-## 6. Observable behaviour changes — *S2/S3 placeholder*
+No database, migration, RPC, grant or dependency change; no new native module; no UI copy or design change. Least-privilege check: n/a (no table, no privileged function).
 
-Each with a test (§8). S3 completes the list (call sites) and the existing-assertion inventory.
+**Allowed paths for TAW-60** (checked against main `fd8a8e3`, R-4):
+- `apps/mobile/src/features/auth/host/attempt.ts` (new), `host/state.ts`, `host/views.ts`, `host/session.ts`, `host/index.ts` (§3.1);
+- `apps/mobile/src/features/auth/AuthProvider.tsx` (§§3.10–3.11);
+- `apps/mobile/src/lib/supabase.ts` (§3.13);
+- `apps/mobile/src/app/_layout.tsx` (§3.13);
+- `apps/mobile/src/features/requests/attemptSession.ts` (§3.13);
+- `apps/mobile/src/features/onboarding/useSessionEmail.ts` (§3.13);
+- tests: `apps/mobile/src/__tests__/auth/**`, `apps/mobile/src/__tests__/helpers/fakeAuthClient.ts` (deleted when no test uses it), `apps/mobile/src/__tests__/helpers/hostProviderFixture.tsx` (new), `apps/mobile/src/__tests__/onboarding/sessionEmail.test.tsx`, `apps/mobile/src/__integration__/auth.integration.test.tsx`.
+
+The data API modules (`features/rides/api.ts`, `rides/rideConfig.ts`, `requests/api.ts`, `onboarding/api.ts`), `installGuard.ts`, `secureStorage.ts`, `providers.ts`, the screens and every other file are **not** in scope and must stay byte-identical (§3.13 keeps them unchanged through the `getSupabase()` shim). The TAW-59 P3 hardening tasks (O-42) touch only `host/session.ts` and `host/data.ts`: `host/data.ts` is added to the allowed paths for those tasks only.
+
+## 6. Observable behaviour changes
+
+Each with a test (§8); the existing-test inventory is in §8.
 
 | Id | Today | After | Basis | Test |
 |---|---|---|---|---|
-| B1 | Data GETs re-send up to 3 times on 503/520 or a dropped connection | One attempt; the existing `offline`/`failed` display | O-3 (HOST-2) | S3 |
-| B2 | Start-up has no deadline | Start-up settles within 20 s: `failed` + Retry, or an adopted owner that then runs its own 15 s derive | O-3 (HOST-1) | B9 + S3 |
+| B1 | Data GETs re-send up to 3 times on 503/520 or a dropped connection | One attempt; the existing `offline`/`failed` display | O-3 (HOST-2) | C2 (one request per build; HOST-2 D-tests) |
+| B2 | Start-up has no deadline | Start-up settles within 20 s: `failed` + Retry, or an adopted owner that then runs its own 15 s derive | O-3 (HOST-1) | B3, B9 (HOST-1 start-up tests unchanged) |
 | B3 | A provisioning error survives a restart (session re-derived) | After a restart in `held` reached by an ordinary provisioning failure, storage is cleared and the user signs in again; after a failed promotion the restart follows the physical marker (O-36); in-app Retry works as today | O-3, O-36 | A17 |
-| B4 | A malformed stored session can be adopted or crash the SDK's first read | Cleared at start-up; Welcome | O-3 (HOST-1) | S3 |
+| B4 | A malformed stored session can be adopted or crash the SDK's first read | Cleared at start-up; Welcome when the cleanup verifies, else `startFailed` + Retry | O-3 (HOST-1) | HOST-1 start-up tests (unchanged) |
 | B5 | Expiry: local clear then `signed_out`; a clear failure shows `offline` | Same when clean; an unverified cleanup shows `signed_out` + `failed` + Retry and sign-in is refused until a cleanup verifies | O-3 | B6 |
 | B6 | An abandoned sign-in's late session is revoked with SDK `signOut` on the shared client | Revoked with `admin.signOut(token, 'local')` on a dead client; same request, no storage effect | O-3 | A13 |
 | B7 | A successful sign-in opens the app; no marker is written at sign-in | The app opens once `verified-v1` is saved and read back; a failed or stalled promotion shows `account_provision_error` + `failed` + Retry until a Retry confirms it (O-36); a late physical success does not open the route in this process | O-9, O-36 | A9, A10, B3 |
 | B9 | A background save that fails while idle changes nothing until the next account action (O-11) | The next **observed** status check — the app becomes active, `refresh()`, a remount, or an in-flight read/query completing — ends the session; the user signs in again. The failed owner itself emits no event | O-35 | B5 |
 | B10 | A failed exchange shows `signed_out` + its notice at once | `checking` while the abandonment's cleanup runs, then `signed_out` + the same notice; if the cleanup is not verified by its 15 s deadline, `account_provision_error` + `failed` + Retry (today's compensation-failure screen) | O-2 | A12, B2, B6 |
 | B11 | After sign-in, while `account_provision_error` is shown (missing row, temporary account error, derive timeout, failed promotion), an owner event re-derives silently and can open the app; an expiry check runs | In `held`, only Retry or a remount acts: background events neither re-derive nor run expiry checks; an expiry is acted on at Retry. Retry is always shown | O-36, **O-46 (owner approved)** | B8 |
-| U1 (a) | Every existing install holds `verified-v1` (written at first launch) | An existing install with a readable `verified-v1` marker and an adoptable stored session is adopted on the first launch after the update, as today | O-3 | S3 |
+| U1 (a) | Existing installs normally hold `verified-v1` (written at first launch) | An existing install with a readable `verified-v1` marker and an adoptable stored session is adopted on the first launch after the update, as today | O-3 | C1 |
 
 Not changes: exchange and sheet notices are today's (F12; sheet notices stay provider-local, O-46); a refused derive keeps today's display (O-44, so HOST-2's proposed B8 is not adopted); the termination timeout keeps today's display (O-45); Retry still re-derives from signed-in screens (§3.11); derive notices for a discarded refresh are today's (§3.10).
 
@@ -285,7 +319,7 @@ Not changes: exchange and sheet notices are today's (F12; sheet notices stay pro
 
 HOST-2's R6, R9, R12–R15 carry unchanged (S2 adds none); R13 also applies when bridge attachment at hand-off starts the SDK's initial-session read (S1-41); R14 covers a restart after a promotion ended `'failed'`/`'unpersisted'` with its write landed (§3.5, same user). S1 adds none. Not a residual: a promotion whose marker write lands after `'failed'` makes a restart adopt the user's own session (O-36).
 
-## 8. Tests (S1: A1–A20; S2: B1–B12)
+## 8. Tests (S1: A1–A20; S2: B1–B13; S3: C1–C6 and the existing-test inventory)
 
 Real host in HOST-2 mode with the installed `AuthClient` (`fetch` intercepted), real `secureStorage` over an inspectable map, real marker over a mocked file, fake AppState, injectable clock. Per O-40 the behaviour each case asserts is binding; set-up details settle in the plan. Unreachable defensive branches (a fulfilled no-session result, a thrown exchange) use a narrow method seam; reachable ones use the SDK's real classification (S1-24).
 
@@ -330,7 +364,25 @@ Provider tests (S2) render the real `AuthProvider` over the real host as above a
 | B12 | Publication fences (HG33): an owner route is dropped if ownership, `sessionStatus`, the invocation or the deadline changed before publication; a route after `'committed'` is published without a deadline cutoff but not after invalidation or a revision change; a dropped route leads to exactly one fresh explicit derive. |
 | B13 | Every provider host call that throws synchronously or rejects settles its invocation once with the step's fault display; no unhandled rejection. |
 
-## 9. Findings disposition (S1, S2)
+Call-site tests (S3):
+
+| Id | Behaviour |
+|---|---|
+| C1 | Production wiring: `getHost()` is memoized; missing env → the configuration screen; the storage key equals today's; an install whose secure storage holds today's session under that key and whose marker reads `verified-v1` starts `signedIn` and routes as today (U1 (a)). |
+| C2 | `getSupabase()` shim: a request built while signed in carries the owner's token; one built signed out carries the publishable key only; a request built for an owner that is then lost is refused (status 0 path of the wrapper, as today); a request built for an `unpersisted` owner ends the session; the four API modules are byte-identical to main. |
+| C3 | `getAttemptSession()`: owner's `{ userId, accessToken }`; `null` when signed out, after a loss during the read, or when `unpersisted`. |
+| C4 | Email hook: reads on mount and on owner change; an `auth` event's email wins over an older read; `SIGNED_OUT` and ownership loss clear it; a read for a lost owner is not applied; no `event.session` field is read. |
+| C5 | Root cutoff (HG100): `clearPendingAttempts` runs on an ordinary end, on an O-21 end (no SDK `SIGNED_OUT`) and on a user switch. |
+| C6 | TAW-59 P3 hardening (O-42, plan tasks): a rejecting `classify` settles its operation; a throwing `abort()` does not skip the remaining controllers; an invalid `purpose` is refused. |
+
+**Existing tests (H3-AC1, A-AC2 inventory).** Rule: every behaviour an existing test asserts is kept, except the changes in §6 and the owner decisions in §1; a test may change only its set-up (the fake shared SDK client → `hostProviderFixture`) and mechanism-specific assertions named here. The plan maps each assertion.
+- **Unchanged:** every test under `__tests__/auth/host/` except `noAppChange.test.ts`; every test outside the auth paths (screens, data APIs, requests, rides, onboarding apart from `sessionEmail.test.tsx`), which mock `useAuth`, `getAttemptSession` or the APIs; `routing.test.tsx`, `providersUnavailable.test.ts` and `providers.test.ts` if they do not mount the provider over the fake client (the plan confirms per file).
+- **Deleted:** `__tests__/auth/host/noAppChange.test.ts` (its purpose — no app import of the host before HOST-3 — ends with this card).
+- **Re-based on the fixture, same assertions:** `AuthProvider.test.tsx`, `ownership.test.tsx`, `refresh.test.tsx`, `providerScreen.test.tsx`, `sessionEmail.test.tsx`, `auth.integration.test.tsx`; the `installGuard`/`client`/`timeoutMs` props go (§3.10).
+- **Mechanism-specific assertion changes (named):** (1) TAW-7 compensation internals — "abandoned compensation: %s", "next exchange recovers pending compensation before creating a session", "a later tree waits for abandoned exchange compensation…", "exchange finishing after unmount is compensated without an account read", "retry refuses an abandoned session until compensation succeeds" — become the same guarantees through abandonment cleanup, pre-clear and the `abandon` Retry (§§3.6–3.7, A12–A14, A20); in "persistent-clear" recovery comes from Retry, not a remount (G11, §3.11). (2) Install-guard paths — "guard failure requires sign-in…", "expired offline session on fresh install is forcibly removed", integration "fresh install clears real SDK storage despite %s…" — become HOST-1's start-up marker path (B2, B4). (3) Termination through the shared client's `signOut({ scope: 'local' })` — "stale termination is ignored; genuine termination uses local scope once", "a revoked current session is terminated locally exactly once", integration "admin revocation signs out exactly once…" — become `endSession` + verified cleanup: the same single clear and `signed_out`, and no `/logout` request on expiry (HOST-2's end sends none; the session was already refused by the server). (4) Timer-based assertions using `timeoutMs` use the host's 15 s on fake timers. (5) Ordering assertions about events during sign-in ("SIGNED_OUT during exchange is checked after settlement", "compensation SIGNED_OUT preserves the provider failure banner") hold through the scheduler (§3.10): no attempt-phase event runs a check (B11). (6) "deferred SIGNED_OUT is processed when a silent refresh times out" holds with termination first.
+
+
+## 9. Findings disposition (S1, S2, S3)
 
 | Finding | Where |
 |---|---|
@@ -359,6 +411,19 @@ Provider tests (S2) render the real `AuthProvider` over the real host as above a
 | S1-30, S1-31, S1-32, S1-36, S1-40 | §§3.10, 3.11 |
 | S2 review 2 (O-46): S2-25 local overrides, sign-in; S2-26 local termination notice; S2-27, S2-28 observer + B11; S2-29, S2-30, S2-37 scheduling, Retry table; S2-31 public promises; S2-32 §3.5 step 4; S2-33 `isDeriveCurrent`; S2-34 status-rule order; S2-35 step 1 table; S2-36 ownership loss; S2-38 deadline contract; S2-39, S2-40 deadline timer; S2-41, S2-42 termination (O-46 rule 5); S2-43 provider-local sheet notices; S2-44 B1; S2-45 step 1 table; S2-46..S2-49 left to the plan (O-40) except S2-49 (§3.12) | §§1, 3.4–3.5, 3.10–3.12, 6, 8 |
 | S2 review 1: S2-1, S2-11 observer; S2-2 rendering table; S2-3, S2-5 scheduling; S2-4 O-45; S2-6 local overrides; S2-7, S2-12, S2-16 invocations and settlement; S2-8 sign-in; S2-9 status rule first; S2-10 `expireDerive`, deadline timer; S2-13 invalidation; S2-14 `host.clock`; S2-15 envelope; S2-17 discard; S2-18 O-44; S2-19 §6 (B8 not adopted), B4; S2-20 B3/B7; S2-21 B9; S2-22 budgets, B2, B10, U1; S2-23 B3, B9; S2-24 B1, B4, B7, B10, B12 | §§3.10–3.11, 6, 8 |
-| G80, HG100, HG39, HOST-2 item 1 | S3 |
+| G80 shared fixture | §3.13 (TAW-9 reconciles Task 5.1, O-34) |
+| HG100 root cutoff | §3.13, C5 |
+| HG39 email | §3.13, C4 (with O-38) |
+| HOST-2 items 1, 4, 7 | §3.13, C1–C4 |
+| O-42 TAW-59 P3 notes 1, 2, 4 | §5, C6 (plan tasks) |
 
-## 10. Contract conformance and criteria mapping — *placeholder (filled at S3)*
+## 10. Contract conformance and criteria mapping
+
+**H7** (sign-in attempt lifecycle): admission §3.3 step 1; marker and pre-clear §3.3 steps 3–4; exchange, readback, hand-off §3.3 steps 5–7; provisioning, fencing, hold §3.4; promotion §3.5; abandonment and revocation §3.6; Retry and cleanup §3.7; ending by retirement or disposal §3.9; provider side §§3.10–3.11. **H10** (attempt part): §3.8 and the derive budget in §3.10; termination and start-up budgets are HOST-2's and HOST-1's, consumed in §3.10.
+
+| Criterion | Sections | Tests |
+|---|---|---|
+| H3-AC1 behaviour preserved | §§3.3–3.7, 3.10–3.11, 3.13, 4; §8 existing-test inventory | A1–A20, B1–B13, C1–C5, existing suites |
+| H3-AC2 bounded results, Retry, no unhandled rejection | §§3.2 (settlement), 3.4, 3.5, 3.8, 3.10 (invocations, deadlines, termination with O-45), 3.11 | A7, A8, A10, A16, B3–B7, B13 |
+| H3-AC3 H7 + attempt part of H10 implemented and tested | §§3.1–3.11, this section | A1–A20, B1–B13 |
+| H3-AC4 observable changes limited to B1–B7, U1 (a), as amended by owner decisions (B9 by O-35, B10 by O-2, B11 by O-36/O-46; B8 not adopted, O-44) | §6 | as listed per row in §6, C1 |

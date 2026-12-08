@@ -1,4 +1,6 @@
 import type { Marker } from '../installGuard';
+import { createAttempt, unavailableAttempt } from './attempt';
+import type { AttemptModule } from './attempt';
 import { createCleanupQueue } from './cleanup';
 import { createClients } from './clients';
 import type { AppStateSource, ClientsModule } from './clients';
@@ -12,6 +14,7 @@ import { createHostCore } from './state';
 import type { Clock, HostCore, Lifecycle, NewAuthClient, StorageAdapter } from './state';
 import { newDeadClient, newRecord, retireLive } from './views';
 
+export type { AttemptResult } from './attempt';
 export type { AppStateSource, DeepReadonly, HostEvent } from './clients';
 export type { DataClient } from './data';
 export type { ReadResult } from './session';
@@ -45,9 +48,11 @@ export type AuthHost = Readonly<{
   cleanup: ReturnType<typeof createSignOut>['cleanup'];
   dispose: HostCore['dispose'];
   readonly lifecycleErrors: number;
+  clock: Clock;
 } & Pick<ClientsModule, 'onEvent' | 'sessionEventRev'>
   & Omit<DataModule, 'abortIssuer' | 'teardown'>
-  & Omit<SessionModule, 'teardown'>>;
+  & Omit<SessionModule, 'teardown'>
+  & AttemptModule>;
 
 function restBaseFor(dataUrl: string): string {
   const trimmed = dataUrl.trim();
@@ -88,6 +93,7 @@ export function createAuthHost(deps: AuthHostDeps): AuthHost {
   let clients: ClientsModule | undefined;
   let data = unavailableData;
   let session = unavailableSession;
+  let attempt = unavailableAttempt;
   if (appState !== undefined) {
     const transport = deps.fetch ?? globalThis.fetch;
     const publishableKey = deps.publishableKey;
@@ -97,6 +103,11 @@ export function createAuthHost(deps: AuthHostDeps): AuthHost {
     data = createData({ core, transport, publishableKey, dataUrl, restBase });
     session = createSession({
       core, clients, rawStorage: deps.rawStorage, storageKey: deps.storageKey, clock: deps.clock, queue, marker: deps.marker,
+    });
+    attempt = createAttempt({
+      core, queue, marker: deps.marker,
+      newRecord: () => newRecord(core, deps.rawStorage, deps.newAuthClient),
+      newDeadClient: () => newDeadClient(deps.newAuthClient, deps.storageKey),
     });
     clients.abortIssuer = data.abortIssuer;
     clients.teardowns = [data.teardown, session.teardown];
@@ -128,6 +139,15 @@ export function createAuthHost(deps: AuthHostDeps): AuthHost {
     sessionStatus: session.sessionStatus,
     endSession: session.endSession,
     retryCleanup: session.retryCleanup,
+    beginAttempt: attempt.beginAttempt,
+    beginDerive: attempt.beginDerive,
+    isDeriveCurrent: attempt.isDeriveCurrent,
+    invalidateDerive: attempt.invalidateDerive,
+    hold: attempt.hold,
+    expireDerive: attempt.expireDerive,
+    promote: attempt.promote,
+    abandon: attempt.abandon,
+    clock: deps.clock,
     get lifecycleErrors() { return core.lifecycleErrors; },
   });
 }

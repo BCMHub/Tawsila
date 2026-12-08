@@ -15,3 +15,15 @@ Raw output: .clh/evidence/TAW-63/spec-gate-1-raw.jsonl; last message .clh/eviden
 Usage: 215,176 tokens (input 3,946,921 − cached 3,756,032 + output 24,287)   Started: 2026-12-08T11:29:43Z  Ended: 2026-12-08T11:38:46Z
 Notes: Blocking BEHAVIOUR/SAFETY P1: GT1–GT12 (scheduler and sign-in/restart hand-off, attempt-timer expiry before the first derive, promotion settlement and FIFO identity, sheet invalidation and notice scope, bounded refresh queue and follow-up coalescing, status check on refresh in attempt phases, refusal row vs B11, buffered-event phase boundary, post-dispatch success wording). Non-blocking: GT13–GT17. All technical (no product decision). Consecutive technical failures: 0. Attempts used: 1 of 4.
 Verdict: FAIL
+
+Attempt: 2   Round: repair 1, narrow check (GT1–GT17 and changed lines)
+Document: docs/superpowers/specs/2026-12-08-TAW-60-host-attempts-design.md
+Revision: 0c95689:cf7712a1d24e3d55e5c12b90f4c56d24290cece1
+Card binding: criteria snapshot rev 1 H3-AC1..H3-AC4 sha256 b609f0b431a5a8b162115674893e9eff8e7b3e57ecf7e8f0c8ebaceb514e691c; Figma revision n/a
+Author: Claude claude-opus-5-5   Reviewer: Codex gpt-6.2-sol (high)
+Findings: P0=0 P1=5 P2=2 P3=0
+Criteria mapping: H3-AC1 -> §§3.3–3.7, 3.10–3.13, 4, 8; H3-AC2 -> §§3.2, 3.4–3.5, 3.7–3.11, 8; H3-AC3 -> §§3.1–3.11, 8, 10; H3-AC4 -> §§1, 3.13, 6, 8
+Raw output: .clh/evidence/TAW-63/spec-gate-2-raw.jsonl; last message .clh/evidence/TAW-63/spec-gate-2-last.md
+Usage: 121,286 tokens (input 1,052,484 − cached 941,056 + output 9,858)   Started: 2026-12-08T11:40:33Z  Ended: 2026-12-08T11:44:16Z
+Notes: GT1, GT2, GT4–GT6, GT8–GT10, GT13, GT16, GT17 RESOLVED. Blocking BEHAVIOUR/SAFETY P1: GT3 (endSlot settlement wording), GT7 (queued refresh starvation), GT11 (event cutoff must be host-side for remounts), GT12 (post-dispatch outcomes and C2), GT18 (stale sheet finalizer). Non-blocking: GT14, GT15. All technical. Consecutive technical failures: 0. Attempts used: 2 of 4.
+Verdict: FAIL

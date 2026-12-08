@@ -1,6 +1,6 @@
 # TAW-60 (HOST-3) Sign-in Attempts and App Switch-over — Implementation Plan
 
-> **For implementers:** Use superpowers:executing-plans and superpowers:test-driven-development. Follow "Execution workflow" and the tasks in order. Each source task adds compiling, behaviour-neutral stubs and its tests, records a **red** run that fails at the intended assertions, implements, records a provisional green, is committed, and then has its control mutations run from the committed tree. Claude authored this plan under TAW-63 in one pass (budget decision O-50); Codex gates it.
+> **For implementers:** Use superpowers:executing-plans and superpowers:test-driven-development. Follow "Execution workflow" and the tasks in order. Each source task adds compiling, behaviour-neutral stubs and its tests, records a **red** run that fails at the intended assertions, implements, records a provisional green, is committed, and then has its control mutations run from the committed tree. Claude authored this plan under TAW-63 in one pass (budget decision O-50) and repaired it after plan-gate attempt 1 (O-52: restructure only, no new design); Codex gates it.
 
 LANE: Critical — auth/session. TAW-63 is the Standard docs-only authoring card.
 
@@ -34,111 +34,139 @@ As the TAW-59 plan "Execution workflow" (procedural worktree `feat/TAW-60` at `.
 
 ## Checks
 
-As the TAW-59 plan "Checks": `npx --no-install tsc --noEmit`, `npm test -- --waitForUnhandledRejections`, `npm run lint`, all exit 0, before every commit and after the mutations; red runs at new assertions against behaviour-neutral stubs; anchored `-t '^<describe> <ID>$'` selection with exactly one executed test; titles start with the spec test or finding ID (`A7_attemptDeadline`, `B5_appActiveEndsFailedOwner`). Before its first red run, each task lists every test ID it adds as `stub-red` or with the mutation letter whose red run fails at it; every test that awaits a hold, an SDK event, a queue drain or a callback is mutation-red. The integration suite (`npm run test:integration`) runs at baseline, after Task 6 and on the merge commit, with the operator-supplied local values (never recorded).
+As the TAW-59 plan "Checks": `npx --no-install tsc --noEmit`, `npm test -- --waitForUnhandledRejections`, `npm run lint`, all exit 0, before every commit and after the mutations; red runs at new assertions against behaviour-neutral stubs; anchored `-t '^<describe> <ID>$'` selection with exactly one executed test; titles start with the spec test or finding ID (`A7_attemptDeadline`, `B5_appActiveEndsFailedOwner`). Before its first red run, each task lists every test ID it adds as `stub-red` or with the mutation letter whose red run fails at it; every test that awaits a hold, an SDK event, a queue drain or a callback is mutation-red. The integration suite (`npm run test:integration`) runs at baseline, at the end of Task 4 and on the merge commit, with the operator-supplied local values (never recorded).
 
 ## R-4 allowlist check (against main fd8a8e3)
 
 | Rule | Checked on main | Result |
 |---|---|---|
 | Host modules | `host/` = `cleanup, clients, data, index, session, signOut, startup, state, views` | `attempt.ts` added; `cleanup`, `clients`, `startup`, `signOut` unchanged |
-| App call sites | `getSupabase` users: `app/_layout.tsx`, `rides/api.ts`, `rides/rideConfig.ts`, `requests/api.ts`, `onboarding/api.ts`, `requests/attemptSession.ts`, `onboarding/useSessionEmail.ts`; `adaptAuthClient` only in `_layout.tsx` | API modules keep `getSupabase()` (shim, §3.13) and stay unchanged; `attemptSession.ts`, `useSessionEmail.ts`, `_layout.tsx`, `lib/supabase.ts` change |
-| Guard tests | `noAppChange.test.ts` (T14 app-import ban, PG31 install-guard checks); `host2Wiring.test.ts` `F1_noAppImport` | Deleted / changed per spec §8 inventory |
-| Tests that mount the provider over the fake client | `AuthProvider`, `ownership`, `refresh`, `providerScreen`, `providersUnavailable` tests; `routing` and `requestRoutes` mock the old exports | All in the canonical list |
+| App call sites | `getSupabase` users: `app/_layout.tsx`, `rides/api.ts`, `rides/rideConfig.ts`, `requests/api.ts`, `onboarding/api.ts`, `requests/attemptSession.ts`, `onboarding/useSessionEmail.ts`; `adaptAuthClient` production consumer only `_layout.tsx` | API modules keep `getSupabase()` (shim, §3.13) and stay unchanged; `attemptSession.ts`, `useSessionEmail.ts`, `_layout.tsx`, `lib/supabase.ts` change |
+| Test consumers of the old exports | `__integration__/auth.integration.test.tsx` imports `adaptAuthClient` (line 7); `routing.test.tsx` and `requestRoutes.test.tsx` mock `getSupabase`/`adaptAuthClient`; `sessionEmail.test.tsx` mocks `getSupabase().auth` | All in the canonical list; migrated in Task 4 |
+| Guard tests | `noAppChange.test.ts`: T14 app-import ban (`T14_clean`, `T14_appTree`) and the install-guard controls `PG31_factoryReads`, `PG31_factoryWrites`, `PG31_singletonReads`, `PG31_singletonWrite`, `PG31_guardOverride`, `PG36_guardAliasOverride`, `PG37_unlistedFunction`, `PG37_exportedHelper`, `PG37_helperReference`; `host2Wiring.test.ts` `F1_noAppImport` | Changed in Task 4 per spec §8 inventory |
+| Tests that mount the provider over the fake client | `AuthProvider`, `ownership`, `refresh`, `providerScreen`, `providersUnavailable` tests | All in the canonical list |
 | Runtime and scripts | `.nvmrc` 24; `test`, `test:integration`, `lint` | Used as is |
 
-Task 7 re-runs this check against the integration target before the final commit.
+Task 4 re-runs this check against the integration target before its commit (the last commit of the card).
 
 ## Review focus
 
 - Every attempt continuation fences after each `await`, after each commit and before each submission; the admission deadline only gates initial work results; timer callbacks defer in rounds (§3.2).
-- Promotion: write then ordered read whatever the verdict; inert in the commit, resolved once after delivery; the same handle survives (§3.5).
+- Promotion: write then ordered read whatever the verdict; inert in the commit, resolved once after delivery; the same handle survives; `committedRev` is a number only for the owner promoted by an attempt (§3.5).
 - Abandonment: retire, clear, post, reserve with `drain`, revoke once in either order; nothing abandons after hand-off (§3.6).
 - Provider: rendering is a pure function of the snapshot plus local work; one serial queue per mount, termination first, origin-bound items, `committedRev` cutoff; every public promise settles once and never waits on detached work (§§3.10–3.11).
-- Call sites: the shim never sends an anonymous request while an owner, attempt or sign-out exists; status rule at the named points (§3.13).
+- Call sites: the shim chooses the façade **when the builder is created** (§3.13): a builder created during an attempt or `signingOut` is a refused builder, never `dataClient(null)`; the merged anonymous façade has no dispatch-time host check (`data.ts` 174), so the guarantee is at builder creation. Status rule at the named points (§3.13).
 
 ## Task 0 — Admission, baseline and probe
 
-- [ ] **0.1 B1** — as TAW-59 plan 0.1 with: TAW-63 is DONE (`syncPending` false); the criteria file hashes to `b609f0b4…691c` and matches the live TAW-60 card after normalization; TAW-60's live status is in the resume allowlist and its implementation approval (given after TAW-63 is DONE) names TAW-60's live scope digest; the latest `Approved:` line of `docs/superpowers/gates/TAW-60-plan-gate.md` equals the persisted `.clh/evidence/TAW-63/approved-line.txt` and binds `authoringCard=TAW-63 implCard=TAW-60`, the spec and plan blobs at the integration HEAD, the authoring scope digest, the criteria hash and `figma=n/a`; TAW-60's `allowedPaths` equal the canonical allowlist. Record in `.clh/evidence/TAW-60/admission-<UTC>.md`.
+- [ ] **0.1 B1** — as TAW-59 plan 0.1 with: TAW-63 is DONE (`syncPending` false); the criteria file hashes to `b609f0b4…691c` and matches the live TAW-60 card after normalization; TAW-60's live status is **`READY` at initial admission**, and a status in the resume allowlist only on resume and repair (TAW-59 plan 0.1 item 2 (b2)); its implementation approval (given after TAW-63 is DONE) names TAW-60's live scope digest; the latest `Approved:` line of `docs/superpowers/gates/TAW-60-plan-gate.md` equals the persisted `.clh/evidence/TAW-63/approved-line.txt` and binds `authoringCard=TAW-63 implCard=TAW-60`, the spec and plan blobs at the integration HEAD, the authoring scope digest, the criteria hash and `figma=n/a`; TAW-60's `allowedPaths` equal the canonical allowlist. Record in `.clh/evidence/TAW-60/admission-<UTC>.md`.
 - [ ] **0.2 Worktree and B2** — as TAW-59 plan 0.2 (`feat/TAW-60`, `.clh-worktrees/TAW-60`, `BASE` in `.clh/evidence/TAW-60/base.txt`).
-- [ ] **0.3 Baseline** — as TAW-59 plan 0.3, including the integration run; record the test identity lists of both runners (needed by Task 6's inventory check).
-- [ ] **0.4 Probe (first Codex task)** — `host3Seams.test.ts` `P_url`: the production auth URL rule (§3.13: `new URL('auth/v1', base)` with append-if-missing `/`) sends `/auth/v1/token` for a configured URL with and without a trailing `/`, compared with `createClient`'s own REST base; `P_polyfill`: under the existing `react-native-url-polyfill/auto` import, `host.dataClient(null)` constructs without throwing (HOST-2 item 1, HG69). If `P_polyfill` fails, stop and return to the spec (it is a spec claim). Commit: `TAW-60: installed-package probes`.
+- [ ] **0.3 Baseline** — as TAW-59 plan 0.3, including the integration run; record for both runners the test identity list **with execution status** (suite path, full name, status), needed by Task 4's inventory check.
+- [ ] **0.4 Probes (first Codex task)** — `host3Seams.test.ts`. `P_url` is an **SDK probe**: a test-local `AuthClient` built with the §3.13 URL rule records that the installed SDK sends `/auth/v1/token` for a configured URL with and without a trailing `/`, compared with `createClient`'s own REST base; it does not test the production factory, whose endpoint assertion stays in C1 (Task 4). Control (inherited red-run workflow): the same probe pointed at a base without `/auth/v1` is run once and must fail at the endpoint assertion; record that run. `P_polyfill`: under the existing `react-native-url-polyfill/auto` import, `host.dataClient(null)` constructs without throwing (HOST-2 item 1, HG69). If `P_polyfill` fails, stop and return to the spec (it is a spec claim). Commit: `TAW-60: installed-package probes`.
 
 ## Task 1 — Host seams and O-42 hardening (§§3.1, 3.7, 3.9; O-42)
 
 - **Files:** `state.ts`, `views.ts`, `session.ts`, `data.ts`, `host3Seams.test.ts`.
-- [ ] **1.1** `state.ts`: `core.attempt` (frozen `{ id, phase, notice }`, fresh per visible change) and `Snapshot.attempt`; `Snapshot.committedRev` (`null` by default); `selectOutcome()` pending-end rule also selects `abandon`; `claimRetry` accepts `abandon`; release rule `seq >= retryClaim.seq` for a bound claim; `core.retryPending()`.
+- [ ] **1.1** `state.ts`: `core.attempt` (frozen `{ id, phase, notice }`, fresh per visible change) and `Snapshot.attempt`; `Snapshot.committedRev` (`null` by default; its value and lifetime are set in Task 3); `selectOutcome()` pending-end rule also selects `abandon`; `claimRetry` accepts `abandon`; release rule `seq >= retryClaim.seq` for a bound claim; `core.retryPending()`.
 - [ ] **1.2** `views.ts`: `retire()` calls a registered `onRecordRetired(r)` hook (no-op until Task 2 registers it); `retireLive` also retires the attempt record exposed by that hook.
-- [ ] **1.3** `session.ts`: `retryCleanup` refused while `core.attempt !== null`; O-42 hardening: `classify(…)` gets a rejection handler that counts and settles a fault; a throw after `commitEnd` made the operation inert still resolves it once (S3-21); `purpose` validated at runtime (unknown → `TypeError`, no read). `data.ts`: each `abort()` in `abortIssuer` is wrapped in its own `try/catch` so a throwing controller does not skip the rest.
-- [ ] **Tests** (`host3Seams.test.ts`): A14 (core: `abandon` claim, release by higher seq, `retryPending`), A15 (distinct IDs; `postOutcome` cannot hide an obligation or a pending selected abandonment), a retained snapshot is unchanged after later commits (S1-45), merged `session.test.ts` 826–857 still passes unchanged (`canAdmit()` unchanged), C6 (three hardening cases).
-- [ ] **Mutations:** (a) release only on `===` → A14 release case red; (b) drop `abandon` from the pending-end rule → A15 selection case red; (c) remove the per-controller `try/catch` → C6 abort case red.
+- [ ] **1.3** `session.ts`: `retryCleanup` refused while `core.attempt !== null`; O-42 hardening per C6. `data.ts`: each `abort()` in `abortIssuer` is wrapped in its own `try/catch` so a throwing controller does not skip the rest.
+- [ ] **Tests** (`host3Seams.test.ts`, core-only cases; see "Spec test index"): A14-core (an `abandon` outcome is claimable; a bound claim is released by a publication with a higher seq; `retryPending`), A15-core (a `postOutcome` hides neither an obligation nor a pending selected abandonment cleanup, with outcomes seeded through the core), a retained snapshot is unchanged after later commits (S1-45), merged `session.test.ts` 826–857 still passes unchanged (`canAdmit()` unchanged), and C6 as four named cases: `C6_classifyRejects` (a rejecting `classify` settles its operation), `C6_throwAfterInert` (a throw after `commitEnd` made the operation inert settles it once, no unhandled rejection; S3-21), `C6_abortIsolation` (a throwing `abort()` does not skip the remaining controllers), `C6_invalidPurpose` (an invalid `purpose` is refused).
+- [ ] **Mutations:** (a) release only on `===` → A14-core release case red; (b) drop `abandon` from the pending-end rule → A15-core selection case red; (c) remove the per-controller `try/catch` → `C6_abortIsolation` red.
 - Commit: `TAW-60: host seams and O-42 hardening`.
 
 ## Task 2 — Attempt lifecycle to hand-off, abandonment, disposal (§§3.2–3.3, 3.6, 3.8–3.9)
 
 - **Files:** `attempt.ts`, `index.ts`, `attempt.test.ts`, `testHost.ts` (additive option to inject a provider-less attempt driver only if needed).
 - [ ] **2.1** `attempt.ts`: module-local `active` slot; identifiers from `core.nextSeq`; fence (forward work only) and terminal predicates; re-entry/round rules; `endSlot`; `beginAttempt({ token, nonce })` (refusals, timer armed before the commit, single flight) with initial work steps 3–7 (marker first, pre-clear, create with failure baseline before `initialize`, exchange with the token observer, readback through `r.view.getItem(storageKey)`, hand-off commit making `r` current with `makeOwner` and `adopted`); `abandon` (one commit, `mustClean`, outcome, `reserve`/`runReserved`/`fallback` with `r.drain`, revocation once through a dead client); attempt timer and `expireAttempt`; `onRecordRetired`; dispose finalizer. `index.ts`: compose after `session`, register the finalizer and the retire hook, export the members of §3.14.
-- [ ] **Tests** (`attempt.test.ts`): A1–A7, A12, A13 (both orders and after dispose), A16, A18, A20.
-- [ ] **Mutations:** (a) skip the marker write → A2 red; (b) readback through `getSession()` instead of the view → A5(c) red (a second `/token`); (c) revoke on every note instead of once → A13 red; (d) drop the fence after the hand-off commit → A16 hand-off-delivery dispose case red; (e) remove `mustClean` from abandonment → A12 admission case red.
+- [ ] **Tests** (`attempt.test.ts`, real-attempt cases; see "Spec test index"): A1–A7; A12-host (all of A12 except "unmount … abandons", which is a provider case); A13; A14-attempt (Retry refused during an attempt; admission refused while a claim is held); A15-attempt (consecutive real attempt failures get distinct `abandon:<n>` IDs); A16 for `preparing` (record-less), `exchanging`, `provisioning`, `held` and during the hand-off delivery; A18-attempt (`abandon` re-entry from a subscriber deferred and re-validated; `beginAttempt` in a round refused; `canAdmit()` and `snapshot()` agree after each round).
+- [ ] **Mutations:** (a) skip the marker write → A2 red; (b) readback through `getSession()` instead of the view → A5(c) red (a second `/token`); (c1) **token-first order** (the grant's token is known when `abandon` runs): remove the revocation branch in `abandon` for a known token → A13 token-first case red on the revocation count (0, expected 1); (c2) **abandonment-first order** (the token arrives after `abandon`): remove the revocation branch of the token note for an abandoned slot → A13 abandonment-first case red on the revocation count (0, expected 1); (d) disposal control: move the hand-off result settlement after delivery without the post-commit fence → A16 "dispose during the hand-off delivery" red on the admission result (spec §3.3 step 7 hand-off, §3.9); (e) remove `mustClean` from abandonment → A12-host admission case red.
 - Commit: `TAW-60: attempt lifecycle to hand-off`.
 
 ## Task 3 — Derive fencing and promotion (§§3.4–3.5)
 
-- **Files:** `attempt.ts`, `state.ts` (`committedRev` set by the promotion commit), `promotion.test.ts`.
-- [ ] **3.1** `beginDerive`, `isDeriveCurrent`, `invalidateDerive(id, seq)`, `hold` (derive-deadline fence), `expireDerive`, the internal `promoting → held` transition, and `promote(id, seq, userId)`: entry checks, own timer, write then ordered read whatever the verdict, identity and deadline check before each new read, view readback with the same-user Shape check, commit to `signedIn` with the promotion inert and resolved once after delivery, `committedRev` recorded.
-- [ ] **Tests** (`promotion.test.ts`): A8–A11, A17 (restart cases seeded with real marker bytes and session), A19.
-- [ ] **Mutations:** (a) skip the ordered read when the write rejects → A10 "rejects after changing the file" red; (b) resolve the promotion inside the commit → A11 dispose-during-delivery case red; (c) mint a new handle at promotion → A9 identity red; (d) let `hold` accept an expired derive → A8 red.
+- **Files:** `attempt.ts`, `state.ts` (`committedRev`), `promotion.test.ts`.
+- [ ] **3.1** `beginDerive`, `isDeriveCurrent`, `invalidateDerive(id, seq)`, `hold` (derive-deadline fence), `expireDerive`, the internal `promoting → held` transition, and `promote(id, seq, userId)`: entry checks, own timer, write then ordered read whatever the verdict, identity and deadline check before each new read, view readback with the same-user Shape check, commit to `signedIn` with the promotion inert and resolved once after delivery.
+- [ ] **3.2 `committedRev` lifetime (§3.5, PT4).** The promotion commit records `clients.sessionEventRev()` together with the promoted handle. `snapshot().committedRev` is that number only while that handle is the owner (§3.5: "a number for an owner promoted by an attempt, `null` otherwise"); it is `null` once the handle is no longer owned — `endSession(h)`, ownership loss when sign-out begins before retirement (merged `signOut.ts` 33), a user switch — and for an owner adopted at start-up. No other state field is added.
+- [ ] **Tests** (`promotion.test.ts`, promotion and derive cases): A8–A11; A16-promoting (dispose during `promoting`); A17 (restart cases seeded with real marker bytes and session); A18-derive (`hold`/`invalidateDerive` re-entry deferred and re-validated; `beginDerive`/`promote` in a round refused); A19; A20; `PT4_committedRevLifetime` (after `'committed'` the snapshot's `committedRev` equals the recorded rev; it is `null` after `endSession(h)`, after sign-out begins and before retirement, and for a start-up-adopted owner).
+- [ ] **Mutations:** (a) skip the ordered read when the write rejects → A10 "rejects after changing the file" red; (b) resolve the promotion inside the commit → A11 dispose-during-delivery case red; (c) mint a new handle at promotion → A9-host identity red; (d) let `hold` accept an expired derive → A8 red; (e) keep the recorded rev after ownership loss → `PT4_committedRevLifetime` sign-out case red.
 - Commit: `TAW-60: derive fencing and promotion`.
 
-## Task 4 — Provider (§§3.10–3.11)
+## Task 4 — Provider, production wiring, call sites, guards and existing tests: one green batch (§§3.10–3.11, 3.13, §8 inventory)
 
-- **Files:** `AuthProvider.tsx`, `hostProviderFixture.tsx`, `provider.test.tsx`, `lib/supabase.ts` (only the test-only `setHostForTests`/reset, so the fixture and call sites share one host).
-- [ ] **4.1** `hostProviderFixture.tsx` per spec §3.13 (real host, inspectable `SecureStore` fake with per-key per-operation faults, separate adapter and marker per test, provider unmount separate from host teardown).
-- [ ] **4.2** `AuthProvider.tsx`: props `{ host, providers }`; rendering table and local overrides; invocations with once-only settlement; status rule first; observer-started derives; sign-in with the per-invocation sheet finalizer and revision-scoped notice; derive with one budget, deadline timer on `host.clock`, abort controller, post-query check, envelope mapping, outcome and publication fences; serial queue (origin-bound items, termination first, coalescing, follow-up derive, `committedRev` cutoff, attempt phases run only the status rule); termination (O-46 rule 5); remount, unmount, Retry dispatch table. Public types and `useAuth()` unchanged.
-- [ ] **Tests** (`provider.test.tsx`): B1–B13.
-- [ ] **Mutations:** (a) derive before a pending termination → B8 order case red; (b) apply events with `rev <= committedRev` → B8 cutoff case red; (c) let a stale sheet finalizer clear `local` → B2 two-sheet case red; (d) publish a route without the HG33 check → B12 red; (e) start an automatic derive for a live `held` → B9 red.
-- Commit: `TAW-60: provider as a view of the host`.
+The provider API change, the production factory, the root, the call sites, the guard-test changes and every existing-suite migration land in **one task and one commit**, so no commit exists in which an old prop, `adaptAuthClient`, or a merged guard conflicts with the new code (PT5, PT6). There are no compatibility stages. The task may be dispatched as consecutive Codex runs on the same uncommitted tree (each with the canonical entries listed here); the Checks and the integration suite must pass once, at the end of the task, before the commit.
 
-## Task 5 — Production wiring and call sites (§3.13)
+- **Files:** `AuthProvider.tsx`, `lib/supabase.ts`, `app/_layout.tsx`, `requests/attemptSession.ts`, `onboarding/useSessionEmail.ts`, `hostProviderFixture.tsx`, `provider.test.tsx`, `callSites.test.tsx`, `installGuard.test.ts`, `host2Wiring.test.ts`, `noAppChange.test.ts` (deleted), `AuthProvider.test.tsx`, `ownership.test.tsx`, `refresh.test.tsx`, `routing.test.tsx`, `providerScreen.test.tsx`, `providersUnavailable.test.ts`, `sessionEmail.test.tsx`, `requestRoutes.test.tsx`, `auth.integration.test.tsx`, `fakeAuthClient.ts` (deleted only if nothing imports it).
+- [ ] **4.1 Production factory** (`lib/supabase.ts`, §3.13): memoized `getHost()` (deps of §3.13, auth URL rule, today's storage key, `onOwnershipLost(clearPendingAttempts)` registered once at creation); test-only `setHostForTests`/reset so the fixture and the call sites share one host; `getSupabase()` shim (façade chosen at builder creation, refused builder during an attempt or `signingOut`, status rule at build); `adaptAuthClient` removed.
+- [ ] **4.2 Provider** (`AuthProvider.tsx`, §§3.10–3.11): props `{ host, providers }` with `host` defaulting to `getHost()` (§3.10 Interface); on mount `host.start()` (idempotent, `startup.ts` 182–188), `host.subscribe`, `host.onEvent`; rendering table and local overrides; invocations with once-only settlement; status rule first; observer-started derives; sign-in with the per-invocation sheet finalizer and revision-scoped notice; derive with one budget, deadline timer on `host.clock`, abort controller, post-query check, envelope mapping, outcome and publication fences; serial queue (origin-bound items, termination first, coalescing, follow-up derive, `committedRev` cutoff, attempt phases run only the status rule); termination (O-46 rule 5); remount, unmount, Retry dispatch table. Public types and `useAuth()` unchanged. `hostProviderFixture.tsx` per §3.13 (real host, inspectable `SecureStore` fake with per-key per-operation faults, separate adapter and marker per test, provider unmount separate from host teardown).
+- [ ] **4.3 Root and call sites** (§3.13): `_layout.tsx` renders `<AuthProvider host providers>` and drops the `onAuthStateChange` effect; `attemptSession.ts` and `useSessionEmail.ts` per §3.13.
+- [ ] **4.4 Guards** (spec §8 inventory, PT6): delete `noAppChange.test.ts`; its T14 cases (`T14_clean`, `T14_appTree`) retire with it (their purpose ends with this card, §8); its install-guard controls `PG31_factoryReads`, `PG31_factoryWrites`, `PG31_singletonReads`, `PG31_singletonWrite`, `PG31_guardOverride`, `PG36_guardAliasOverride`, `PG37_unlistedFunction`, `PG37_exportedHelper`, `PG37_helperReference` move unchanged (same IDs, same assertions) into `installGuard.test.ts`; `host2Wiring.test.ts` `F1_noAppImport` allows exactly the edge `lib/supabase.ts → features/auth/host` and keeps its existing detection controls (any other app import of the host is still detected).
+- [ ] **4.5 Existing-suite migration** (spec §8 inventory): re-base `AuthProvider`, `ownership`, `refresh`, `providerScreen`, `providersUnavailable`, `sessionEmail` tests on `hostProviderFixture`; give `routing` and `requestRoutes` a root host double (configuration case driven by missing environment values); move `auth.integration.test.tsx` off `adaptAuthClient` onto the real host over the local server with live Auth and REST pass-through. Apply exactly the named changes of spec §8 (1)–(8). **Named conflicts (PT7)**, each migrated as stated and nothing else:
+  - `AuthProvider.test.tsx` "late abandoned SIGNED_IN never opens protected state" (merged 239–251): the merged test waits for notice `provider_failed` while the cleanup is held. Under B10 (§6) a pending abandonment cleanup shows `checking`, and `signed_out` + the exchange notice follow the verified cleanup. Migrated: assert `checking` while the cleanup is held, then `signed_out` + `provider_failed` after it is released. Kept: the recorded states never contain `needs_profile` or `ready_to_browse` (no late protected route, no late state restore), and storage is cleared at the end.
+  - `refresh.test.tsx` "deferred SIGNED_OUT is processed when a silent refresh times out" (merged 68–84): the `signOut({ scope: 'local' })` assertion becomes §8 (3) — one verified clear of the session key and no `/logout` request; ordering per §8 (6) (termination first). Every state assertion is kept.
+  - The tests named in §8 (1), (2), (5), (7), (8) are migrated as §8 states for each.
+  Any other assertion that cannot be kept unchanged on the fixture stops the task and returns to the spec; it is not changed silently.
+- [ ] **Tests** (provider and call-site cases; see "Spec test index"): `provider.test.tsx` B1–B13, A9-route (the route is published only after `'committed'`, HG21/HG47), A12-unmount (unmount in `preparing`/`exchanging` abandons); `callSites.test.tsx` C1–C5.
+- [ ] **Red run:** every added A/B/C test runs red against behaviour-neutral stubs of the new exports before 4.1–4.3 are implemented (inherited rule, "Checks").
+- [ ] **Mutations:** (a) derive before a pending termination → B8 order case red; (b) apply events with `rev <= committedRev` → B8 cutoff case red; (c) let a stale sheet finalizer clear `local` → B2 two-sheet case red; (d) publish a route without the HG33 check → B12 red; (e) start an automatic derive for a live `held` → B9 red; (f) shim uses `dataClient(null)` during `signingOut` → C2 red; (g) register the cutoff in a root effect instead of `getHost()` → C5 after-unmount case red; (h) email hook applies a read for a lost owner → C4 red; (i) `F1_noAppImport` allowlist widened to any `lib/` file → its detection control red.
+- [ ] **4.6 Inventory evidence (PT8)** — in `.clh/evidence/TAW-60/test-inventory.md`:
+  - identity and status: compare the baseline lists of both runners (0.3) with the task-end runs (`--json`): every retained identity is present with status `passed`; every removed or renamed identity maps to a named spec §8 change, to a moved control of 4.4, or to the T14 retirement; an unmapped removal is a plan failure;
+  - assertion level: for every edited or moved test, a row per changed assertion (old assertion → new assertion, or the spec §8 item that removes it); a retained test whose assertion count drops without a row is a plan failure;
+  - no `.skip`, `.todo`, `.only`, `xit` or `xdescribe` in any file of the canonical list.
+- [ ] **4.7 Before the commit, operator (PT10):** re-run the R-4 table against the integration target and record `.clh/evidence/TAW-60/r4-final.md` (a row that differs from this plan stops the task); `git status --porcelain --untracked-files=all` lists only canonical-allowlist paths; run the full Checks and `npm run test:integration` on the task-end tree.
+- Commit: `TAW-60: provider, call sites and existing tests on the host`. This commit is the **candidate**; any later commit voids Task 5.
 
-- **Files:** `lib/supabase.ts`, `app/_layout.tsx`, `requests/attemptSession.ts`, `onboarding/useSessionEmail.ts`, `callSites.test.tsx`.
-- [ ] **5.1** `lib/supabase.ts`: memoized `getHost()` (deps of §3.13, auth URL rule, today's storage key, `onOwnershipLost(clearPendingAttempts)` registered once at creation); `getSupabase()` shim (state-based handle choice, refused dummy handle, status rule at build); `adaptAuthClient` removed. `_layout.tsx`: `<AuthProvider host providers>`, the `onAuthStateChange` effect removed. `attemptSession.ts` and `useSessionEmail.ts` per §3.13.
-- [ ] **Tests** (`callSites.test.tsx`): C1–C5.
-- [ ] **Mutations:** (a) shim uses `dataClient(null)` during `signingOut` → C2 red; (b) register the cutoff in a root effect instead of `getHost()` → C5 after-unmount case red; (c) email hook applies a read for a lost owner → C4 red.
-- Commit: `TAW-60: production wiring and call sites`.
+## Task 5 — Final evidence on the candidate (no commit)
 
-## Task 6 — Existing-test migration (§8 inventory)
-
-- **Files:** the modified and deleted test files of the canonical list.
-- [ ] **6.1** Move the install-guard checks from `noAppChange.test.ts` into `installGuard.test.ts` unchanged; delete `noAppChange.test.ts`; change `host2Wiring.test.ts` `F1_noAppImport` to allow exactly `lib/supabase.ts → features/auth/host`, keeping its detection controls.
-- [ ] **6.2** Re-base `AuthProvider`, `ownership`, `refresh`, `providerScreen`, `providersUnavailable`, `sessionEmail` tests on `hostProviderFixture`; give `routing` and `requestRoutes` a root host double (configuration case driven by missing environment values); keep `auth.integration.test.tsx` on the real local server with live Auth and REST pass-through. Apply exactly the named mechanism changes of spec §8 (1)–(8); every other assertion is kept.
-- [ ] **6.3 Inventory evidence** — compare the baseline test identity lists (0.3) with the new ones: every removed or renamed test ID must map to a named spec §8 change or a moved assertion; record the mapping in `.clh/evidence/TAW-60/test-inventory.md`. An unmapped removal is a plan failure.
-- [ ] Run the full Checks and the integration suite. Delete `fakeAuthClient.ts` only if nothing imports it.
-- Commit: `TAW-60: existing tests on the host`.
-
-## Task 7 — Final evidence
-
-- [ ] Re-run the R-4 check against the integration target; verify the diff from `BASE` touches only the canonical allowlist (added, modified, deleted as listed) and that the four data API modules, `installGuard.ts` and `secureStorage.ts` are byte-identical; record `final-<sha>.md` with the Checks, the integration run and the coverage table (every spec test A1–A20, B1–B13, C1–C6 → a named test). Independent exact-commit review on that SHA (fresh reviewer, read-only). Stop: integration needs the owner's OK.
+- [ ] On the candidate SHA: `git diff --name-status --no-renames $BASE <candidate>` touches only the canonical allowlist (added, modified, deleted as listed); the four data API modules, `installGuard.ts` and `secureStorage.ts` are byte-identical; the Checks and `npm run test:integration -- --json` pass; every baseline identity of both runners is present with the same execution status except those mapped in 4.6; every spec test row A1–A20, B1–B13, C1–C6 (including each split part in "Spec test index") maps to a named test that **executed and passed** in the candidate runs. Record `final-<sha>.md` with these results and the coverage table. Independent exact-commit review on that SHA (fresh reviewer, read-only). Stop: integration needs the owner's OK.
 
 ## Spec test index
 
-| Spec tests | Task | File |
-|---|---|---|
-| A14, A15, C6 (+ S1-45 snapshot) | 1 | `host3Seams.test.ts` |
-| A1–A7, A12, A13, A16, A18, A20 | 2 | `attempt.test.ts` |
-| A8–A11, A17, A19 | 3 | `promotion.test.ts` |
-| B1–B13 | 4 | `provider.test.tsx` |
-| C1–C5 | 5 | `callSites.test.tsx` |
-| §8 existing-test inventory | 6 | listed suites + `test-inventory.md` |
+Cases are split by the behaviour they need (PT2): core-only cases in Task 1, real-attempt cases in Task 2, promotion and derive cases in Task 3, provider and call-site cases in Task 4.
+
+| Spec test | Part | Task | File |
+|---|---|---|---|
+| A1–A7, A13 | whole | 2 | `attempt.test.ts` |
+| A8, A10, A11, A17, A19, A20 | whole | 3 | `promotion.test.ts` |
+| A9 | host (state, same handle, same façade, pending request completes after promotion, bridge and ticker untouched) | 3 | `promotion.test.ts` |
+| A9 | route published only after `'committed'` | 4 | `provider.test.tsx` |
+| A12 | host (one transition, idempotent, nothing abandons in `provisioning`/`held`) | 2 | `attempt.test.ts` |
+| A12 | unmount in `preparing`/`exchanging` abandons | 4 | `provider.test.tsx` |
+| A14 | core (`abandon` claimable, bound-claim release by higher seq, `retryPending`) | 1 | `host3Seams.test.ts` |
+| A14 | Retry refused during an attempt; admission refused while a claim is held | 2 | `attempt.test.ts` |
+| A15 | `postOutcome` hides neither an obligation nor a pending selected abandonment | 1 | `host3Seams.test.ts` |
+| A15 | distinct `abandon:<n>` IDs for consecutive real attempts | 2 | `attempt.test.ts` |
+| A16 | `preparing`, `exchanging`, `provisioning`, `held`, hand-off delivery | 2 | `attempt.test.ts` |
+| A16 | `promoting` | 3 | `promotion.test.ts` |
+| A18 | `abandon` re-entry; `beginAttempt` in a round; `canAdmit()`/`snapshot()` agreement | 2 | `attempt.test.ts` |
+| A18 | `hold`/`invalidateDerive` re-entry; `beginDerive`/`promote` in a round | 3 | `promotion.test.ts` |
+| PT4 `committedRev` lifetime | whole | 3 | `promotion.test.ts` |
+| B1–B13 | whole | 4 | `provider.test.tsx` |
+| C1–C5 | whole | 4 | `callSites.test.tsx` |
+| C6 | four named cases | 1 | `host3Seams.test.ts` |
+| §8 existing-test inventory | whole | 4 | listed suites + `test-inventory.md` |
 
 ## Acceptance criteria
 
 | Criterion | Tasks |
 |---|---|
-| H3-AC1 behaviour preserved | 2–6 (A-, B-, C-tests; inventory evidence in 6.3) |
-| H3-AC2 bounded results, Retry, no unhandled rejection | 2–4 (A7, A8, A10, A16, B3–B7, B13), Checks with `--waitForUnhandledRejections` |
+| H3-AC1 behaviour preserved | 2–4 (A-, B-, C-tests; inventory evidence 4.6), 5 (status parity on the candidate) |
+| H3-AC2 bounded results, Retry, no unhandled rejection | 1–4 (C6, A7, A8, A10, A16, B3–B7, B13), Checks with `--waitForUnhandledRejections` |
 | H3-AC3 H7 + attempt part of H10 | 1–4 |
-| H3-AC4 observable changes limited to spec §6 | 4–6 (per §6 test column), 7 (diff limited to the allowlist) |
+| H3-AC4 observable changes limited to spec §6 | 4 (per §6 test column), 5 (diff limited to the allowlist) |
 
 ## Disposition of plan-gate findings
 
-(none yet)
+| Finding | Where |
+|---|---|
+| PT1 READY at initial admission | 0.1 |
+| PT2 tests split by dependency | Tasks 1–4 Tests; "Spec test index" |
+| PT3 mutations that go red | Task 2 mutations (c1), (c2), (d) |
+| PT4 `committedRev` bound to the promoted owner | 3.2; `PT4_committedRevLifetime`; Task 3 mutation (e) |
+| PT5 one green batch | Task 4 (former Tasks 4–6 merged; `host` default and `host.start()` in 4.2) |
+| PT6 guards with the first production import | 4.4 |
+| PT7 named migration conflicts | 4.5 |
+| PT8 assertion-level mapping and status parity | 0.3, 4.6, Task 5 |
+| PT9 SDK probe and control | 0.4 |
+| PT10 R-4 rows; check before the last commit | R-4 table; 4.7 |
+| PT11 C6 four cases | Task 1 Tests |
+| PT12 review rule at builder creation | Review focus |

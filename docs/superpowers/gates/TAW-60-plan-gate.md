@@ -59,3 +59,6 @@ Raw output: .clh/evidence/TAW-63/plan-gate-4-raw.jsonl; last message .clh/eviden
 Usage: 13,763 tokens (input 56,700 − cached 43,264 + output 327)   Started: 2026-12-08T16:18:00Z  Ended: 2026-12-08T16:18:17Z
 Notes: The only change since the attempt-3 PASS is the `gate:allow-placeholder` marker on plan line 114, required by the docs gate; the reviewer confirms it is non-semantic and PT1–PT13 dispositions stand. Owner-approved exception to O-52's attempt limit. Cumulative all-in 2,718,235 / 3,000,000. Next: owner re-confirms the approval at this plan blob.
 Verdict: PASS
+
+Owner re-confirmation 2026-12-08T16:36:04Z: "Approved" — TAW-60 plan approved at 8e9e408 (blob 8103aac299a2e995bfe805fca484f56e0d74dacb, the attempt-4 PASS revision; marker-only change from 9f411cc) together with the spec at 09a4a35 (blob 80058d43d94b3823afc0361d6e5cdf4fc2d3662e). Supersedes the earlier Approved line.
+Approved: owner (Sherif Ehab) 2026-12-08T16:36:04Z https://app.notion.com/p/42e94bb4244781ff836cd377840b3118 authoringCard=TAW-63 implCard=TAW-60 spec=80058d43d94b3823afc0361d6e5cdf4fc2d3662e plan=8103aac299a2e995bfe805fca484f56e0d74dacb authoringScopeDigest=03ceb7a266c4a9f26d6b47d27486d618ec99667f7e961cf69d05782837eeeadc implCriteriaHash=b609f0b431a5a8b162115674893e9eff8e7b3e57ecf7e8f0c8ebaceb514e691c figma=n/a

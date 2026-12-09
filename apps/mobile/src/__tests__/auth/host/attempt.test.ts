@@ -59,6 +59,15 @@ function admit(f: Fixture) {
   return admission!;
 }
 
+function advanceAttemptTimerEarly(f: Fixture) {
+  jest.spyOn(f.clock.clock, 'now').mockReturnValue(deadline - 1);
+  f.clock.advance(deadline);
+}
+
+function withinTick<T>(promise: Promise<T>) {
+  return Promise.race([promise, settle().then(() => 'still pending' as const)]);
+}
+
 function isRecordRead(f: Fixture, phase: 'preparing' | 'exchanging') {
   return f.core.attemptRecord() !== null && f.host.snapshot().attempt?.phase === phase
     && f.probe.log.at(-1)?.op === 'getItem';
@@ -385,6 +394,56 @@ describe('attempt', () => {
     expect(f.host.snapshot()).toMatchObject({ state: 'attempt', attempt: { id: admission!.id, phase: 'held', notice: 'failed' } });
     expect(f.host.ownerHandle()).toBe((result as { handle: Handle }).handle);
     expect(provisioning.attempt?.phase).toBe('provisioning');
+  });
+
+  it('A7_earlyTimerInitial', async () => {
+    const f = ready();
+    const grant = heldDeadline(f, 'grant');
+    const admission = admit(f);
+    try {
+      await expect(withinTick(grant.arrived)).resolves.toBeUndefined();
+      expect(f.host.snapshot().attempt?.phase).toBe('exchanging');
+      advanceAttemptTimerEarly(f);
+      await expect(withinTick(admission.result)).resolves.toEqual(providerFailed);
+      expect(f.host.snapshot()).toMatchObject({
+        state: 'signedOut', attempt: null, outcome: { kind: 'abandon', notice: 'provider_failed' },
+      });
+    } finally {
+      grant.release();
+    }
+    await expect(withinTick(f.queue.tail())).resolves.toBeUndefined();
+    expect(f.host.ownerHandle()).toBeNull();
+    expect(f.subs.rounds.some(snapshot => snapshot.attempt?.phase === 'provisioning')).toBe(false);
+  });
+
+  it('A7_earlyTimerProvisioning', async () => {
+    const f = ready();
+    const admission = admit(f);
+    const result = await withinTick(admission.result);
+    const handle = f.host.ownerHandle();
+    expect(result).toEqual({ kind: 'provisioning', handle });
+    expect(f.host.snapshot().attempt?.phase).toBe('provisioning');
+    advanceAttemptTimerEarly(f);
+    expect(f.host.snapshot()).toMatchObject({
+      state: 'attempt', attempt: { id: admission.id, phase: 'held', notice: 'failed' },
+    });
+    expect(f.host.ownerHandle()).toBe(handle);
+  });
+
+  it('A7_earlyTimerInRound', async () => {
+    const f = ready();
+    let attemptAfterFire: Snapshot['attempt'] | undefined;
+    f.host.subscribe(() => {
+      if (f.host.snapshot().attempt?.phase !== 'preparing') return;
+      advanceAttemptTimerEarly(f);
+      attemptAfterFire = f.core.attempt;
+    });
+    const admission = admit(f);
+    expect(attemptAfterFire).toMatchObject({ id: admission.id, phase: 'preparing' });
+    await expect(withinTick(admission.result)).resolves.toEqual(providerFailed);
+    expect(f.host.snapshot()).toMatchObject({
+      state: 'signedOut', attempt: null, outcome: { kind: 'abandon', notice: 'provider_failed' },
+    });
   });
 
   it('A12_host_abandonAdmission', async () => {

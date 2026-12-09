@@ -223,13 +223,13 @@ export function createAttempt({
     });
   }
 
-  function expireAttempt(slot: Slot): void {
+  function expireAttempt(slot: Slot, fromTimer: boolean): void {
     if (core.disposed || active !== slot) return;
     if (core.inRound()) {
-      core.defer(() => expireAttempt(slot));
+      core.defer(() => expireAttempt(slot, fromTimer));
       return;
     }
-    if (now() < slot.deadline) return;
+    if (!fromTimer && now() < slot.deadline) return;
     if (isInitial(slot.phase)) {
       abandon(slot.id, 'provider_failed');
     } else if (slot.phase === 'provisioning') {
@@ -247,7 +247,7 @@ export function createAttempt({
     if (core.disposed || active !== slot || slot.phase !== phase
       || (record && (record !== slot.record || record.retired))) return false;
     if (now() < slot.deadline) return true;
-    expireAttempt(slot);
+    expireAttempt(slot, false);
     return false;
   }
 
@@ -348,7 +348,7 @@ export function createAttempt({
       notice: null,
       result: resolve,
     };
-    slot.timer = { handle: core.callClock(() => clock.setTimeout(() => expireAttempt(slot), ATTEMPT_MS)) };
+    slot.timer = { handle: core.callClock(() => clock.setTimeout(() => expireAttempt(slot, true), ATTEMPT_MS)) };
     core.commit(() => {
       active = slot;
       disposalSlot = slot;
@@ -501,7 +501,7 @@ export function createAttempt({
       slot.promotion = promotion;
       publishPhase(slot, 'promoting');
     });
-    void writeAndReadPromotion(slot, record, handle, promotion, userId);
+    void writeAndReadPromotion(slot, record, handle, promotion, userId).catch(noop);
     return result;
   }
 

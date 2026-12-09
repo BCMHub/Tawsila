@@ -607,9 +607,10 @@ const logoutEndpoint = signOutBaseUrl + '/auth/v1/logout?scope=local';
 const ticketModule = () => require('../../features/auth/signOutRun') as typeof import('../../features/auth/signOutRun');
 async function startLogoutMatrix(runtime: MatrixRuntime) {
   const transport = globalThis.fetch;
-  await startMatrix(runtime);
+  const router = await startMatrix(runtime);
   // Keep the harness transport when Expo's runtime setup installs global fetch.
   globalThis.fetch = transport;
+  return router;
 }
 const noConfirmation = "You're signed out on this phone. We couldn't confirm this with Tawsila, but your session was removed here.";
 
@@ -831,4 +832,658 @@ test.each([
       }
     },
   });
+});
+
+type LossOptions = NonNullable<Parameters<typeof withSignOutRuntimes>[2]>;
+type LossHost = MatrixRuntime['host'];
+type LossOwner = NonNullable<ReturnType<LossHost['ownerHandle']>>;
+
+// On the baseline the run entry is absent. Drive the real host either way so
+// assertions describe observable behavior, including before installation exists.
+function lossRun() {
+  return ticketModule() as ReturnType<typeof ticketModule> & {
+    installLossMode?: (host: LossHost) => void;
+    signOutRun: ReturnType<typeof ticketModule>['signOutRun'] & {
+      lossRetryCleanup?: LossHost['retryCleanup'];
+      retryLoss?: (id: string, cycle: number) => void;
+    };
+  };
+}
+
+function lossOptions(options: LossOptions = {}) {
+  return { disposeRun: () => ticketModule().disposeRun(), ...options };
+}
+
+const lossPaths = ['absent-session termination', 'failed-save end', 'direct end'] as const;
+type LossPath = typeof lossPaths[number];
+
+function lossHostFixture() {
+  let ownerStorage!: Parameters<import('../../features/auth/host').AuthHostDeps['newAuthClient']>[0]['storage'];
+  const hostFactory: LossOptions['hostFactory'] = (createHost, deps) => {
+    return createHost({
+      ...deps,
+      newAuthClient(config) {
+        const client = deps.newAuthClient(config);
+        const subscribe = client.onAuthStateChange.bind(client);
+        client.onAuthStateChange = listener => {
+          ownerStorage = config.storage;
+          return subscribe(listener);
+        };
+        return client;
+      },
+    });
+  };
+
+  async function failSave(runtime: MatrixRuntime, owner: LossOwner) {
+    const { sessionJson } = require('./host/harness') as typeof import('./host/harness');
+    runtime.rawStorage.rejectNext('set', signOutSessionKey, 'before');
+    await ownerStorage.setItem(signOutSessionKey, sessionJson({ user: { id: signOutUserId } }));
+    expect(runtime.host.sessionStatus(owner)).toBe('unpersisted');
+  }
+
+  return { hostFactory, failSave };
+}
+
+async function endBy(path: LossPath, fixtures: MatrixFixtures, runtime: MatrixRuntime, fixture: ReturnType<typeof lossHostFixture>) {
+  const owner = runtime.host.ownerHandle()!;
+  if (path !== 'failed-save end') fixtures.rawStore.delete(signOutSessionKey);
+  await runtime.ui.act(async () => {
+    if (path === 'direct end') expect(await runtime.host.endSession(owner)).toBe('ended');
+    else {
+      if (path === 'failed-save end') await fixture.failSave(runtime, owner);
+      await runtime.emitAppState('active');
+    }
+  });
+  await runtime.ui.waitFor(() => {
+    expect(runtime.host.snapshot()).toMatchObject({ state: 'signedOut', outcome: { kind: 'ended' } });
+  });
+}
+
+function lossState() {
+  return lossRun().signOutRun.getSnapshot();
+}
+
+function endRequest(runtime: MatrixRuntime) {
+  const outcome = runtime.host.snapshot().outcome!;
+  expect(outcome).toMatchObject({ kind: 'ended', result: 'incomplete' });
+  return { id: outcome.id, seq: outcome.request!.seq };
+}
+
+function handoffs(runtime: MatrixRuntime) {
+  return {
+    clears: runtime.observations.nativeLinks.filter(link => link === 'expo:clearInitialURL').length,
+    reloads: [...runtime.observations.reloadReasons],
+  };
+}
+
+const noHandoff = { clears: 0, reloads: [] };
+const endedHandoff = { clears: 1, reloads: ['ended'] };
+
+async function lossTick(runtime: MatrixRuntime, ms = 0) {
+  await runtime.ui.act(async () => { await jest.advanceTimersByTimeAsync(ms); });
+}
+
+test.each(lossPaths)('8.1 T22 %s closes the JS link queue in the loss callback and reloads only after cleanup and the marker write', async path => {
+  const fixtures = createSignOutFixtures();
+  const fixture = lossHostFixture();
+  let atLoss: unknown;
+  await withSignOutRuntimes(fixtures, {
+    async first(runtime) {
+      await startLogoutMatrix(runtime);
+      const cleanup = runtime.rawStorage.hold('delete', signOutSessionKey);
+      const write = runtime.markerFile.hold('write');
+      runtime.pendingRide.storePendingSharedRide('BEFORE01');
+      const stop = runtime.host.onOwnershipLost(() => {
+        const queued = runtime.pendingRide.takePendingSharedRide();
+        runtime.pendingRide.storePendingSharedRide('AFTER001');
+        atLoss = {
+          queued,
+          accepted: runtime.pendingRide.takePendingSharedRide(),
+          mode: lossState()?.mode,
+          phase: lossState()?.phase,
+          handoffs: handoffs(runtime),
+        };
+      });
+      try {
+        await endBy(path, fixtures, runtime, fixture);
+        await Promise.all([cleanup.arrived, write.arrived]);
+        expect(runtime.host.canAdmit()).toBe(false);
+        expect(handoffs(runtime)).toEqual(noHandoff);
+        await runtime.ui.act(async () => { cleanup.release(); });
+        await runtime.ui.waitFor(() => expect(runtime.host.canAdmit()).toBe(true));
+        expect(handoffs(runtime)).toEqual(noHandoff);
+        await runtime.ui.act(async () => { write.release(); await runtime.marker.idle(); });
+        expect({ atLoss, final: handoffs(runtime) }).toEqual({
+          atLoss: { queued: null, accepted: null, mode: 'loss', phase: 'cleanup', handoffs: noHandoff },
+          final: endedHandoff,
+        });
+      } finally {
+        stop();
+        cleanup.release();
+        write.release();
+      }
+    },
+    async second(runtime) {
+      await runtime.mount();
+      await runtime.ui.waitFor(() => expect(runtime.auth).toMatchObject({ state: 'signed_out', notice: null }));
+      expect(runtime.host.snapshot()).toMatchObject({ startupMarker: 'signed-out-v1' });
+      expect(welcomeMounted(runtime)).toBe(true);
+      expect(runtime.ui.screen.queryByText(noConfirmation)).toBeNull();
+      expect(lossState()).toBeNull();
+    },
+  }, lossOptions({ hostFactory: fixture.hostFactory }));
+});
+
+test.each(lossPaths)('8.1 T22 %s waits for a Retry result even after the original cleanup permits admission', async path => {
+  const fixtures = createSignOutFixtures();
+  const fixture = lossHostFixture();
+  await withSignOutRuntimes(fixtures, {
+    async first(runtime) {
+      await startLogoutMatrix(runtime);
+      const original = runtime.rawStorage.hold('delete', signOutSessionKey);
+      await endBy(path, fixtures, runtime, fixture);
+      await original.arrived;
+      await lossTick(runtime, 15_000);
+      const { id, seq } = endRequest(runtime);
+      const retryDelete = runtime.rawStorage.hold('delete', signOutSessionKey);
+      const run = lossRun().signOutRun;
+      let retry: ReturnType<LossHost['retryCleanup']> = null;
+      try {
+        await runtime.ui.act(async () => {
+          retry = run.lossRetryCleanup ? run.lossRetryCleanup(id, seq) : runtime.host.retryCleanup(id, seq);
+        });
+        expect(retry).toMatchObject({ tag: { kind: 'retry' } });
+        await runtime.ui.act(async () => { original.release(); });
+        await retryDelete.arrived;
+        expect(runtime.host.canAdmit()).toBe(true);
+        expect(handoffs(runtime)).toEqual(noHandoff);
+        await runtime.ui.act(async () => {
+          retryDelete.release();
+          await (retry as ReturnType<LossHost['retryCleanup']>)?.result;
+        });
+        await lossTick(runtime);
+        expect(handoffs(runtime)).toEqual(endedHandoff);
+      } finally {
+        original.release();
+        retryDelete.release();
+      }
+    },
+    async second() {},
+  }, lossOptions({ hostFactory: fixture.hostFactory }));
+});
+
+test.each(lossPaths)('8.1 T22 %s can reload after a successful Retry of a failed cleanup', async path => {
+  const fixtures = createSignOutFixtures();
+  const fixture = lossHostFixture();
+  await withSignOutRuntimes(fixtures, {
+    async first(runtime) {
+      await startLogoutMatrix(runtime);
+      runtime.rawStorage.rejectNext('delete', signOutSessionKey + '-user', 'before');
+      await endBy(path, fixtures, runtime, fixture);
+      await runtime.ui.waitFor(() => expect(runtime.auth).toMatchObject({ state: 'signed_out', notice: 'failed' }));
+      expect(runtime.auth?.canRetry).toBe(true);
+      expect(runtime.ui.screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+      expect(handoffs(runtime)).toEqual(noHandoff);
+      const { id, seq } = endRequest(runtime);
+      const run = lossRun().signOutRun;
+      await runtime.ui.act(async () => {
+        const request = run.lossRetryCleanup ? run.lossRetryCleanup(id, seq) : runtime.host.retryCleanup(id, seq);
+        expect(request).toMatchObject({ tag: { kind: 'retry' } });
+        await expect(request?.result).resolves.toBe('clean');
+      });
+      await lossTick(runtime);
+      expect(handoffs(runtime)).toEqual(endedHandoff);
+    },
+    async second() {},
+  }, lossOptions({ hostFactory: fixture.hostFactory }));
+});
+
+test.each(lossPaths)('[stage:9] 8.1 T22 %s unmounts protected screens at loss and blocks retained signIn when admissible', async path => {
+  const fixtures = createSignOutFixtures();
+  const fixture = lossHostFixture();
+  const exchange = jest.fn(async () => { throw Object.assign(Error('Fixture sign-in cancelled'), { code: 'cancelled' }); });
+  await withSignOutRuntimes(fixtures, {
+    async first(runtime) {
+      const router = await startLogoutMatrix(runtime);
+      const retained = runtime.auth!.signIn;
+      const cleanup = runtime.rawStorage.hold('delete', signOutSessionKey);
+      const write = runtime.markerFile.hold('write');
+      try {
+        await endBy(path, fixtures, runtime, fixture);
+        const protectedAtLoss = runtime.ui.screen.queryByRole('header', { name: 'Rides' }) !== null;
+        await runtime.ui.act(async () => { cleanup.release(); });
+        await runtime.ui.waitFor(() => expect(runtime.host.canAdmit()).toBe(true));
+        await runtime.ui.act(async () => { await retained('google'); });
+        await runtime.ui.act(async () => { router.push('/(tabs)/trips'); });
+        expect({
+          protectedAtLoss,
+          tripsMounted: runtime.ui.screen.queryByTestId('trips-list') !== null,
+          providerCalls: exchange.mock.calls.length,
+          state: runtime.auth?.state,
+        }).toEqual({ protectedAtLoss: false, tripsMounted: false, providerCalls: 0, state: 'checking' });
+      } finally {
+        cleanup.release();
+        write.release();
+      }
+    },
+    async second() {},
+  }, lossOptions({
+    hostFactory: fixture.hostFactory,
+    providerFactory: Provider => function LossExchange(props) {
+      const React = require('react') as typeof import('react');
+      return React.createElement(Provider, { ...props, providers: { google: exchange } });
+    },
+  }));
+});
+
+const lossTokenEndpoint = signOutBaseUrl + '/auth/v1/token?grant_type=id_token';
+async function mountForAttempt(runtime: MatrixRuntime) {
+  const transport = globalThis.fetch;
+  await runtime.mount();
+  globalThis.fetch = transport;
+  await runtime.ui.waitFor(() => expect(runtime.host.canAdmit()).toBe(true));
+}
+
+function scriptLossAttempt(fixtures: MatrixFixtures) {
+  fixtures.server.respond('POST', lossTokenEndpoint, () => Response.json({
+    access_token: 'loss-access-token', refresh_token: 'loss-refresh-token', token_type: 'bearer',
+    expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600,
+    user: { id: signOutUserId, email: 'rider@example.test' },
+  }));
+  fixtures.server.respond('POST', logoutEndpoint, () => new Response(null, { status: 204 }));
+}
+
+function watchLossRegistration(runtime: MatrixRuntime) {
+  return runtime.outstandingListeners('host:onOwnershipLost').length - 1; // lib/supabase owns the first listener.
+}
+
+test('8.1 T22 a provisional owner lost through real endSession leaves the runtime open', async () => {
+  const fixtures = createSignOutFixtures();
+  scriptLossAttempt(fixtures);
+  await withSignOutRuntimes(fixtures, {
+    async first(runtime) {
+      await mountForAttempt(runtime);
+      let lossDelivered = false;
+      let modeAtLoss: string | undefined;
+      const stop = runtime.host.onOwnershipLost(() => {
+        lossDelivered = true;
+        modeAtLoss = lossState()?.mode;
+      });
+      const registrations = watchLossRegistration(runtime) - 1;
+      try {
+        await runtime.ui.act(async () => {
+          const attempt = runtime.host.beginAttempt({ token: 'fixture' })!;
+          await expect(attempt.result).resolves.toMatchObject({ kind: 'provisioning' });
+          expect(runtime.host.snapshot().state).toBe('attempt');
+          fixtures.rawStore.delete(signOutSessionKey);
+          await expect(runtime.host.endSession(runtime.host.ownerHandle()!)).resolves.toBe('ended');
+        });
+        await lossTick(runtime);
+        runtime.pendingRide.storePendingSharedRide('NEXT0001');
+        expect({ lossDelivered, modeAtLoss, handoffs: handoffs(runtime), link: runtime.pendingRide.takePendingSharedRide(),
+          registrations }).toEqual({
+          lossDelivered: true, modeAtLoss: undefined, handoffs: noHandoff, link: 'NEXT0001', registrations: 1,
+        });
+      } finally { stop(); }
+    },
+    async second() {},
+  }, lossOptions());
+});
+
+test.each(['ticket', 'local'] as const)('8.1 T22 the seeded tracker recognizes its own staged %s run inside the host loss callback', async mode => {
+  const fixtures = createSignOutFixtures();
+  scriptLossAttempt(fixtures);
+  const fixture = lossHostFixture();
+  await withSignOutRuntimes(fixtures, {
+    async first(runtime) {
+      await runtime.seedSignedIn();
+      runtime.host.start();
+      await runtime.ui.waitFor(() => expect(runtime.host.snapshot().state).toBe('signedIn'));
+      const owner = runtime.host.ownerHandle()!;
+      lossRun().installLossMode?.(runtime.host);
+      const registrations = watchLossRegistration(runtime);
+      const observed = Promise.withResolvers<ReturnType<typeof lossState>>();
+      const stop = runtime.host.onOwnershipLost(old => {
+        if (old === owner) observed.resolve(lossState());
+      });
+      try {
+        if (mode === 'local') await fixture.failSave(runtime, owner);
+        expect(lossRun().signOutRun.start(owner)).toBe('started');
+        expect({ registrations, atLoss: (await observed.promise)?.mode }).toEqual({ registrations: 1, atLoss: mode });
+        await runtime.ui.waitFor(() => expect(handoffs(runtime)).toEqual({ clears: 1, reloads: ['signout'] }));
+        expect(lossState()?.mode).toBe(mode);
+      } finally { stop(); }
+    },
+    async second() {},
+  }, lossOptions({ hostFactory: fixture.hostFactory }));
+});
+
+test('8.1 T22 a refused local end cannot mask a later committed-owner loss', async () => {
+  const fixtures = createSignOutFixtures();
+  const fixture = lossHostFixture();
+  await withSignOutRuntimes(fixtures, {
+    async first(runtime) {
+      await startLogoutMatrix(runtime);
+      await runtime.unmount();
+      const { host } = runtime;
+      const owner = host.ownerHandle()!;
+      await fixture.failSave(runtime, owner);
+      // Outcome validation runs under the real host's transition guard.
+      let tapped: ReturnType<typeof tapSignOut>;
+      host.postOutcome(new Proxy({ id: 'refuse-local-end', kind: 'signout', phase: 'running' }, {
+        getOwnPropertyDescriptor(target, key) {
+          if (key === 'id' && tapped === undefined) tapped = lossRun().signOutRun.start(owner);
+          return Reflect.getOwnPropertyDescriptor(target, key);
+        },
+      }));
+      expect(tapped).toBe('started');
+      await runtime.ui.waitFor(() => expect(lossState()).toMatchObject({ mode: 'local', phase: 'stuck' }));
+      expect(host.isOwner(owner)).toBe(true);
+      await runtime.ui.act(async () => { await expect(host.endSession(owner)).resolves.toBe('ended'); });
+      await lossTick(runtime);
+      expect({ run: lossState()?.mode, handoffs: handoffs(runtime) }).toEqual({ run: 'loss', handoffs: endedHandoff });
+    },
+    async second() {},
+  }, lossOptions({ hostFactory: fixture.hostFactory }));
+});
+
+test.each(['late installation after startup adoption', 'attempt promotion'] as const)(
+  '8.1 T22 recognizes committed loss after %s', async source => {
+    const fixtures = createSignOutFixtures();
+    scriptLossAttempt(fixtures);
+    await withSignOutRuntimes(fixtures, {
+      async first(runtime) {
+        if (source === 'late installation after startup adoption') {
+          await runtime.seedSignedIn();
+          runtime.host.start();
+          await runtime.ui.waitFor(() => expect(runtime.host.snapshot().state).toBe('signedIn'));
+          lossRun().installLossMode?.(runtime.host);
+        } else {
+          await mountForAttempt(runtime);
+          await runtime.ui.act(async () => {
+            const attempt = runtime.host.beginAttempt({ token: 'fixture' })!;
+            await expect(attempt.result).resolves.toMatchObject({ kind: 'provisioning' });
+            const derive = runtime.host.beginDerive(attempt.id)!;
+            await expect(runtime.host.promote(attempt.id, derive.seq, signOutUserId)).resolves.toBe('committed');
+          });
+        }
+        await endBy('direct end', fixtures, runtime, lossHostFixture());
+        await lossTick(runtime);
+        expect(handoffs(runtime)).toEqual(endedHandoff);
+      },
+      async second() {},
+    }, lossOptions());
+  },
+);
+
+test('8.1 T22 a queued marker write gives busy V1 at exactly tLoss + 15 s and reloads after the write', async () => {
+  const fixtures = createSignOutFixtures();
+  await withSignOutRuntimes(fixtures, {
+    async first(runtime) {
+      await startLogoutMatrix(runtime);
+      let tLoss = 0;
+      const stop = runtime.host.onOwnershipLost(() => { tLoss = Date.now(); });
+      const write = runtime.markerFile.hold('write');
+      try {
+        await endBy('direct end', fixtures, runtime, lossHostFixture());
+        await write.arrived;
+        await runtime.ui.waitFor(() => expect(runtime.host.canAdmit()).toBe(true));
+        await lossTick(runtime, tLoss + 14_999 - Date.now());
+        expect({ at: Date.now(), v1: lossState()?.display === 'V1', handoffs: handoffs(runtime) })
+          .toEqual({ at: tLoss + 14_999, v1: false, handoffs: noHandoff });
+        await lossTick(runtime, 1);
+        expect(lossState()).toMatchObject({ mode: 'loss', phase: 'handoff', display: 'V1', busy: true });
+        expect(handoffs(runtime)).toEqual(noHandoff);
+        await runtime.ui.act(async () => { write.release(); await runtime.marker.idle(); });
+        expect(handoffs(runtime)).toEqual(endedHandoff);
+      } finally { stop(); write.release(); }
+    },
+    async second() {},
+  }, lossOptions());
+});
+
+test('8.1 T22 a failed native clear enables the loss handoff press and never repeats host or marker work', async () => {
+  const fixtures = createSignOutFixtures();
+  let attempts = 0;
+  await withSignOutRuntimes(fixtures, {
+    async first(runtime) {
+      await startLogoutMatrix(runtime);
+      await endBy('direct end', fixtures, runtime, lossHostFixture());
+      await lossTick(runtime);
+      const enabled = lossState();
+      expect({ enabled, attempts, handoffs: handoffs(runtime) }).toMatchObject({
+        enabled: { mode: 'loss', phase: 'handoff', display: 'V1', busy: false },
+        attempts: 1, handoffs: noHandoff,
+      });
+      const before = runtime.activity();
+      await runtime.ui.act(async () => {
+        const { signOutRun } = lossRun();
+        signOutRun.retryLoss?.(enabled!.id, enabled!.cycle);
+        signOutRun.retryLoss?.(enabled!.id, enabled!.cycle);
+      });
+      expect({ attempts, handoffs: handoffs(runtime) }).toEqual({ attempts: 2, handoffs: endedHandoff });
+      expect(runtime.activity().writes).toBe(before.writes);
+      expect(runtime.observations.hostCalls.filter(call => ['endSession', 'retryCleanup', 'cleanup'].includes(call)))
+        .toEqual(['endSession']);
+    },
+    async second() {},
+  }, lossOptions({
+    linkIntake(sources) {
+      return {
+        ...sources,
+        expoLinking: {
+          ...sources.expoLinking,
+          clearInitialURL() {
+            attempts += 1;
+            if (attempts === 1) throw Error('fixture native clear failed');
+            sources.expoLinking.clearInitialURL();
+          },
+        },
+      };
+    },
+  }));
+});
+
+test.each(['startup', '[stage:9] render'] as const)('%s 8.1 T22 unreadable fresh marker uses the fresh V1 restart path', async check => {
+  const fixtures = createSignOutFixtures();
+  let firstHandoff: ReturnType<typeof handoffs>;
+  await withSignOutRuntimes(fixtures, {
+    async first(runtime) {
+      await startLogoutMatrix(runtime);
+      await endBy('direct end', fixtures, runtime, lossHostFixture());
+      await lossTick(runtime);
+      firstHandoff = handoffs(runtime);
+    },
+    async second(runtime) {
+      runtime.markerFile.rejectNext('text', 'before');
+      await runtime.mount();
+      await runtime.ui.waitFor(() => expect(runtime.host.snapshot().state).toBe('startFailed'));
+      if (check === '[stage:9] render') {
+        expect(runtime.ui.screen.queryByText(/couldn.t finish signing out on this phone/i)).not.toBeNull();
+        await runtime.ui.fireEvent.press(runtime.ui.screen.getByRole('button', { name: 'Try again' }));
+      } else {
+        await runtime.ui.act(async () => { await runtime.host.restart(); });
+      }
+      await runtime.ui.waitFor(() => expect(runtime.host.canAdmit()).toBe(true));
+      expect(runtime.observations.hostCalls.filter(call => call === 'restart')).toHaveLength(1);
+      expect(lossState()).toBeNull();
+      expect(firstHandoff).toEqual(endedHandoff);
+    },
+  }, lossOptions());
+});
+
+test('8.1 T22 remount and repeated install attach once and host replacement disposes all loss work', async () => {
+  const fixtures = createSignOutFixtures();
+  await withSignOutRuntimes(fixtures, {
+    async first(runtime) {
+      await startLogoutMatrix(runtime);
+      const subscriptions = runtime.outstandingListeners('host:subscribe').length;
+      await runtime.unmount();
+      await runtime.mount();
+      lossRun().installLossMode?.(runtime.host);
+      lossRun().installLossMode?.(runtime.host);
+      const watch = watchLossRegistration(runtime);
+      expect({ watch, subscriptions: runtime.outstandingListeners('host:subscribe').length })
+        .toEqual({ watch: 1, subscriptions });
+
+      const write = runtime.markerFile.hold('write');
+      try {
+        await endBy('direct end', fixtures, runtime, lossHostFixture());
+        await write.arrived;
+        await runtime.ui.waitFor(() => expect(lossState()?.phase).toBe('handoff'));
+        expect(runtime.pendingTimers().length).toBeGreaterThan(0);
+        const { setHostForTests } = require('../../lib/supabase') as typeof import('../../lib/supabase');
+        setHostForTests();
+        expect(runtime.outstandingListeners('host:onOwnershipLost')).toHaveLength(1);
+        await runtime.ui.act(async () => { write.release(); await runtime.marker.idle(); });
+        await lossTick(runtime);
+        expect(handoffs(runtime)).toEqual(noHandoff);
+      } finally { write.release(); await runtime.unmount(); }
+    },
+    async afterFirst(runtime) {
+      expect(runtime.leakedAtDispose()).toEqual([]);
+      expect(runtime.leakedHostSubscriptionsAtRunDispose()).toEqual([]);
+      expect(runtime.leakedAppStateAtDispose()).toEqual([]);
+      expect(runtime.leakedOwnershipListenersAtRunDispose().map(listener => listener.source)).toEqual(['host:onOwnershipLost']);
+      expect(runtime.outstandingListeners('host:onOwnershipLost')).toEqual([]);
+    },
+    async second() {},
+  }, lossOptions());
+});
+
+test.each(lossPaths)('[stage:11] 8.1 T22 %s closes native initial and warm link intake', async path => {
+  const fixtures = createSignOutFixtures();
+  const fixture = lossHostFixture();
+  await withSignOutRuntimes(fixtures, {
+    async first(runtime) {
+      await startLogoutMatrix(runtime);
+      const write = runtime.markerFile.hold('write');
+      try {
+        await endBy(path, fixtures, runtime, fixture);
+        expect(handoffs(runtime)).toEqual(noHandoff);
+        fixtures.links.iosRegistry = 'tawsila://r/CODE1234';
+        const { redirectSystemPath } = require('../../app/+native-intent') as typeof import('../../app/+native-intent');
+        const initial = await redirectSystemPath({ path: '/r/CODE1234', initial: true });
+        const warm = await redirectSystemPath({ path: '/r/CODE1234', initial: false });
+        expect(initial).toBe('/');
+        expect([undefined, null, '']).toContain(warm);
+        expect(runtime.pendingRide.takePendingSharedRide()).toBeNull();
+      } finally { write.release(); }
+    },
+    async second() {},
+  }, lossOptions({ hostFactory: fixture.hostFactory }));
+});
+
+test.each(['late seat result', 'queued seat result navigation'] as const)(
+  '8.1 T22 %s cannot make a follow-up request or open the result in the fresh runtime', async work => {
+    const fixtures = createSignOutFixtures();
+    routerFixture(fixtures);
+    const reply = () => Response.json({ request_id: 'matrix-request', state: 'accepted', replayed: false });
+    let outgoingHandoff: ReturnType<typeof handoffs>;
+    await withSignOutRuntimes(fixtures, {
+      async first(runtime) {
+        const router = await startLogoutMatrix(runtime);
+        const { act, fireEvent, screen } = runtime.ui;
+        await act(async () => { router.push('/ride/matrix-ride/request'); });
+        const submit = await screen.findByRole('button', { name: 'Send request' });
+        const result = runtime.transport.hold('POST', rpc('request_seat'));
+        const marker = runtime.markerFile.hold('write');
+        const originalReplace = router.replace;
+        let queued: (() => void) | undefined;
+        const replace = jest.spyOn(router, 'replace').mockImplementation((href, opts) => {
+          if (typeof href === 'object' && href.pathname === '/request/[id]' && work === 'queued seat result navigation') {
+            queued = () => originalReplace(href, opts);
+          } else originalReplace(href, opts);
+        });
+        try {
+          await fireEvent.press(submit);
+          await result.arrived;
+          if (work === 'queued seat result navigation') {
+            await act(async () => { result.release(reply()); });
+            await runtime.ui.waitFor(() => expect(queued).toEqual(expect.any(Function)));
+          }
+          await endBy('direct end', fixtures, runtime, lossHostFixture());
+          const requests = runtime.observations.requests.length;
+          const navigation = runtime.observations.navigation.length;
+          await act(async () => {
+            if (queued) queued();
+            else result.release(reply());
+          });
+          expect(runtime.observations.requests.slice(requests)).toEqual([]);
+          if (!queued) expect(runtime.observations.navigation.slice(navigation)).toEqual([]);
+          await act(async () => { marker.release(); await runtime.marker.idle(); });
+          outgoingHandoff = handoffs(runtime);
+        } finally {
+          replace.mockRestore();
+          marker.release();
+          result.release(reply());
+        }
+      },
+      async second(runtime) {
+        await runtime.mount();
+        await runtime.ui.waitFor(() => expect(runtime.auth?.state).toBe('signed_out'));
+        expect({
+          outgoingHandoff,
+          welcome: welcomeMounted(runtime),
+          resultNavigation: runtime.observations.navigation.filter(route => route && route !== '(onboarding)/index'),
+          requestLoads: runtime.observations.requests.filter(call => call.url === rpc('get_seat_request')),
+        }).toEqual({ outgoingHandoff: endedHandoff, welcome: true, resultNavigation: [], requestLoads: [] });
+      },
+    }, lossOptions());
+  },
+);
+
+test('8.1 T7 loss shares the six-attempt watchdog and the single exhausted-cycle press', async () => {
+  const fixtures = createSignOutFixtures();
+  await withSignOutRuntimes(fixtures, {
+    async first(runtime) {
+      await startLogoutMatrix(runtime);
+      await endBy('direct end', fixtures, runtime, lossHostFixture());
+      await lossTick(runtime);
+      expect(handoffs(runtime)).toEqual(endedHandoff);
+      const first = runtime.observations.reloads[0];
+      await lossTick(runtime, 22_000 - (Date.now() - first));
+      expect(runtime.observations.reloads.map(at => at - first)).toEqual([0, 2_000, 7_000, 12_000, 17_000, 22_000]);
+      const exhausted = lossState()!;
+      expect(exhausted).toMatchObject({ mode: 'loss', phase: 'reload-exhausted', display: 'V1', busy: false });
+      const { signOutRun } = lossRun();
+      await runtime.ui.act(async () => {
+        signOutRun.retryLoss?.(exhausted.id, exhausted.cycle);
+        signOutRun.retryLoss?.(exhausted.id, exhausted.cycle);
+      });
+      expect(handoffs(runtime)).toEqual({ clears: 7, reloads: Array<string>(7).fill('ended') });
+      await lossTick(runtime, 10_000);
+      expect(runtime.observations.reloads).toHaveLength(7);
+      expect(lossState()).toMatchObject({ phase: 'reload-exhausted', busy: false });
+    },
+    async afterFirst(runtime) {
+      expect(runtime.leakedAtDispose()).toEqual([]);
+      expect(runtime.leakedAppStateAtDispose()).toEqual([]);
+      expect(runtime.leakedOwnershipListenersAtRunDispose().map(listener => listener.source)).toEqual(['host:onOwnershipLost']);
+      expect(runtime.outstandingListeners('host:onOwnershipLost')).toEqual([]);
+    },
+    async second() {},
+  }, lossOptions({ appState: 'active' }));
+});
+
+test('8.1 T22 a settled marker cannot bypass the admission gate while physical cleanup is held', async () => {
+  const fixtures = createSignOutFixtures();
+  await withSignOutRuntimes(fixtures, {
+    async first(runtime) {
+      await startLogoutMatrix(runtime);
+      const cleanup = runtime.rawStorage.hold('delete', signOutSessionKey);
+      try {
+        await endBy('direct end', fixtures, runtime, lossHostFixture());
+        await cleanup.arrived;
+        await runtime.marker.idle();
+        await lossTick(runtime);
+        expect({ canAdmit: runtime.host.canAdmit(), handoffs: handoffs(runtime) })
+          .toEqual({ canAdmit: false, handoffs: noHandoff });
+        await runtime.ui.act(async () => { cleanup.release(); });
+        await runtime.ui.waitFor(() => expect(runtime.host.canAdmit()).toBe(true));
+        expect(handoffs(runtime)).toEqual(endedHandoff);
+      } finally { cleanup.release(); }
+    },
+    async second() {},
+  }, lossOptions());
 });

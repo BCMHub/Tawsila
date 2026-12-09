@@ -23,8 +23,12 @@ jest.mock('expo-router', () => {
  const Stack = Object.assign(({ children }: React.PropsWithChildren) => <View>{children}</View>, { Protected: ({ guard, children }: React.PropsWithChildren<{ guard: boolean }>) => guard ? children : null, Screen: ({ name }: { name: string }) => <Text>{name}</Text> });
  return { Stack };
 });
-// The mocked provider only needs the root host’s ownership-loss registration.
-const rootHost = { onOwnershipLost: () => () => {} } as unknown as AuthHost;
+// RootLayout installs the loss observer even when the provider is doubled.
+const rootHost = {
+ snapshot: () => ({ state: 'signedOut' }),
+ subscribe: () => () => {},
+ onOwnershipLost: () => () => {},
+} as unknown as AuthHost;
 const states: AuthState[] = ['signed_out', 'authenticating', 'checking', 'account_provision_error', 'needs_profile', 'ready_to_browse'];
 test.each(states)('%s has its screen and protected route membership', async state => {
  mockState = state; mockNotice = null;

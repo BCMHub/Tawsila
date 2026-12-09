@@ -7,11 +7,11 @@ export type SignOutOwner = NonNullable<ReturnType<AuthHost['ownerHandle']>>;
 export type SignOutStart = 'started' | 'ignored';
 export type SignOutSnapshot = Readonly<{
   id: string;
-  mode: 'ticket' | 'local';
+  mode: 'ticket' | 'local' | 'loss';
   t0: number;
   cycle: number;
   revision: number;
-  phase: 'running' | 'stuck' | 'reloading' | 'reload-exhausted';
+  phase: 'running' | 'stuck' | 'cleanup' | 'handoff' | 'reloading' | 'reload-exhausted';
   display: 'W1' | 'V1';
   busy: boolean;
 }>;
@@ -36,6 +36,14 @@ export type SignOutRun = {
   start(owner: SignOutOwner): SignOutStart;
   retryOld(id: string, cycle: number): void;
   retryReload(id: string, cycle: number): void;
+  installLossMode(host: AuthHost): void;
+  /**
+   * Call during loss/cleanup with the frame's ended outcome ID and request sequence.
+   * The host guards stale requests. Every accepted result gates the handoff.
+   */
+  lossRetryCleanup(outcomeId: string, seq: number): ReturnType<AuthHost['retryCleanup']>;
+  /** Claim enabled loss V1 in handoff or reload-exhausted using the frame's run ID and cycle. */
+  retryLoss(id: string, cycle: number): void;
   /** Try again with the run ID and cycle from the current enabled V1 snapshot. */
   retry(id: string, cycle: number): void;
   dispose(): void;
@@ -77,11 +85,18 @@ type LocalRun = HandoffRun & {
   reference?: { id: string; latestSeq: number };
   operation: 'ending' | 'first-cleanup' | 'retry-cleanup' | 'marker' | 'idle';
   cleanupSettled: boolean;
+  endInFlight?: boolean;
   recoveringReference?: boolean;
   conservativeVerified: boolean;
   stopHost?: () => void;
 };
-type ActiveRun = TicketRun | LocalRun;
+type LossRun = HandoffRun & {
+  mode: 'loss';
+  outcomeId: string | undefined;
+  retries: Set<Promise<unknown>>;
+  progressQueued: boolean;
+};
+type ActiveRun = TicketRun | LocalRun | LossRun;
 type Outcome = NonNullable<ReturnType<AuthHost['snapshot']>['outcome']>;
 
 const localResult = 'signed-out-unconfirmed-reload-v1';
@@ -105,7 +120,8 @@ export function createSignOutRun(options: SignOutRunOptions = {}): SignOutRun {
   const scheduler = options.scheduler ?? defaultScheduler;
   const resolveHost = options.getHost ?? (() => getHost());
   const listeners = new Set<{ notify: () => void }>();
-  let staged: StagedRun | undefined;
+  let staged: (StagedRun & { owner: SignOutOwner }) | undefined;
+  let stopLossMode: (() => void) | undefined;
   let active: ActiveRun | undefined;
   let generation = 0;
 
@@ -167,7 +183,7 @@ export function createSignOutRun(options: SignOutRunOptions = {}): SignOutRun {
     return handle;
   }
 
-  function enableV1(run: HandoffRun, phase: 'stuck' | 'reload-exhausted') {
+  function enableV1(run: HandoffRun, phase: 'stuck' | 'handoff' | 'reload-exhausted') {
     update(run, { phase, display: 'V1', busy: false, cycle: run.snapshot.cycle + 1 });
     publish(run);
   }
@@ -175,6 +191,15 @@ export function createSignOutRun(options: SignOutRunOptions = {}): SignOutRun {
   function stuck(run: HandoffRun) {
     run.stopWatchdog?.();
     enableV1(run, 'stuck');
+  }
+
+  function clearFailed(run: HandoffRun) {
+    if (run.snapshot.mode === 'loss') {
+      run.stopWatchdog?.();
+      enableV1(run, 'handoff');
+    } else {
+      stuck(run);
+    }
   }
 
   function clearForReload(run: HandoffRun) {
@@ -188,7 +213,7 @@ export function createSignOutRun(options: SignOutRunOptions = {}): SignOutRun {
 
   function triggerReload(run: HandoffRun) {
     try {
-      void run.effects.reload('signout').catch(() => undefined);
+      void run.effects.reload(run.snapshot.mode === 'loss' ? 'ended' : 'signout').catch(() => undefined);
     } catch {
       // A failed trigger leaves the current runtime in reloading.
     }
@@ -242,7 +267,7 @@ export function createSignOutRun(options: SignOutRunOptions = {}): SignOutRun {
       claimed = true;
       cancelTick();
       if (!clearForReload(run)) {
-        if (watching()) stuck(run);
+        if (watching()) clearFailed(run);
         return;
       }
       lastTrigger = now;
@@ -267,7 +292,7 @@ export function createSignOutRun(options: SignOutRunOptions = {}): SignOutRun {
 
   function handoff(run: HandoffRun) {
     if (!clearForReload(run)) {
-      if (isCurrent(run)) stuck(run);
+      if (isCurrent(run)) clearFailed(run);
       return;
     }
     update(run, { phase: 'reloading' });
@@ -354,7 +379,7 @@ export function createSignOutRun(options: SignOutRunOptions = {}): SignOutRun {
     });
   }
 
-  function claimRetry(id: string, cycle: number, phase: 'stuck' | 'reload-exhausted') {
+  function claimRetry(id: string, cycle: number, phase: 'stuck' | 'handoff' | 'reload-exhausted') {
     const run = active;
     if (!run || run.snapshot.phase !== phase || run.snapshot.busy
       || run.snapshot.id !== id || run.snapshot.cycle !== cycle) return;
@@ -362,6 +387,8 @@ export function createSignOutRun(options: SignOutRunOptions = {}): SignOutRun {
     if (!isCurrent(run)) return;
     if (run.mode === 'ticket') {
       if (state !== 'signingOut' || outcome?.kind !== 'signout' || outcome.id !== id) return;
+    } else if (run.mode === 'loss') {
+      if (state !== 'signedOut' || outcome?.id !== run.outcomeId || !run.host.canAdmit()) return;
     } else if (phase === 'reload-exhausted') {
       if (state !== 'signedOut' || outcome?.id !== run.reference?.id) return;
     } else if (state !== 'signedOut' && (state !== 'signedIn' || !run.host.isOwner(run.sheetOwner))) {
@@ -533,9 +560,12 @@ export function createSignOutRun(options: SignOutRunOptions = {}): SignOutRun {
     run.operation = 'ending';
     run.stopHost ??= run.host.subscribe(() => observeLocal(run));
     try {
+      run.endInFlight = true;
       await run.host.endSession(run.sheetOwner);
     } catch {
       // A refusal with the owner still current leaves only the local end to retry.
+    } finally {
+      run.endInFlight = false;
     }
     if (!isCurrent(run)) return;
     if (run.host.isOwner(run.sheetOwner)) {
@@ -608,7 +638,9 @@ export function createSignOutRun(options: SignOutRunOptions = {}): SignOutRun {
     return {
       host,
       generation: ++generation,
-      snapshot: Object.freeze({ id, mode, t0, cycle: 0, revision: 0, phase: 'running', display: 'W1', busy: true }),
+      snapshot: Object.freeze({
+        id, mode, t0, cycle: 0, revision: 0, phase: mode === 'loss' ? 'cleanup' : 'running', display: 'W1', busy: true,
+      }),
     };
   }
 
@@ -653,7 +685,7 @@ export function createSignOutRun(options: SignOutRunOptions = {}): SignOutRun {
     if (status === 'none') return 'ignored';
     if (status === 'unpersisted') return options.startLocal?.(owner) ?? startLocal(host, owner);
 
-    const candidate = stage(host, 'ticket');
+    const candidate = { ...stage(host, 'ticket'), owner };
     staged = candidate;
     const ticket = host.beginSignOut({ id: candidate.snapshot.id, kind: 'signout', phase: 'running' });
     if (staged !== candidate) return ticket ? 'started' : 'ignored';
@@ -669,18 +701,99 @@ export function createSignOutRun(options: SignOutRunOptions = {}): SignOutRun {
     return 'started';
   }
 
+  function queueLossProgress(run: LossRun) {
+    if (run.progressQueued || run.snapshot.phase !== 'cleanup') return;
+    run.progressQueued = true;
+    // Host subscriptions can fire before retryCleanup returns its result handle.
+    // Check eligibility after that stack (including onOwnershipLost) has unwound.
+    void Promise.resolve().then(async () => {
+      run.progressQueued = false;
+      if (!isCurrent(run) || run.retries.size !== 0 || !run.host.canAdmit()) return;
+      update(run, { phase: 'handoff' });
+      publish(run);
+      if (!isCurrent(run)) return;
+      await run.effects.marker.idle();
+      if (isCurrent(run)) handoff(run);
+    });
+  }
+
+  function lossRetryCleanup(outcomeId: string, seq: number): ReturnType<AuthHost['retryCleanup']> {
+    const run = active;
+    if (run?.mode !== 'loss' || run.snapshot.phase !== 'cleanup' || outcomeId !== run.outcomeId) return null;
+    const request = run.host.retryCleanup(outcomeId, seq);
+    if (!request || !isCurrent(run)) return request;
+    const { result } = request;
+    run.retries.add(result);
+    const settled = () => {
+      if (!isCurrent(run)) return;
+      run.retries.delete(result);
+      queueLossProgress(run);
+    };
+    void result.then(settled, settled);
+    return request;
+  }
+
+  function retryLoss(id: string, cycle: number) {
+    if (active?.mode !== 'loss') return;
+    if (active.snapshot.phase === 'reload-exhausted') {
+      retryReload(id, cycle);
+      return;
+    }
+    const run = claimRetry(id, cycle, 'handoff');
+    if (run) handoff(run);
+  }
+
+  function installLossMode(host: AuthHost) {
+    if (stopLossMode) return;
+    const committedOwner = () => host.snapshot().state === 'signedIn' ? host.ownerHandle() : null;
+    let lastOwner = committedOwner();
+    const stopTracking = host.subscribe(() => {
+      lastOwner = committedOwner();
+      if (active?.mode === 'loss' && active.host === host) queueLossProgress(active);
+    });
+    const stopLoss = host.onOwnershipLost(old => {
+      if (old !== lastOwner) return;
+      lastOwner = null;
+      const { state, outcome } = host.snapshot();
+      if (state === 'signingOut' && staged?.host === host && staged.owner === old && outcome?.id === staged.snapshot.id) return;
+      if (active?.mode === 'local' && active.host === host && active.sheetOwner === old && active.endInFlight) return;
+      if (active?.mode === 'loss') return;
+
+      const previous = active;
+      const run: LossRun = {
+        ...setupRun(stage(host, 'loss')), mode: 'loss',
+        outcomeId: outcome?.kind === 'ended' ? outcome.id : undefined,
+        retries: new Set(), progressQueued: false,
+      };
+      active = run;
+      closeSharedRideIntake();
+      armDisplayDeadline(run);
+      publish(run);
+      // The host ignores listener removals during the loss transition.
+      if (previous) void Promise.resolve().then(() => releaseRun(previous));
+      if (isCurrent(run)) queueLossProgress(run);
+    });
+    stopLossMode = () => { stopTracking(); stopLoss(); };
+  }
+
+  function releaseRun(run: ActiveRun) {
+    run.stopWatchdog?.();
+    for (const handle of run.timers) scheduler.clearTimeout(handle);
+    run.timers.clear();
+    if (run.mode === 'local') run.stopHost?.();
+    else if (run.mode === 'ticket' && run.sdkOpen) run.effects.observer.close(run.ticket.client);
+    else if (run.mode === 'loss') run.retries.clear();
+  }
+
   function dispose() {
     ++generation;
     const outgoing = active;
     active = undefined;
     staged = undefined;
     listeners.clear();
-    if (!outgoing) return;
-    outgoing.stopWatchdog?.();
-    for (const handle of outgoing.timers) scheduler.clearTimeout(handle);
-    outgoing.timers.clear();
-    if (outgoing.mode === 'local') outgoing.stopHost?.();
-    else if (outgoing.sdkOpen) outgoing.effects.observer.close(outgoing.ticket.client);
+    stopLossMode?.();
+    stopLossMode = undefined;
+    if (outgoing) releaseRun(outgoing);
   }
 
   return {
@@ -693,8 +806,12 @@ export function createSignOutRun(options: SignOutRunOptions = {}): SignOutRun {
     start,
     retryOld,
     retryReload,
+    installLossMode,
+    lossRetryCleanup,
+    retryLoss,
     retry(id, cycle) {
-      if (active?.snapshot.phase === 'reload-exhausted') retryReload(id, cycle);
+      if (active?.mode === 'loss') retryLoss(id, cycle);
+      else if (active?.snapshot.phase === 'reload-exhausted') retryReload(id, cycle);
       else if (active?.mode === 'local') retryLocal(id, cycle);
       else retryOld(id, cycle);
     },
@@ -703,4 +820,6 @@ export function createSignOutRun(options: SignOutRunOptions = {}): SignOutRun {
 }
 
 export const signOutRun = createSignOutRun();
+/** Observe committed-owner loss for the lifetime of this runtime's host. */
+export function installLossMode(host: AuthHost): void { signOutRun.installLossMode(host); }
 export function disposeRun(): void { signOutRun.dispose(); }

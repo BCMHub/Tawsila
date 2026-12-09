@@ -6,6 +6,7 @@ import { useTheme, typography, spacing } from '../theme';
 import { AuthProvider, useAuth } from '../features/auth/AuthProvider';
 import { createProviderHandlers } from '../features/auth/providers';
 import { getHost } from '../lib/supabase';
+import { installLossMode } from '../features/auth/signOutRun';
 import { createOnboardingApi } from '../features/onboarding/api';
 import { OnboardingApiProvider } from '../features/onboarding/OnboardingApiProvider';
 import { createRidesApi } from '../features/rides/api';
@@ -83,6 +84,7 @@ export default function RootLayout() {
   const [configuration] = useState(() => {
     try {
       const host = getHost();
+      installLossMode(host);
       return {
         host,
         onboarding: createOnboardingApi(),

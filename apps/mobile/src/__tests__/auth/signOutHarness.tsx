@@ -41,6 +41,7 @@ function createObservations() {
     hostCalls: [] as (keyof AuthHost)[],
     navigation: [] as string[],
     reloads: [] as number[],
+    reloadReasons: [] as (string | undefined)[],
   };
 }
 
@@ -389,12 +390,14 @@ function createRuntime(fixtures: Fixtures, observations: Observations, options: 
   let timersAtDispose: TimerHandle[] = [];
   let appStateAtDispose: Listener[] = [];
   let hostSubscriptionsAtRunDispose: Listener[] = [];
+  let ownershipListenersAtRunDispose: Listener[] = [];
   let auth: ReturnType<typeof useAuth> | undefined;
   let view: Awaited<ReturnType<typeof ui.render>> | undefined;
   let host: AuthHost | undefined;
   let stopNavigation: (() => void) | undefined;
-  const reload = async () => {
+  const reload = async (reason?: string) => {
     observations.reloads.push(Date.now());
+    observations.reloadReasons.push(reason);
     await options.reload?.();
   };
 
@@ -477,6 +480,8 @@ function createRuntime(fixtures: Fixtures, observations: Observations, options: 
     leakedAtDispose: () => timersAtDispose,
     leakedAppStateAtDispose: () => appStateAtDispose,
     leakedHostSubscriptionsAtRunDispose: () => hostSubscriptionsAtRunDispose,
+    leakedOwnershipListenersAtRunDispose: () => ownershipListenersAtRunDispose,
+    outstandingListeners,
     emitAppState: sources.emitAppState,
     reload: () => (require('expo') as typeof import('expo')).reloadAppAsync(),
     async seedSignedIn() {
@@ -522,8 +527,12 @@ function createRuntime(fixtures: Fixtures, observations: Observations, options: 
       // submitted to native may still settle under the test's control.
       alive = false;
       try {
-        try { await options.disposeRun?.(); } finally {
+        try {
+          if (options.disposeRun) await options.disposeRun();
+          else if (view) (require('../../features/auth/signOutRun') as typeof import('../../features/auth/signOutRun')).disposeRun();
+        } finally {
           hostSubscriptionsAtRunDispose = outstandingListeners('host:subscribe');
+          ownershipListenersAtRunDispose = outstandingListeners('host:onOwnershipLost');
           try { await unmount(); } finally { await ui.cleanup(); }
         }
       } finally {

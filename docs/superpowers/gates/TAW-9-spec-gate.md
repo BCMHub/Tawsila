@@ -332,3 +332,5 @@ Raw output: .clh/evidence/TAW-67/spec-gate-7-raw.jsonl; last message .clh/eviden
 Usage: 161,470 tokens (input 2,343,703 − cached 2,199,936 + output 17,703)   Started: 2026-12-09T09:39:11Z  Ended: 2026-12-09T09:45:56Z
 Notes: RESOLVED: GT1, GT6, GT9, GT12, GT13. Still open blocking: GT2, GT3, GT4, GT5, GT7, GT8, GT10. New blocking: GT15, GT16, GT17. Non-blocking: GT11, GT14, GT18, GT19, GT20. An earlier run of this attempt was a technical failure (Codex usage limit, files spec-gate-7-techfail1-*); it is not counted. Fresh attempts used: 2 of 3.
 Verdict: FAIL
+
+Owner disposition after attempt 28 (2026-12-09, O-64): "Am accepting all risks and add them in follow up card that will review after MVP". Every finding open at attempt 28 (blocking GT2, GT3, GT4, GT5, GT7, GT8, GT10, GT15, GT16, GT17; non-blocking GT11, GT14, GT18, GT19, GT20) is accepted as residual R14 and tracked on TAW-68 (review after MVP). Attempt 8 is not run. The spec gate closes by owner acceptance, not by a PASS. Spec edits after attempt 28 are limited to recording O-64/R14 (§1, §6, §8, §9) and the precedence rule in O-64.

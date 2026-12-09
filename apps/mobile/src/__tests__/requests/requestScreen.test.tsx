@@ -486,6 +486,48 @@ test('GT7 a form opened for A cannot reconcile B in its place', async () => {
   expect(mockReplace).not.toHaveBeenCalled();
 });
 
+test('R3-1 a resume with no pending attempt shows status and can pull to refresh', async () => {
+  mockParams = { clientRequestId: attemptInput.clientRequestId };
+  const { getMyRideStatus } = await start(riderStatus());
+
+  expect(screen.queryByRole('button', { name: 'Send request' })).not.toBeNull();
+  expect(screen.getByRole('button', { name: 'Send request' })).not.toBeDisabled();
+  expect(getMyRideStatus).toHaveBeenCalledTimes(1);
+
+  const refreshed = Promise.withResolvers<MyRideStatus>();
+  getMyRideStatus.mockReturnValueOnce(refreshed.promise);
+  const scroll = () => screen.getByTestId('request-seat-scroll');
+  await fireEvent(scroll(), 'refresh');
+  expect(getMyRideStatus).toHaveBeenCalledTimes(2);
+  expect(scroll().props.refreshControl.props.refreshing).toBe(true);
+
+  await act(async () => {
+    refreshed.resolve(riderStatus({ day_state: 'full', seats_left: 0, can_request: 'ride_unavailable' }));
+  });
+  expect(screen.getByRole('button', { name: 'See other rides' })).toBeTruthy();
+  expect(scroll().props.refreshControl.props.refreshing).toBe(false);
+});
+
+test('R3-1 a resume for A displays status without using or opening its replacement B', async () => {
+  mockParams = { clientRequestId: attemptInput.clientRequestId };
+  const replacement = { ...attemptInput, clientRequestId: 'key-2' };
+  savePendingAttempt(replacement, mockSession);
+  mockReconcileOutcome = { kind: 'not_found' };
+  mockSendOutcome = { kind: 'created', requestId: 'req-2', state: 'pending', replayed: true };
+  const { getMyRideStatus } = await start(riderStatus({
+    can_request: 'already_requested',
+    requests: [riderRequest({ request_id: 'req-2', client_request_id: replacement.clientRequestId })],
+  }));
+
+  expect(screen.queryByText('Maadi → New Cairo')).not.toBeNull();
+  expect(getMyRideStatus).toHaveBeenCalledWith('ride-1');
+  expect(reconcilePendingAttempt).not.toHaveBeenCalled();
+  expect(sendPendingAttempt).not.toHaveBeenCalled();
+  expect(getPendingAttempt(mockSession, 'ride-1')).toMatchObject(replacement);
+  expect(mockPush).not.toHaveBeenCalled();
+  expect(mockReplace).not.toHaveBeenCalled();
+});
+
 test('PG18 an ended owner does not leave the mounted form locked', async () => {
   await start(riderStatus());
   jest.mocked(sendPendingAttempt).mockImplementationOnce(async () => {

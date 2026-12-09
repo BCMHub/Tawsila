@@ -70,6 +70,7 @@ function RequestSeat({ rideId, clientRequestId }: { rideId: string; clientReques
     }
     running.current = true;
     if (fromPull) setPulling(true);
+    let statusOnly = false;
 
     function navigateToRequest(id: string, replace: boolean) {
       const href = { pathname: '/request/[id]', params: { id } } as const;
@@ -93,25 +94,26 @@ function RequestSeat({ rideId, clientRequestId }: { rideId: string; clientReques
       if (!usable()) return;
       const status = await createRequestsApi(adaptRequestsClient(getHost().dataClient(owner))).getMyRideStatus(rideId);
       if (!usable()) return;
-      switch (status.can_request) {
-        case 'profile_incomplete':
-        case 'phone_unverified':
-          showGate(status.can_request);
-          return;
-        case 'own_ride':
-          setState({ kind: 'redirecting' });
-          router.push({ pathname: '/ride/[id]/requests', params: { id: rideId } });
-          return;
-        case 'already_requested':
-          if (status.requests[0]) navigateToRequest(status.requests[0].request_id, true);
-          else setState({ kind: 'error' });
-          return;
-        default:
-          if (status.seats_left > 0) {
-            setDraft(current => ({ ...current, seats: Math.min(current.seats, status.seats_left) }));
-          }
-          setState({ kind: 'status', status, refusal });
+      if (!statusOnly) {
+        switch (status.can_request) {
+          case 'profile_incomplete':
+          case 'phone_unverified':
+            showGate(status.can_request);
+            return;
+          case 'own_ride':
+            setState({ kind: 'redirecting' });
+            router.push({ pathname: '/ride/[id]/requests', params: { id: rideId } });
+            return;
+          case 'already_requested':
+            if (status.requests[0]) navigateToRequest(status.requests[0].request_id, true);
+            else setState({ kind: 'error' });
+            return;
+        }
       }
+      if (status.seats_left > 0) {
+        setDraft(current => ({ ...current, seats: Math.min(current.seats, status.seats_left) }));
+      }
+      setState({ kind: 'status', status, refusal });
     }
 
     try {
@@ -130,7 +132,13 @@ function RequestSeat({ rideId, clientRequestId }: { rideId: string; clientReques
       }
       let attempt = getPendingAttempt(session, rideId);
       const expected = action.kind === 'retry' ? action.locked.attempt.clientRequestId : resumeRequestId.current;
-      if (expected && attempt?.clientRequestId !== expected) return;
+      if (expected && attempt?.clientRequestId !== expected) {
+        if (action.kind === 'retry') return;
+        if (!attempt) resumeRequestId.current = undefined;
+        else statusOnly = true;
+        await readStatus();
+        return;
+      }
       if (!attempt && sameUser && action.kind === 'submit') {
         const input = {
           rideId,
@@ -218,7 +226,7 @@ function RequestSeat({ rideId, clientRequestId }: { rideId: string; clientReques
       }
     } catch (error) {
       if (!usable()) return;
-      if (error instanceof RequestsError && error.code === 'profile_incomplete') showGate(error.code);
+      if (!statusOnly && error instanceof RequestsError && error.code === 'profile_incomplete') showGate(error.code);
       else if (error instanceof RequestsError && error.code === 'ride_not_found') setState({ kind: 'not_found' });
       else setState({ kind: 'error' });
     } finally {

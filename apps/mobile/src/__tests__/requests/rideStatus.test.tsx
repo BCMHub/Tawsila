@@ -252,6 +252,7 @@ test.each(['listed', 'shared'] as const)('7 F89: the car label and verification 
 });
 
 test.each(['listed', 'shared'] as const)('7 F89: while the status loads the screen shows only the route and time (%s view)', async view => {
+  savePendingAttempt(attemptInput, mockSession);
   const ridesApi = {
     getRide: jest.fn(async () => listedProjection),
     resolveSharedRide: jest.fn(async () => ({ state: listedProjection.state, ride: listedProjection })),
@@ -271,6 +272,7 @@ test.each(['listed', 'shared'] as const)('7 F89: while the status loads the scre
   expect(screen.queryByText(/^\d+ seats? left$/)).toBeNull();
   expect(screen.queryByRole('alert')).toBeNull();
   expect(screen.queryByRole('button', { name: 'Request a seat' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Checking your request…' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Share on WhatsApp' })).toBeNull();
 });
 

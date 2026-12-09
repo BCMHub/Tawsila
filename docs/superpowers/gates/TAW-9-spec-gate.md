@@ -334,3 +334,5 @@ Notes: RESOLVED: GT1, GT6, GT9, GT12, GT13. Still open blocking: GT2, GT3, GT4, 
 Verdict: FAIL
 
 Owner disposition after attempt 28 (2026-12-09, O-64): "Am accepting all risks and add them in follow up card that will review after MVP". Every finding open at attempt 28 (blocking GT2, GT3, GT4, GT5, GT7, GT8, GT10, GT15, GT16, GT17; non-blocking GT11, GT14, GT18, GT19, GT20) is accepted as residual R14 and tracked on TAW-68 (review after MVP). Attempt 8 is not run. The spec gate closes by owner acceptance, not by a PASS. Spec edits after attempt 28 are limited to recording O-64/R14 (§1, §6, §8, §9) and the precedence rule in O-64.
+
+Owner spec approval (2026-12-09T10:05Z, owner reply "Approved"): TAW-9 spec at 38f21e2, blob f8fcc2c3776d815ec4b5bd02871eecead6ec2dcd, with residual R14 (O-64, follow-up TAW-68). The owner also accepted that the plan work may pass the 3.5M check-in point within the 3.9M HARD cap. Next: lean plan and plan gate (at most 2 attempts).

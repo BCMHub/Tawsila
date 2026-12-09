@@ -708,6 +708,79 @@ test('T1 joined ticket handoff preserves order, cleans both stores and renders L
   });
 });
 
+test.each([
+  ['L5', 204, 'signed-out-reload-v1'],
+  ['L4', 403, 'signed-out-unconfirmed-reload-v1'],
+  ['V1', 204, 'signed-out-reload-v1'],
+] as const)('T13 Profile confirmation reaches W1 and then %s after reload', async (outcome, status, marker) => {
+  const fixtures = createSignOutFixtures();
+  const w1 = 'Signing out… We’re removing your session from this phone. This only takes a moment.';
+  await withSignOutRuntimes(fixtures, {
+    async first(runtime) {
+      const router = await startLogoutMatrix(runtime);
+      const { act, fireEvent, screen } = runtime.ui;
+      await act(async () => { router.push('/(tabs)/profile'); });
+      await screen.findByRole('header', { name: 'Profile' });
+      const row = screen.queryByRole('button', { name: 'Sign out' });
+      if (row) await fireEvent.press(row);
+      expect(screen.queryByRole('header', { name: 'Sign out of Tawsila?' })).toBeTruthy();
+
+      const confirm = screen.getByTestId('sign-out-confirm');
+      await fireEvent.press(confirm);
+      expect(runtime.host.snapshot().state).toBe('signedIn');
+      expect(screen.getByTestId('sign-out-confirm').props.accessibilityState.disabled).toBe(false);
+      expect(screen.queryByLabelText(w1)).toBeNull();
+      expect(runtime.observations.reloadReasons).toEqual([]);
+
+      const logout = runtime.transport.hold('POST', logoutEndpoint);
+      try {
+        await fireEvent.press(screen.getByTestId('sign-out-confirm'));
+        expect(screen.queryByRole('header', { name: 'Profile' })).toBeNull();
+        expect(screen.queryByRole('header', { name: 'Sign out of Tawsila?' })).toBeNull();
+        expect(screen.getByLabelText(w1).props.accessibilityLiveRegion).toBe('polite');
+        expect(screen.getByRole('button', { name: 'Continue with Google' }).props.accessibilityState.disabled).toBe(true);
+        expect(screen.queryByRole('button', { name: /Apple/ })).toBeNull();
+      } finally {
+        logout.release(new Response(null, { status }));
+      }
+      await runtime.ui.waitFor(() => expect(runtime.observations.reloadReasons).toEqual(['signout']));
+    },
+    async second(runtime) {
+      if (outcome === 'V1') runtime.rawStorage.rejectNext('delete', signOutSessionKey + '-user', 'before');
+      await runtime.mount();
+      const { act, screen } = runtime.ui;
+      await act(async () => { await jest.advanceTimersByTimeAsync(0); });
+
+      expect(screen.queryByRole('header', { name: 'Profile' })).toBeNull();
+      expect(screen.queryByLabelText(w1)).toBeNull();
+      expect(screen.getByRole('button', { name: 'Continue with Google' }).props.accessibilityState.disabled)
+        .toBe(outcome === 'V1');
+      expect(screen.queryByLabelText(noConfirmation)?.props.accessibilityLiveRegion).toBe(outcome === 'L4' ? 'polite' : undefined);
+      if (outcome === 'V1') {
+        expect(runtime.host.snapshot().state).toBe('startFailed');
+        expect(screen.getByRole('button', { name: 'Try again' }).props.accessibilityState.disabled).toBe(false);
+      } else {
+        expect(runtime.host.snapshot()).toMatchObject({ state: 'signedOut', startupMarker: marker });
+        expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+      }
+    },
+  }, {
+    hostFactory(create, deps) {
+      const host = create(deps);
+      let refuseFirstTap = true;
+      return {
+        ...host,
+        beginSignOut(...args) {
+          if (!refuseFirstTap) return host.beginSignOut(...args);
+          refuseFirstTap = false;
+          return null;
+        },
+      };
+    },
+    disposeRun: () => ticketModule().disposeRun(),
+  });
+});
+
 test('T5 ticket tap commits W1, unmounts protected routes and refuses retained signIn', async () => {
   const fixtures = createSignOutFixtures();
   const exchange = jest.fn(async () => ({ idToken: 'should-not-be-used' }));

@@ -130,3 +130,10 @@ test('V1 disables Google and sends an enabled Try again press to retry', async (
   await fireEvent.press(retryButton);
   expect(mockRetry).toHaveBeenCalledTimes(1);
 });
+
+test('V1 renders Try again before Continue with Google in accessibility order', async () => {
+  await renderWelcome('V1', true);
+
+  expect(screen.getAllByRole('button').map(button => button.props.accessibilityLabel))
+    .toEqual(['Try again', 'Continue with Google']);
+});

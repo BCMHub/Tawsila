@@ -21,6 +21,14 @@ export const strings = {
     configuration: 'Authentication configuration required',
     configurationBody: 'Set EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY before using authentication.',
   },
+  signOut: {
+    action: 'Sign out',
+    hint: 'Opens a confirmation',
+    title: 'Sign out of Tawsila?',
+    subtitle: 'You can sign in again with Google.',
+    info: 'Your account, profile, rides and phone verification stay saved. Signing out only removes your session from this phone.',
+    cancel: 'Cancel',
+  },
   onboarding: {
     nav: 'Your profile', welcome: 'Welcome', continue: 'Continue', progress: 'Profile progress',
     titles: ['Tell us about you', 'Before you continue', 'Choose your community', 'How will you use Tawsila?'],

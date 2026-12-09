@@ -5,8 +5,7 @@ import { Platform, Text, View, useColorScheme } from 'react-native';
 import { useTheme, typography, spacing } from '../theme';
 import { AuthProvider, useAuth } from '../features/auth/AuthProvider';
 import { createProviderHandlers } from '../features/auth/providers';
-import { installGuard } from '../features/auth/installGuard';
-import { adaptAuthClient, getSupabase } from '../lib/supabase';
+import { getHost } from '../lib/supabase';
 import { createOnboardingApi } from '../features/onboarding/api';
 import { OnboardingApiProvider } from '../features/onboarding/OnboardingApiProvider';
 import { createRidesApi } from '../features/rides/api';
@@ -83,29 +82,18 @@ export default function RootLayout() {
   const dark = useColorScheme() === 'dark';
   const [configuration] = useState(() => {
     try {
-      const supabase = getSupabase();
+      const host = getHost();
       return {
+        host,
         onboarding: createOnboardingApi(),
         rides: createRidesApi(),
         requests: createRequestsApi(),
-        client: adaptAuthClient(supabase),
-        auth: supabase.auth,
         providers: createProviderHandlers(Platform.OS === 'ios' ? 'ios' : 'android'),
       };
     }
     catch { return null; }
   });
-  useEffect(() => {
-    if (!configuration) return;
-    let userId: string | undefined;
-    const { data: { subscription } } = configuration.auth.onAuthStateChange((event, session) => {
-      const nextUserId = session?.user.id;
-      if (event === 'SIGNED_OUT' || (userId !== undefined && userId !== nextUserId)) clearPendingAttempts();
-      userId = nextUserId;
-    });
-    return () => subscription.unsubscribe();
-  }, [configuration]);
-  return <><StatusBar style={dark ? 'light' : 'dark'} />{configuration ? <AuthProvider client={configuration.client} providers={configuration.providers} installGuard={installGuard}>
+  return <><StatusBar style={dark ? 'light' : 'dark'} />{configuration ? <AuthProvider host={configuration.host} providers={configuration.providers}>
     <OnboardingApiProvider api={configuration.onboarding}>
       <RidesApiProvider api={configuration.rides}>
         <RequestsApiProvider api={configuration.requests}><AuthRoutes /></RequestsApiProvider>

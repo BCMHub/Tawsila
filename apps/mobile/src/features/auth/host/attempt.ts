@@ -3,7 +3,7 @@ import { host2Required, rejectHost2Required } from './data';
 import type { AuthClientInstance, CleanupQueueApi, ClientRecord, Failures, Handle, HostCore, Outcome } from './state';
 import { changed, failuresOf, retire, validSessionShape } from './views';
 
-type AttemptInput = { token: string; nonce: string };
+type AttemptInput = { token: string; nonce?: string };
 type AttemptNotice = Outcome['notice'];
 type HeldNotice = NonNullable<HostCore['attempt']>['notice'];
 

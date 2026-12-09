@@ -9,6 +9,7 @@ type ModuleImport = { specifier: string; target: string; isReexport: boolean };
 const sourceRoot = resolve(__dirname, '../../..');
 const hostRoot = join(sourceRoot, 'features/auth/host');
 const hostEntry = join(hostRoot, 'index.ts');
+const supabaseEntry = join(sourceRoot, 'lib/supabase.ts');
 const jsFixture = join(__dirname, 'fixtures/host2JsImport.fixture.js');
 const aliasImport = { file: jsFixture, specifier: '@/features/auth/host', target: hostEntry };
 const reexportImport = { file: jsFixture, specifier: './reexport.fixture', target: hostEntry };
@@ -48,7 +49,14 @@ function readCompilerOptions(mobileRoot: string): ts.CompilerOptions {
   return options;
 }
 
-function findHostImports(files: readonly string[]): HostImport[] {
+function isAllowedHostImport(file: string, { specifier, target }: ModuleImport): boolean {
+  return file === supabaseEntry && specifier === '../features/auth/host' && target === hostEntry;
+}
+
+function findHostImports(
+  files: readonly string[],
+  readSource = (file: string) => readFileSync(file, 'utf8'),
+): HostImport[] {
   const mobileRoot = resolve(sourceRoot, '..');
   const options = readCompilerOptions(mobileRoot);
   const canonicalName = (file: string) => ts.sys.useCaseSensitiveFileNames ? file : file.toLowerCase();
@@ -63,7 +71,7 @@ function findHostImports(files: readonly string[]): HostImport[] {
     if (cached) return cached;
 
     const imports: ModuleImport[] = [];
-    const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true);
+    const source = ts.createSourceFile(file, readSource(file), ts.ScriptTarget.Latest, true);
     walkAst(source, node => {
       const specifier = moduleSpecifier(node);
       if (specifier === undefined) return;
@@ -87,9 +95,9 @@ function findHostImports(files: readonly string[]): HostImport[] {
     if (visited.has(key)) return undefined;
     visited.add(key);
 
-    for (const { target, isReexport } of resolveImports(file)) {
-      if (!isReexport) continue;
-      const hostTarget = findHostTarget(target, visited);
+    for (const entry of resolveImports(file)) {
+      if (!entry.isReexport || isAllowedHostImport(file, entry)) continue;
+      const hostTarget = findHostTarget(entry.target, visited);
       if (hostTarget !== undefined) return hostTarget;
     }
     return undefined;
@@ -97,9 +105,10 @@ function findHostImports(files: readonly string[]): HostImport[] {
 
   const reports: HostImport[] = [];
   for (const file of files) {
-    for (const { specifier, target } of resolveImports(file)) {
-      const hostTarget = findHostTarget(target, new Set());
-      if (hostTarget !== undefined) reports.push({ file, specifier, target: hostTarget });
+    for (const entry of resolveImports(file)) {
+      if (isAllowedHostImport(file, entry)) continue;
+      const hostTarget = findHostTarget(entry.target, new Set());
+      if (hostTarget !== undefined) reports.push({ file, specifier: entry.specifier, target: hostTarget });
     }
   }
   return reports;
@@ -112,6 +121,11 @@ describe('host2Wiring', () => {
     ]);
     expect(findHostImports(appFiles)).toEqual([]);
     expect(findHostImports([...appFiles, jsFixture])).toEqual([aliasImport, reexportImport]);
+    const otherLibFile = join(sourceRoot, 'lib/hostImport.fixture.ts');
+    const specifier = '../features/auth/host';
+    const directImport = () => `import '${specifier}';`;
+    expect(findHostImports([supabaseEntry], directImport)).toEqual([]);
+    expect(findHostImports([otherLibFile], directImport)).toEqual([{ file: otherLibFile, specifier, target: hostEntry }]);
   });
 
   it('F1_jsFixtureDetected', () => {

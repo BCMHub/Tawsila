@@ -361,6 +361,7 @@ type Options = {
   linkIntake?: (sources: Pick<Sources, 'expoLinking' | 'androidLinking' | 'rnLinking'>) =>
     Pick<Sources, 'expoLinking' | 'androidLinking' | 'rnLinking'>;
   disposeRun?: () => void | Promise<void>;
+  reload?: () => Promise<void>;
 };
 
 function restoreValue<T extends object, Key extends keyof T>(object: T, key: Key, value: T[Key]) {
@@ -387,11 +388,21 @@ function createRuntime(fixtures: Fixtures, observations: Observations, options: 
   const restoreKey = restoreValue(process.env, 'EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY', 'fixture-publishable-key');
   let timersAtDispose: TimerHandle[] = [];
   let appStateAtDispose: Listener[] = [];
+  let hostSubscriptionsAtRunDispose: Listener[] = [];
   let auth: ReturnType<typeof useAuth> | undefined;
   let view: Awaited<ReturnType<typeof ui.render>> | undefined;
   let host: AuthHost | undefined;
   let stopNavigation: (() => void) | undefined;
-  const reload = async () => { observations.reloads.push(Date.now()); };
+  const reload = async () => {
+    observations.reloads.push(Date.now());
+    await options.reload?.();
+  };
+
+  function outstandingListeners(source: string) {
+    return observations.listeners.filter(event => event.source === source
+      && event.action === 'add' && !observations.listeners.some(removal =>
+        removal.id === event.id && removal.action === 'remove'));
+  }
 
   jest.doMock('react-native', () => {
     const rn = jest.requireActual<typeof import('react-native')>('react-native');
@@ -465,6 +476,7 @@ function createRuntime(fixtures: Fixtures, observations: Observations, options: 
     pendingTimers: scheduler.pending,
     leakedAtDispose: () => timersAtDispose,
     leakedAppStateAtDispose: () => appStateAtDispose,
+    leakedHostSubscriptionsAtRunDispose: () => hostSubscriptionsAtRunDispose,
     emitAppState: sources.emitAppState,
     reload: () => (require('expo') as typeof import('expo')).reloadAppAsync(),
     async seedSignedIn() {
@@ -511,6 +523,7 @@ function createRuntime(fixtures: Fixtures, observations: Observations, options: 
       alive = false;
       try {
         try { await options.disposeRun?.(); } finally {
+          hostSubscriptionsAtRunDispose = outstandingListeners('host:subscribe');
           try { await unmount(); } finally { await ui.cleanup(); }
         }
       } finally {
@@ -518,9 +531,7 @@ function createRuntime(fixtures: Fixtures, observations: Observations, options: 
         host?.dispose();
         await Promise.resolve();
         timersAtDispose = scheduler.pending();
-        appStateAtDispose = observations.listeners.filter(event => event.source === 'appState'
-          && event.action === 'add' && !observations.listeners.some(removal =>
-            removal.id === event.id && removal.action === 'remove'));
+        appStateAtDispose = outstandingListeners('appState');
         scheduler.cancel();
       }
     },

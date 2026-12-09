@@ -7,6 +7,7 @@ export type SignOutOwner = NonNullable<ReturnType<AuthHost['ownerHandle']>>;
 export type SignOutStart = 'started' | 'ignored';
 export type SignOutSnapshot = Readonly<{
   id: string;
+  mode: 'ticket' | 'local';
   t0: number;
   cycle: number;
   revision: number;
@@ -35,6 +36,7 @@ export type SignOutRun = {
   start(owner: SignOutOwner): SignOutStart;
   retryOld(id: string, cycle: number): void;
   retryReload(id: string, cycle: number): void;
+  /** Try again with the run ID and cycle from the current enabled V1 snapshot. */
   retry(id: string, cycle: number): void;
   dispose(): void;
 };
@@ -48,10 +50,16 @@ type StagedRun = {
   generation: number;
   snapshot: SignOutSnapshot;
 };
-type ActiveRun = StagedRun & {
-  ticket: Ticket;
+type HandoffRun = StagedRun & {
   effects: Effects;
   timers: Set<unknown>;
+  markerAuthorized?: boolean;
+  automaticReloads: number;
+  stopWatchdog?: () => void;
+};
+type TicketRun = HandoffRun & {
+  mode: 'ticket';
+  ticket: Ticket;
   sdkOpen: boolean;
   provisional?: Promise<void>;
   verdict: Verdict;
@@ -59,10 +67,25 @@ type ActiveRun = StagedRun & {
   retirement?: Retirement;
   cleanup?: Awaited<Retirement['result']>;
   cleanupRefusal?: unknown;
-  markerAuthorized?: boolean;
-  automaticReloads: number;
-  stopWatchdog?: () => void;
 };
+type LocalRun = HandoffRun & {
+  mode: 'local';
+  sheetOwner: SignOutOwner;
+  outcomeAtTap: string | undefined;
+  sawLoss: boolean;
+  endedId?: string;
+  reference?: { id: string; latestSeq: number };
+  operation: 'ending' | 'first-cleanup' | 'retry-cleanup' | 'marker' | 'idle';
+  cleanupSettled: boolean;
+  recoveringReference?: boolean;
+  conservativeVerified: boolean;
+  stopHost?: () => void;
+};
+type ActiveRun = TicketRun | LocalRun;
+type Outcome = NonNullable<ReturnType<AuthHost['snapshot']>['outcome']>;
+
+const localResult = 'signed-out-unconfirmed-reload-v1';
+const conservativeResult = 'signed-out-unconfirmed-v1';
 
 const sdkMs = 8_000;
 const totalMs = 15_000;
@@ -86,27 +109,29 @@ export function createSignOutRun(options: SignOutRunOptions = {}): SignOutRun {
   let active: ActiveRun | undefined;
   let generation = 0;
 
-  function isCurrent(run: ActiveRun) {
+  function isCurrent(run: HandoffRun) {
     return generation === run.generation;
   }
 
-  function publish(run: ActiveRun) {
+  function publish(run: HandoffRun) {
     for (const listener of [...listeners]) {
       if (!isCurrent(run)) return;
       try { listener.notify(); } catch { /* A subscriber cannot interrupt sign-out. */ }
     }
   }
 
-  function update(run: ActiveRun, change: Partial<Pick<SignOutSnapshot, 'phase' | 'display' | 'busy' | 'cycle'>>) {
+  function update(run: HandoffRun, change: Partial<Pick<SignOutSnapshot, 'phase' | 'display' | 'busy' | 'cycle'>>) {
     run.snapshot = Object.freeze({ ...run.snapshot, ...change, revision: run.snapshot.revision + 1 });
   }
 
-  function cancelTimer(run: ActiveRun, handle: unknown) {
+  function cancelTimer(run: HandoffRun, handle: unknown) {
     if (run.timers.delete(handle)) scheduler.clearTimeout(handle);
   }
 
   function applyDeadline(run: ActiveRun) {
-    if (run.finishRetry !== undefined) {
+    if (run.mode === 'local' && run.operation === 'first-cleanup' && run.snapshot.phase === 'running') {
+      update(run, { phase: 'stuck', display: 'V1', busy: false, cycle: run.snapshot.cycle + 1 });
+    } else if (run.mode === 'ticket' && run.finishRetry !== undefined) {
       cancelTimer(run, run.finishRetry);
       run.finishRetry = undefined;
       update(run, { phase: 'stuck', display: 'V1', busy: false, cycle: run.snapshot.cycle + 1 });
@@ -131,7 +156,7 @@ export function createSignOutRun(options: SignOutRunOptions = {}): SignOutRun {
       : null;
   }
 
-  function scheduleAt(run: ActiveRun, deadline: number, continuation: () => void) {
+  function scheduleAt(run: HandoffRun, deadline: number, continuation: () => void) {
     const handle = scheduler.setTimeout(() => {
       if (!isCurrent(run)) return;
       run.timers.delete(handle);
@@ -142,17 +167,17 @@ export function createSignOutRun(options: SignOutRunOptions = {}): SignOutRun {
     return handle;
   }
 
-  function enableV1(run: ActiveRun, phase: 'stuck' | 'reload-exhausted') {
+  function enableV1(run: HandoffRun, phase: 'stuck' | 'reload-exhausted') {
     update(run, { phase, display: 'V1', busy: false, cycle: run.snapshot.cycle + 1 });
     publish(run);
   }
 
-  function stuck(run: ActiveRun) {
+  function stuck(run: HandoffRun) {
     run.stopWatchdog?.();
     enableV1(run, 'stuck');
   }
 
-  function clearForReload(run: ActiveRun) {
+  function clearForReload(run: HandoffRun) {
     try {
       run.effects.clearNative();
     } catch {
@@ -161,7 +186,7 @@ export function createSignOutRun(options: SignOutRunOptions = {}): SignOutRun {
     return isCurrent(run);
   }
 
-  function triggerReload(run: ActiveRun) {
+  function triggerReload(run: HandoffRun) {
     try {
       void run.effects.reload('signout').catch(() => undefined);
     } catch {
@@ -169,12 +194,12 @@ export function createSignOutRun(options: SignOutRunOptions = {}): SignOutRun {
     }
   }
 
-  function exhaustReload(run: ActiveRun) {
+  function exhaustReload(run: HandoffRun) {
     run.stopWatchdog?.();
     enableV1(run, 'reload-exhausted');
   }
 
-  function watchReload(run: ActiveRun, firstTrigger: number) {
+  function watchReload(run: HandoffRun, firstTrigger: number) {
     const { appState } = run.effects;
     const firstRetry = firstTrigger + firstReloadRetryMs;
     let foreground = appState.currentState === 'active';
@@ -240,7 +265,7 @@ export function createSignOutRun(options: SignOutRunOptions = {}): SignOutRun {
     else subscription.remove();
   }
 
-  function handoff(run: ActiveRun) {
+  function handoff(run: HandoffRun) {
     if (!clearForReload(run)) {
       if (isCurrent(run)) stuck(run);
       return;
@@ -258,12 +283,11 @@ export function createSignOutRun(options: SignOutRunOptions = {}): SignOutRun {
     publish(run);
   }
 
-  async function persistResult(run: ActiveRun) {
+  async function writeAndRead(run: HandoffRun, value: string, previousWrite?: Promise<void>) {
     const { marker } = run.effects;
     let write: Promise<void> | undefined;
     try {
-      write = marker.write(run.verdict === 'confirmed'
-        ? 'signed-out-reload-v1' : 'signed-out-unconfirmed-reload-v1');
+      write = marker.write(value);
     } catch {
       // The ordered read can still certify a previous write.
     }
@@ -280,10 +304,13 @@ export function createSignOutRun(options: SignOutRunOptions = {}): SignOutRun {
 
     // The FIFO orders the physical read even when the final-write timer won.
     const read = (async () => marker.readAfterWrites())();
-    const [observed] = await Promise.allSettled([read, run.provisional, write]);
-    if (!isCurrent(run)) return;
+    const [observed] = await Promise.allSettled([read, previousWrite, write]);
+    return observed.status === 'fulfilled' ? observed.value : undefined;
+  }
 
-    const value = observed.status === 'fulfilled' ? observed.value : undefined;
+  async function persistResult(run: TicketRun) {
+    const value = await writeAndRead(run, run.verdict === 'confirmed' ? 'signed-out-reload-v1' : localResult, run.provisional);
+    if (!isCurrent(run)) return;
     if (value === 'signed-out-unconfirmed-v1' || value === 'signed-out-unconfirmed-reload-v1'
       || (value === 'signed-out-reload-v1' && run.verdict === 'confirmed')) {
       run.markerAuthorized = true;
@@ -293,11 +320,11 @@ export function createSignOutRun(options: SignOutRunOptions = {}): SignOutRun {
     }
   }
 
-  function failedReadOrShape(run: ActiveRun) {
+  function failedReadOrShape(run: TicketRun) {
     return run.host.failedSince(run.ticket, 'read') || run.host.failedSince(run.ticket, 'shape');
   }
 
-  async function drain(run: ActiveRun, request: Retirement) {
+  async function drain(run: TicketRun, request: Retirement) {
     const cleanup = await request.result;
     if (!isCurrent(run)) return;
     run.cleanup = cleanup;
@@ -305,7 +332,7 @@ export function createSignOutRun(options: SignOutRunOptions = {}): SignOutRun {
     await persistResult(run);
   }
 
-  function submitFinish(run: ActiveRun, resubmit: boolean) {
+  function submitFinish(run: TicketRun, resubmit: boolean) {
     if (!isCurrent(run) || run.retirement) return;
     const request = run.host.finishSignOut(run.ticket);
     if (!isCurrent(run)) return;
@@ -332,13 +359,20 @@ export function createSignOutRun(options: SignOutRunOptions = {}): SignOutRun {
     if (!run || run.snapshot.phase !== phase || run.snapshot.busy
       || run.snapshot.id !== id || run.snapshot.cycle !== cycle) return;
     const { state, outcome } = run.host.snapshot();
-    if (!isCurrent(run) || state !== 'signingOut' || outcome?.kind !== 'signout' || outcome.id !== id) return;
+    if (!isCurrent(run)) return;
+    if (run.mode === 'ticket') {
+      if (state !== 'signingOut' || outcome?.kind !== 'signout' || outcome.id !== id) return;
+    } else if (phase === 'reload-exhausted') {
+      if (state !== 'signedOut' || outcome?.id !== run.reference?.id) return;
+    } else if (state !== 'signedOut' && (state !== 'signedIn' || !run.host.isOwner(run.sheetOwner))) {
+      return;
+    }
     update(run, { phase: phase === 'stuck' ? 'running' : phase, busy: true, cycle: cycle + 1 });
     publish(run);
     return isCurrent(run) ? run : undefined;
   }
 
-  async function recoverOld(run: ActiveRun) {
+  async function recoverOld(run: TicketRun) {
     if (run.cleanup === 'incomplete') {
       let request: ReturnType<AuthHost['cleanup']>;
       try {
@@ -359,8 +393,9 @@ export function createSignOutRun(options: SignOutRunOptions = {}): SignOutRun {
   }
 
   function retryOld(id: string, cycle: number) {
+    if (active?.mode !== 'ticket') return;
     const run = claimRetry(id, cycle, 'stuck');
-    if (!run) return;
+    if (run?.mode !== 'ticket') return;
     if (!run.retirement) submitFinish(run, false);
     else void recoverOld(run);
   }
@@ -377,7 +412,7 @@ export function createSignOutRun(options: SignOutRunOptions = {}): SignOutRun {
     if (isCurrent(run)) scheduleAt(run, releaseAt, () => enableV1(run, 'reload-exhausted'));
   }
 
-  function askSdk(run: ActiveRun) {
+  function askSdk(run: TicketRun) {
     const { ticket, effects } = run;
     const { client } = ticket;
     const deadline = run.snapshot.t0 + sdkMs;
@@ -425,30 +460,161 @@ export function createSignOutRun(options: SignOutRunOptions = {}): SignOutRun {
     }
   }
 
-  function start(owner: SignOutOwner): SignOutStart {
-    if (staged || active) return 'ignored';
-    const host = resolveHost();
-    if (host.snapshot().state !== 'signedIn' || !host.isOwner(owner)) return 'ignored';
-    const status = host.sessionStatus(owner);
-    if (status === 'none') return 'ignored';
-    if (status === 'unpersisted') return options.startLocal?.(owner) ?? 'ignored';
+  function localOutcome(run: LocalRun, outcome: Outcome | null = run.host.snapshot().outcome) {
+    if (outcome?.kind !== 'ended' || outcome.id !== run.endedId || !outcome.request) return;
+    run.reference ??= { id: outcome.id, latestSeq: outcome.request.seq };
+    return outcome.request.seq === run.reference.latestSeq ? { outcome, reference: run.reference } : undefined;
+  }
 
+  function localStuck(run: LocalRun) {
+    run.operation = 'idle';
+    stuck(run);
+  }
+
+  function beginLocalMarker(run: LocalRun) {
+    run.operation = 'marker';
+    if (!run.snapshot.busy) {
+      update(run, { phase: 'running', busy: true, cycle: run.snapshot.cycle + 1 });
+      publish(run);
+    }
+    return isCurrent(run);
+  }
+
+  async function recoverWithoutReference(run: LocalRun) {
+    run.recoveringReference = true;
+    if (!run.conservativeVerified) {
+      if (!beginLocalMarker(run)) return;
+      run.markerAuthorized = false;
+      const value = await writeAndRead(run, conservativeResult);
+      if (!isCurrent(run)) return;
+      run.conservativeVerified = value === conservativeResult;
+    }
+    localStuck(run);
+  }
+
+  async function persistLocalResult(run: LocalRun) {
+    if (!beginLocalMarker(run)) return;
+    run.conservativeVerified = false;
+    const value = await writeAndRead(run, localResult);
+    if (!isCurrent(run)) return;
+    if (!localOutcome(run)) {
+      await recoverWithoutReference(run);
+    } else if (value === localResult) {
+      run.markerAuthorized = true;
+      run.operation = 'idle';
+      handoff(run);
+    } else {
+      localStuck(run);
+    }
+  }
+
+  function settleLocalCleanup(run: LocalRun) {
+    if (run.cleanupSettled) return;
+    run.cleanupSettled = true;
+    void persistLocalResult(run);
+  }
+
+  function observeLocal(run: LocalRun) {
+    if (!isCurrent(run)) return;
+    const { outcome } = run.host.snapshot();
+    if (!run.sawLoss && !run.host.isOwner(run.sheetOwner)) {
+      run.sawLoss = true;
+      // Only the delivery that lost this owner can establish the end's identity.
+      if (outcome?.kind === 'ended' && outcome.id !== run.outcomeAtTap) run.endedId = outcome.id;
+    }
+    if (run.recoveringReference || run.operation === 'marker' || run.cleanupSettled) return;
+    const current = localOutcome(run, outcome);
+    if (run.operation === 'ending') return;
+    if (current?.outcome.result === 'clean') settleLocalCleanup(run);
+    else if (!current && run.operation === 'first-cleanup') void recoverWithoutReference(run);
+  }
+
+  async function endLocal(run: LocalRun) {
+    run.operation = 'ending';
+    run.stopHost ??= run.host.subscribe(() => observeLocal(run));
+    try {
+      await run.host.endSession(run.sheetOwner);
+    } catch {
+      // A refusal with the owner still current leaves only the local end to retry.
+    }
+    if (!isCurrent(run)) return;
+    if (run.host.isOwner(run.sheetOwner)) {
+      // The transition guard can refuse the subscription as well as the end.
+      run.stopHost?.();
+      run.stopHost = undefined;
+      localStuck(run);
+      return;
+    }
+    const current = localOutcome(run);
+    if (!current) {
+      await recoverWithoutReference(run);
+    } else if (current.outcome.result === 'clean') {
+      settleLocalCleanup(run);
+    } else {
+      run.operation = 'first-cleanup';
+      if (scheduler.now() >= run.snapshot.t0 + totalMs) {
+        applyDeadline(run);
+        publish(run);
+      }
+    }
+  }
+
+  async function retryLocalCleanup(run: LocalRun, reference: NonNullable<LocalRun['reference']>) {
+    run.operation = 'retry-cleanup';
+    const request = run.host.retryCleanup(reference.id, reference.latestSeq);
+    if (!isCurrent(run)) return;
+    if (!request) {
+      localStuck(run);
+      return;
+    }
+    reference.latestSeq = request.seq;
+    const result = await request.result;
+    if (!isCurrent(run)) return;
+    if (result === 'clean') {
+      if (localOutcome(run)) settleLocalCleanup(run);
+      else if (!run.cleanupSettled) await recoverWithoutReference(run);
+    } else if (!run.cleanupSettled) {
+      if (localOutcome(run)) localStuck(run);
+      else await recoverWithoutReference(run);
+    }
+  }
+
+  function retryLocal(id: string, cycle: number) {
+    const run = claimRetry(id, cycle, 'stuck');
+    if (run?.mode !== 'local' || run.operation === 'marker') return;
+    if (run.host.isOwner(run.sheetOwner)) {
+      void endLocal(run);
+      return;
+    }
+    const current = run.recoveringReference && !run.conservativeVerified ? undefined : localOutcome(run);
+    if (!current) {
+      void recoverWithoutReference(run);
+    } else if (run.recoveringReference) {
+      run.recoveringReference = false;
+      localStuck(run);
+    } else if (!run.cleanupSettled) {
+      if (current.outcome.result === 'clean') settleLocalCleanup(run);
+      else void retryLocalCleanup(run, current.reference);
+    } else if (!run.markerAuthorized) {
+      void persistLocalResult(run);
+    } else {
+      handoff(run);
+    }
+  }
+
+  function stage(host: AuthHost, mode: SignOutSnapshot['mode']): StagedRun {
     const t0 = scheduler.now();
     const id = `signout:${t0}:${++nextId}`;
-    const candidate: StagedRun = {
+    return {
       host,
       generation: ++generation,
-      snapshot: Object.freeze({ id, t0, cycle: 0, revision: 0, phase: 'running', display: 'W1', busy: true }),
+      snapshot: Object.freeze({ id, mode, t0, cycle: 0, revision: 0, phase: 'running', display: 'W1', busy: true }),
     };
-    staged = candidate;
-    const ticket = host.beginSignOut({ id, kind: 'signout', phase: 'running' });
-    if (staged !== candidate) return ticket ? 'started' : 'ignored';
-    staged = undefined;
-    if (!ticket) return 'ignored';
+  }
 
-    closeSharedRideIntake();
-    const run: ActiveRun = {
-      ...candidate, ticket, timers: new Set(), sdkOpen: false, verdict: 'unconfirmed', automaticReloads: 0,
+  function setupRun(candidate: StagedRun): HandoffRun {
+    return {
+      ...candidate, timers: new Set(), automaticReloads: 0,
       effects: {
         marker: options.marker ?? marker,
         appState: options.appState ?? AppState,
@@ -459,8 +625,45 @@ export function createSignOutRun(options: SignOutRunOptions = {}): SignOutRun {
         observer: options.observer ?? logoutObserver,
       },
     };
+  }
+
+  function armDisplayDeadline(run: ActiveRun) {
+    scheduleAt(run, run.snapshot.t0 + totalMs, () => { applyDeadline(run); publish(run); });
+  }
+
+  function startLocal(host: AuthHost, sheetOwner: SignOutOwner): SignOutStart {
+    const outcomeAtTap = host.snapshot().outcome?.id;
+    const run: LocalRun = {
+      ...setupRun(stage(host, 'local')), mode: 'local', sheetOwner, outcomeAtTap,
+      sawLoss: false, operation: 'ending', cleanupSettled: false, conservativeVerified: false,
+    };
     active = run;
-    scheduleAt(run, t0 + totalMs, () => { applyDeadline(run); publish(run); });
+    closeSharedRideIntake();
+    armDisplayDeadline(run);
+    publish(run);
+    if (isCurrent(run)) void endLocal(run);
+    return 'started';
+  }
+
+  function start(owner: SignOutOwner): SignOutStart {
+    if (staged || active) return 'ignored';
+    const host = resolveHost();
+    if (host.snapshot().state !== 'signedIn' || !host.isOwner(owner)) return 'ignored';
+    const status = host.sessionStatus(owner);
+    if (status === 'none') return 'ignored';
+    if (status === 'unpersisted') return options.startLocal?.(owner) ?? startLocal(host, owner);
+
+    const candidate = stage(host, 'ticket');
+    staged = candidate;
+    const ticket = host.beginSignOut({ id: candidate.snapshot.id, kind: 'signout', phase: 'running' });
+    if (staged !== candidate) return ticket ? 'started' : 'ignored';
+    staged = undefined;
+    if (!ticket) return 'ignored';
+
+    closeSharedRideIntake();
+    const run: TicketRun = { ...setupRun(candidate), mode: 'ticket', ticket, sdkOpen: false, verdict: 'unconfirmed' };
+    active = run;
+    armDisplayDeadline(run);
     askSdk(run);
     publish(run);
     return 'started';
@@ -476,7 +679,8 @@ export function createSignOutRun(options: SignOutRunOptions = {}): SignOutRun {
     outgoing.stopWatchdog?.();
     for (const handle of outgoing.timers) scheduler.clearTimeout(handle);
     outgoing.timers.clear();
-    if (outgoing.sdkOpen) outgoing.effects.observer.close(outgoing.ticket.client);
+    if (outgoing.mode === 'local') outgoing.stopHost?.();
+    else if (outgoing.sdkOpen) outgoing.effects.observer.close(outgoing.ticket.client);
   }
 
   return {
@@ -491,6 +695,7 @@ export function createSignOutRun(options: SignOutRunOptions = {}): SignOutRun {
     retryReload,
     retry(id, cycle) {
       if (active?.snapshot.phase === 'reload-exhausted') retryReload(id, cycle);
+      else if (active?.mode === 'local') retryLocal(id, cycle);
       else retryOld(id, cycle);
     },
     dispose,

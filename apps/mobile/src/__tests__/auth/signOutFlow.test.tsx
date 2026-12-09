@@ -499,7 +499,7 @@ test.each([
   });
 });
 
-test.each(['ticket', 'local', 'local after cleanup'] as const)(
+test.each(['ticket', 'local', 'local after cleanup', 'local during held reload'] as const)(
   '[stage:9] T7 %s refuses retained sign-in and protected mounts across provider remount',
   async mode => {
     const fixtures = createSignOutFixtures();
@@ -508,6 +508,7 @@ test.each(['ticket', 'local', 'local after cleanup'] as const)(
     type HostDeps = import('../../features/auth/host').AuthHostDeps;
     let ownerStorage: Parameters<HostDeps['newAuthClient']>[0]['storage'];
     const releaseEnd = Promise.withResolvers<void>();
+    const releaseReload = Promise.withResolvers<void>();
     let holdEnd = false;
     await withSignOutRuntimes(fixtures, {
       async first(runtime) {
@@ -547,6 +548,12 @@ test.each(['ticket', 'local', 'local after cleanup'] as const)(
             marker.release();
             await runtime.ui.waitFor(() => expect(runtime.host.canAdmit()).toBe(true));
           }
+          if (mode === 'local during held reload' && started! === 'started') {
+            await runtime.ui.waitFor(() => {
+              expect(runtime.host.canAdmit()).toBe(true);
+              expect(runtime.observations.reloads).toHaveLength(1);
+            });
+          }
           const first = await protectedView(retained);
           await runtime.unmount();
           await runtime.mount();
@@ -564,10 +571,13 @@ test.each(['ticket', 'local', 'local after cleanup'] as const)(
           marker?.release();
           finalMarker?.release();
           releaseEnd.resolve();
+          releaseReload.resolve();
         }
       },
       async second() {},
     }, {
+      disposeRun: () => ticketModule().disposeRun(),
+      reload: mode === 'local during held reload' ? () => releaseReload.promise : undefined,
       hostFactory(createHost, deps) {
         const host = createHost({
           ...deps,

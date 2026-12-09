@@ -3,7 +3,7 @@ import { afterAll, afterEach, beforeAll, expect, it, jest } from '@jest/globals'
 import { act, render, waitFor } from '@testing-library/react-native';
 import { AuthClient, createClient, type Session, type AuthChangeEvent } from '@supabase/supabase-js';
 import { AuthProvider, useAuth } from '../features/auth/AuthProvider';
-import { createAuthHost } from '../features/auth/host';
+import { createAuthHost, type AuthHostDeps } from '../features/auth/host';
 import { createMarker } from '../features/auth/installGuard';
 import { createSecureStorage } from '../features/auth/secureStorage';
 import { adaptOnboardingClient, createOnboardingApi } from '../features/onboarding/api';
@@ -356,13 +356,18 @@ function fixtureSessionId(session: Session): string {
   throw Error('Completed-account fixture JWT has no session ID');
 }
 
-it.each([
+const ticketLogoutCases = [
   ['IT-1', 'revokes only A and preserves the completed account'],
   ['IT-2', 'refreshes within the margin before revoking only A'],
   ['IT-3 offline', 'shows L4 and keeps the server session while cleaning the device'],
   ['IT-3 out-of-band', 'uses the real non-204 logout response and shows L4'],
   ['IT-4', 'signs in from a clean device after the reload'],
-] as const)('%s ticket logout %s', async (mode, _description) => {
+] as const;
+
+it.each([
+  ...ticketLogoutCases.map(([mode, description]) => ({ mode, name: `${mode} ticket logout ${description}` })),
+  { mode: 'IT-6' as const, name: 'IT-6 local logout cleans an unpersisted session and preserves the server session' },
+])('$name', async ({ mode }) => {
   const fixture = await makeCompletedAccount();
   const sessionIds = [fixtureSessionId(fixture.a), fixtureSessionId(fixture.b)];
   const f = createNativeStore();
@@ -384,6 +389,24 @@ it.each([
       process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY = anonKey;
       jest.doMock('expo-secure-store', () => f.store);
       jest.doMock('expo-file-system', () => ({ File: function () { return file; }, Paths: { document: 'local-fixture' } }));
+      let ownerStorage: Parameters<AuthHostDeps['newAuthClient']>[0]['storage'] | undefined;
+      if (mode === 'IT-6') {
+        jest.doMock('../features/auth/host', () => {
+          const actual = jest.requireActual<typeof import('../features/auth/host')>('../features/auth/host');
+          return {
+            ...actual,
+            createAuthHost(deps: AuthHostDeps) {
+              return actual.createAuthHost({
+                ...deps,
+                newAuthClient(options) {
+                  ownerStorage = options.storage;
+                  return deps.newAuthClient(options);
+                },
+              });
+            },
+          };
+        });
+      }
       const intercept: typeof fetch = async (input, init) => {
         const request = typeof input === 'object' && 'method' in input ? input : undefined;
         const address = new URL(request?.url ?? String(input));
@@ -435,7 +458,7 @@ it.each([
       const expoLinking = native.ExpoLinking;
       native.ExpoLinking = { clearInitialURL() {} };
       type Entry = (owner: NonNullable<ReturnType<typeof host.ownerHandle>>) => 'started' | 'ignored';
-      let exposed: ReturnType<typeof provider.useAuth> & { signOut?: Entry };
+      let exposed!: ReturnType<typeof provider.useAuth> & { signOut?: Entry };
       function TicketProbe() {
         const value = provider.useAuth();
         React.useEffect(() => { exposed = value; }, [value]);
@@ -455,6 +478,13 @@ it.each([
           await ui.waitFor(() => expect(exposed.state).toBe('ready_to_browse'), { timeout: 6_000 });
           const owner = host.ownerHandle()!;
           expect(host.sessionStatus(owner)).toBe('ok');
+          if (mode === 'IT-6') {
+            if (!ownerStorage) throw Error('Local logout fixture has no owner storage view');
+            f.rejectNext(op => op.op === 'set' && op.key === key);
+            await ownerStorage.setItem(key, JSON.stringify(fixture.a));
+            expect(exposed.state).toBe('ready_to_browse');
+            expect(host.sessionStatus(owner)).toBe('unpersisted');
+          }
           if (mode === 'IT-2') {
             await secureStorage.setItem(key, JSON.stringify({ ...fixture.a, expires_at: Math.floor(Date.now() / 1000) + 60 }));
           }
@@ -472,7 +502,7 @@ it.each([
         } else {
           await ui.waitFor(() => expect(exposed.state).toBe('signed_out'), { timeout: 6_000 });
           expect(f.map.size).toBe(0);
-          const unconfirmed = mode.startsWith('IT-3');
+          const unconfirmed = mode.startsWith('IT-3') || mode === 'IT-6';
           expect(host.snapshot().startupMarker).toBe(unconfirmed ? 'signed-out-unconfirmed-reload-v1' : 'signed-out-reload-v1');
           expect(ui.screen.queryByText(l4) !== null).toBe(unconfirmed);
           expect(host.canAdmit()).toBe(true);
@@ -499,6 +529,7 @@ it.each([
         jest.dontMock('expo-secure-store');
         jest.dontMock('expo-file-system');
         jest.dontMock('expo');
+        if (mode === 'IT-6') jest.dontMock('../features/auth/host');
       }
     });
   }
@@ -506,9 +537,9 @@ it.each([
   await inRuntime(false);
   await inRuntime(true);
   const logouts = requests.filter(entry => entry.kind === 'logout');
-  expect(logouts).toHaveLength(1);
+  expect(logouts).toHaveLength(mode === 'IT-6' ? 0 : 1);
   const after = readLogoutFixture(fixture.userId, sessionIds);
-  expect(after.sessions).toEqual([mode === 'IT-3 offline', true]);
+  expect(after.sessions).toEqual([mode === 'IT-3 offline' || mode === 'IT-6', true]);
   if (mode === 'IT-1') {
     expect(after.user_hash === record!.user_hash && after.account_hash === record!.account_hash && after.profile_hash === record!.profile_hash).toBe(true);
     const rejected = await localSdk().auth.refreshSession({ refresh_token: fixture.a.refresh_token });

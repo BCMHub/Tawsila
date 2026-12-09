@@ -8,7 +8,7 @@
  * RequestDetailScreen({ requestId }) and the moved ListRideRoute. The T6 requests API
  * exposes createRequestsApi and the types below. RequestsApiProvider({ api, children })
  * and useRequestsApi() are mocked. Existing boundaries: AuthProvider/useAuth,
- * createOnboardingApi and lib/supabase.getSupabase/adaptAuthClient.
+ * createOnboardingApi and lib/supabase.getSupabase/getHost.
  * Test-only testID "request-route-pathname" exposes the real usePathname. Both auth
  * screens live at "/" (the group is omitted from usePathname).
  * Asserted copy: "Continue with Google", "Tell us about you" and absent
@@ -105,14 +105,17 @@ const mockRequestsApi = {
   listMySeries: jest.fn<RequestsApi['listMySeries']>().mockResolvedValue({ series: [] }),
 } satisfies Partial<RequestsApi>;
 
-const mockAuthClient = {
-  auth: {
-    getSession: async () => ({ data: { session: {
-      user: { id: 'user-1', email: 'rider@example.invalid' }, access_token: 'test-token',
-    } }, error: null }),
-    onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => {} } } }),
-  },
+const mockRootHost = {
+  ownerHandle: () => mockRouteOwner,
+  isOwner: (handle: object) => handle === mockRouteOwner,
+  snapshot: () => ({ state: 'signedIn' }),
+  sessionStatus: () => 'ok',
+  sessionOf: async () => ({ userId: 'user-1', email: 'rider@example.invalid', accessToken: 'test-token' }),
+  subscribe: () => () => {},
+  onOwnershipLost: () => () => {},
+  onEvent: () => () => {},
 };
+const mockRouteOwner = Object.freeze({});
 const mockRouteQuery = {
   select: () => mockRouteQuery,
   eq: () => mockRouteQuery,
@@ -120,7 +123,6 @@ const mockRouteQuery = {
   returns: async () => ({ data: [], error: null }),
 };
 const mockSupabase = {
-  auth: mockAuthClient.auth,
   from: () => mockRouteQuery,
   rpc: async (name: string) => {
     if (name === 'resolve_shared_ride') return { data: { state: 'available', ride }, error: null };
@@ -129,7 +131,7 @@ const mockSupabase = {
 };
 jest.mock('../../lib/supabase', () => ({
   getSupabase: () => mockSupabase,
-  adaptAuthClient: () => mockAuthClient,
+  getHost: () => mockRootHost,
 }));
 
 function openRoute(initialUrl: string, initialState: AuthState) {

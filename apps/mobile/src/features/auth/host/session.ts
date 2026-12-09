@@ -167,7 +167,10 @@ export function createSession({ core, clients, rawStorage, storageKey, clock, qu
         settle(op, stale);
         return;
       }
-      void classify(op, handle, record, complete);
+      void classify(op, handle, record, complete).catch(() => {
+        core.lifecycleErrors += 1;
+        settle(op, fault);
+      });
     });
   }
 
@@ -230,6 +233,7 @@ export function createSession({ core, clients, rawStorage, storageKey, clock, qu
     handle: Handle, purpose: 'derive' | 'termination' | 'session', opts?: { deadline?: number },
   ): Promise<ReadResult> {
     guard();
+    if (purpose !== 'derive' && purpose !== 'termination' && purpose !== 'session') throw new TypeError('bad purpose');
     const carried = carriedDeadline(opts);
     const record = owner(handle);
     if (!record) return { ...stale, deadline: carried ?? 0 };
@@ -283,17 +287,23 @@ export function createSession({ core, clients, rawStorage, storageKey, clock, qu
     // Disable timer settlement before clearing the handle or notifying listeners.
     makeInert(op);
     if (op.handle !== null) clearTimer(op.handle);
-    const t = sampleClock();
-    let result: ReadVerdict;
-    if (!Number.isFinite(t) || t >= op.deadline) {
-      result = timeout;
-    } else if (core.disposed || owner(handle) !== record) {
-      result = stale;
-    } else {
-      endOwner(record);
-      result = verdict;
+    let result: ReadVerdict = fault;
+    try {
+      const t = sampleClock();
+      if (!Number.isFinite(t) || t >= op.deadline) {
+        result = timeout;
+      } else if (core.disposed || owner(handle) !== record) {
+        result = stale;
+      } else {
+        endOwner(record);
+        result = verdict;
+      }
+    } catch {
+      core.lifecycleErrors += 1;
+      if (owner(handle) !== record) result = verdict;
+    } finally {
+      op.resolve(result);
     }
-    op.resolve(result);
   }
 
   async function endSession(handle: Handle, opts?: { deadline?: number }): Promise<EndResult> {
@@ -322,7 +332,7 @@ export function createSession({ core, clients, rawStorage, storageKey, clock, qu
   }
 
   function retryCleanup(outcomeId: string, requestSeq: number): CleanupRequest | null {
-    if (core.disposed || busy() || !core.claimRetry(outcomeId, requestSeq)) return null;
+    if (core.disposed || busy() || core.attempt !== null || !core.claimRetry(outcomeId, requestSeq)) return null;
     try {
       return queue.enqueue({ kind: 'retry' }, outcomeId);
     } catch {

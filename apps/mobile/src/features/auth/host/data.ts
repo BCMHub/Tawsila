@@ -202,7 +202,13 @@ export function createData({ core, transport, publishableKey, dataUrl, restBase 
   }
 
   function abortControllers(controllers: Set<AbortController>): void {
-    for (const controller of controllers) controller.abort();
+    for (const controller of controllers) {
+      try {
+        controller.abort();
+      } catch {
+        // Continue aborting the remaining requests if a controller throws.
+      }
+    }
     controllers.clear();
   }
 

@@ -1,6 +1,7 @@
-import React, { createContext, useContext, useMemo, useState } from 'react';
+import React, { createContext, useContext, useMemo, useRef, useState } from 'react';
 import { getHost, type AuthHost } from '../../lib/supabase';
 import type { ProviderName } from './providers';
+import { signOutRun, type SignOutSnapshot, type SignOutStart } from './signOutRun';
 
 export type ProviderResult = { idToken: string; nonce?: string };
 export type ProviderHandlers = Record<ProviderName, () => Promise<ProviderResult>>;
@@ -22,7 +23,14 @@ export type AuthClient = {
 };
 export type AuthState = 'checking' | 'signed_out' | 'authenticating' | 'account_provision_error' | 'needs_profile' | 'ready_to_browse';
 export type Notice = 'cancelled' | 'offline' | 'failed' | 'provider_failed' | 'unavailable' | null;
-type Value = { state: AuthState; canRetry: boolean; notice: Notice; signIn(p: ProviderName): Promise<void>; retry(): Promise<void>; refresh(): Promise<void> };
+export type SignOutDisplay = 'W1' | 'V1' | 'L4' | 'L5' | null;
+type Value = Display & {
+  canRetry: boolean;
+  signIn(p: ProviderName): Promise<void>;
+  signOut(sheetOwner: Handle): SignOutStart;
+  retry(): Promise<void>;
+  refresh(): Promise<void>;
+};
 const Context = createContext<Value | null>(null);
 
 type Props = React.PropsWithChildren<{ host?: AuthHost; providers: ProviderHandlers }>;
@@ -30,19 +38,21 @@ type Snapshot = ReturnType<AuthHost['snapshot']>;
 type Handle = NonNullable<ReturnType<AuthHost['ownerHandle']>>;
 type HostEvent = Parameters<Parameters<AuthHost['onEvent']>[0]>[0];
 type Read = Awaited<ReturnType<AuthHost['readSession']>>;
-type Display = Pick<Value, 'state' | 'notice'>;
+type Display = { state: AuthState; notice: Notice; signOutDisplay: SignOutDisplay };
+type Presentation = { display: Display; canRetry: boolean };
+type Frame = Presentation & { snapshot: Snapshot | undefined; handle: Handle | null; run: SignOutSnapshot | null };
+type CleanupOrigin = { kind: 'cleanup'; id: string; seq: number };
 type Route = 'needs_profile' | 'ready_to_browse';
 type HeldNotice = 'offline' | 'failed' | null;
 
 type Origin =
   | { kind: 'owner'; handle: Handle }
   | { kind: 'attempt'; handle: Handle; id: string }
-  | { kind: 'cleanup'; id: string; seq: number }
-  | { kind: 'restart' };
+  | CleanupOrigin;
 type Waiter = () => void;
 type Work = { kind: 'terminate' | 'derive' | 'retry'; origin: Origin; explicit: boolean; waiters: Waiter[] };
 type Invocation = {
-  kind: 'signIn' | 'derive' | 'terminate' | 'restart';
+  kind: 'signIn' | 'derive' | 'terminate';
   origin?: Origin;
   waiters: Waiter[];
   controller?: AbortController;
@@ -56,16 +66,44 @@ type Invocation = {
 const budget = 15_000;
 const noop = () => undefined;
 const idle = () => Promise.resolve();
-const checking: Display = { state: 'checking', notice: null };
-const signedOut: Display = { state: 'signed_out', notice: null };
-const authenticating: Display = { state: 'authenticating', notice: null };
-const provisionError = (notice: HeldNotice): Display => ({ state: 'account_provision_error', notice });
+const ignored = (): SignOutStart => 'ignored';
+const checking: Display = { state: 'checking', notice: null, signOutDisplay: null };
+const signedOut: Display = { ...checking, state: 'signed_out' };
+const authenticating: Display = { ...checking, state: 'authenticating' };
+const failed: Display = { ...signedOut, notice: 'failed' };
+const v1: Display = { ...failed, signOutDisplay: 'V1' };
+const w1: Display = { ...signedOut, signOutDisplay: 'W1' };
+const provisionError = (notice: HeldNotice): Display => ({ ...checking, state: 'account_provision_error', notice });
+
+type StartupView = {
+  consumedId?: string;
+  restartClaim?: { id: string };
+  listeners: Set<() => void>;
+};
+const startups = new WeakMap<AuthHost, StartupView>();
+
+function startupView(host: AuthHost): StartupView {
+  const existing = startups.get(host);
+  if (existing) return existing;
+  const startup: StartupView = { listeners: new Set() };
+  startups.set(host, startup);
+  return startup;
+}
+
+function startupNotice(snapshot: Snapshot, startup: StartupView): SignOutDisplay {
+  const { outcome, startupMarker } = snapshot;
+  if (outcome?.kind !== 'startup' || outcome.result !== 'clean' || outcome.id === startup.consumedId) return null;
+  if (startupMarker === 'signed-out-reload-v1') return 'L5';
+  if (startupMarker === 'signed-out-unconfirmed-v1' || startupMarker === 'signed-out-unconfirmed-reload-v1') return 'L4';
+  return null;
+}
 
 function snapshotDisplay(
   snapshot: Snapshot,
   canAdmit: () => boolean,
   sheetNotice?: { notice: Notice },
   ownerDisplay?: Display,
+  startup?: StartupView,
 ): Display {
   const { state, outcome, attempt } = snapshot;
   switch (state) {
@@ -74,14 +112,18 @@ function snapshotDisplay(
     case 'signingOut':
       return checking;
     case 'startFailed':
-      return { state: 'signed_out', notice: 'failed' };
+      return v1;
     case 'signedOut':
       if (outcome?.obligation) {
         if (outcome.result === 'pending') return checking;
-        return outcome.kind === 'abandon' ? provisionError('failed') : { state: 'signed_out', notice: 'failed' };
+        return outcome.kind === 'abandon' ? provisionError('failed') : failed;
       }
       if (outcome?.result === 'pending' && !canAdmit()) return checking;
-      return { ...signedOut, notice: sheetNotice ? sheetNotice.notice : outcome?.notice ?? null };
+      return {
+        ...signedOut,
+        notice: sheetNotice ? sheetNotice.notice : outcome?.notice ?? null,
+        signOutDisplay: startup ? startupNotice(snapshot, startup) : null,
+      };
     case 'attempt':
       if (attempt?.phase === 'preparing' || attempt?.phase === 'exchanging') return authenticating;
       return attempt?.phase === 'held' ? provisionError(attempt.notice) : checking;
@@ -90,17 +132,43 @@ function snapshotDisplay(
   }
 }
 
-function canRetry({ state, notice }: Display): boolean {
+function canRetry({ state, notice }: Display, snapshot?: Snapshot, startup?: StartupView): boolean {
+  if (snapshot?.state === 'startFailed') {
+    return !!snapshot.outcome && startup?.restartClaim?.id !== snapshot.outcome.id;
+  }
   return state === 'account_provision_error' || (state === 'signed_out' && notice === 'failed');
 }
 
-function firstDisplay(host: AuthHost): Display {
+function runDisplay(run: SignOutSnapshot, snapshot: Snapshot | undefined, canAdmit: () => boolean): Presentation {
+  if (run.mode === 'loss' && run.phase === 'cleanup') {
+    const display = snapshot?.state === 'signedOut' ? snapshotDisplay(snapshot, canAdmit) : checking;
+    return { display, canRetry: canRetry(display) };
+  }
+  if (run.display === 'V1') return { display: v1, canRetry: !run.busy };
+  return { display: run.mode === 'loss' ? checking : w1, canRetry: false };
+}
+
+function readHost(host: AuthHost): Snapshot | undefined {
+  try { return host.snapshot(); } catch { return undefined; }
+}
+
+function firstDisplay(host: AuthHost, snapshot: Snapshot | undefined, startup: StartupView, run: SignOutSnapshot | null): Presentation {
   try {
-    const snapshot = host.snapshot();
-    if (snapshot.state === 'attempt' && snapshot.attempt?.phase === 'held') return checking;
-    return snapshotDisplay(snapshot, () => host.canAdmit());
+    if (run) return runDisplay(run, snapshot, () => host.canAdmit());
+    if (snapshot && !(snapshot.state === 'attempt' && snapshot.attempt?.phase === 'held')) {
+      const display = snapshotDisplay(snapshot, () => host.canAdmit(), undefined, undefined, startup);
+      return { display, canRetry: canRetry(display, snapshot, startup) };
+    }
   } catch {
-    return checking;
+    // A fault in the first host sample leaves the guards closed.
+  }
+  return { display: checking, canRetry: false };
+}
+
+function cleanupOrigin(snapshot?: Snapshot): CleanupOrigin | undefined {
+  const outcome = snapshot?.outcome;
+  if (snapshot?.state === 'signedOut' && outcome?.obligation && outcome.result === 'incomplete' && outcome.request) {
+    return { kind: 'cleanup', id: outcome.id, seq: outcome.request.seq };
   }
 }
 
@@ -109,7 +177,6 @@ function sameOrigin(left: Origin, right: Origin): boolean {
     case 'owner': return right.kind === 'owner' && left.handle === right.handle;
     case 'attempt': return right.kind === 'attempt' && left.handle === right.handle && left.id === right.id;
     case 'cleanup': return right.kind === 'cleanup' && left.id === right.id && left.seq === right.seq;
-    case 'restart': return right.kind === 'restart';
   }
 }
 
@@ -129,21 +196,22 @@ function sheetFailure(error: unknown): Notice {
   }
 }
 
-function mountProvider(host: AuthHost, providers: ProviderHandlers, publish: (value: Value) => void) {
+function mountProvider(host: AuthHost, providers: ProviderHandlers, startup: StartupView, publish: (value: Value) => void) {
   const { clock } = host;
   let live = true;
   let scheduled = false;
+  let signingOut = false;
   let running: Invocation | undefined;
   let sheet: Invocation | undefined;
   let sheetNotice: { notice: Notice; outcomeSeq: number } | undefined;
   let shown: { handle: Handle; display: Display } | undefined;
   let terminationNotice: Handle | undefined;
   let owed: Handle | undefined;
-  let cleanup: { origin: Origin; seq: number; waiters: Waiter[]; timer?: unknown } | undefined;
+  let cleanup: { origin: CleanupOrigin; seq: number; waiters: Waiter[]; timer?: unknown } | undefined;
   let initialHeld: string | undefined;
   let latest: Snapshot | undefined;
   let latestHandle: Handle | null = null;
-  let lastFrame: { snapshot: Snapshot | undefined; handle: Handle | null; display: Display } | undefined;
+  let lastFrame: Frame | undefined;
   const attempted = new Set<string>();
   const ending = new Set<Handle>();
   const queue: Work[] = [];
@@ -154,6 +222,7 @@ function mountProvider(host: AuthHost, providers: ProviderHandlers, publish: (va
 
   function statusEnds(handle: Handle | null): boolean {
     if (!handle || !host.isOwner(handle) || host.sessionStatus(handle) !== 'unpersisted') return false;
+    if (signingOut || signOutRun.getSnapshot()) return true;
     if (!ending.has(handle)) {
       ending.add(handle);
       try {
@@ -207,12 +276,18 @@ function mountProvider(host: AuthHost, providers: ProviderHandlers, publish: (va
     }
   }
 
-  function writeFrame(snapshot = sample(), handle = sampleOwner()): void {
+  function writeFrame(snapshot?: Snapshot, handle?: Handle | null): void {
     if (!live) return;
+    snapshot ??= sample();
+    if (handle === undefined) handle = sampleOwner();
     let display = checking;
     if (snapshot) {
       const { outcome, attempt } = snapshot;
       if (sheetNotice && outcome && outcome.seq > sheetNotice.outcomeSeq) sheetNotice = undefined;
+      if (startup.consumedId !== outcome?.id) startup.consumedId = undefined;
+      if (outcome?.kind === 'startup' && (snapshot.state === 'attempt' || snapshot.state === 'signedIn')) {
+        startup.consumedId = outcome.id;
+      }
       if (sheet && snapshot.state === 'signedOut' && canAdmit()) {
         display = authenticating;
       } else if (running?.kind === 'derive' && running.explicit && ownerOf(running.origin) === handle
@@ -224,14 +299,22 @@ function mountProvider(host: AuthHost, providers: ProviderHandlers, publish: (va
         const displayForOwner = shown?.handle === handle ? shown?.display : undefined;
         const ownerDisplay = handle && terminationNotice === handle
           ? { ...(displayForOwner ?? checking), notice: 'offline' as const } : displayForOwner;
-        display = snapshotDisplay(snapshot, canAdmit, sheetNotice, ownerDisplay);
+        display = snapshotDisplay(snapshot, canAdmit, sheetNotice, ownerDisplay, startup);
       }
     }
+    const run = signOutRun.getSnapshot();
+    const presentation = run ? runDisplay(run, snapshot, canAdmit) : { display, canRetry: canRetry(display, snapshot, startup) };
+    const frame: Frame = { ...presentation, snapshot, handle, run };
     if (lastFrame?.snapshot === snapshot && lastFrame?.handle === handle
-      && lastFrame.display.state === display.state && lastFrame.display.notice === display.notice) return;
-    const frame = { snapshot, handle, display };
+      && lastFrame.run?.id === run?.id && lastFrame.run?.revision === run?.revision && lastFrame.run?.cycle === run?.cycle
+      && lastFrame.display.state === frame.display.state && lastFrame.display.notice === frame.display.notice
+      && lastFrame.display.signOutDisplay === frame.display.signOutDisplay && lastFrame.canRetry === frame.canRetry) return;
     lastFrame = frame;
-    publish({ ...display, canRetry: canRetry(display), signIn, retry: () => retry(frame), refresh });
+    publish({
+      ...frame.display, canRetry: frame.canRetry, signIn, signOut,
+      retry: () => run ? retryRun(run, snapshot, frame.canRetry) : retry(frame),
+      refresh,
+    });
   }
 
   function schedule(): void {
@@ -294,7 +377,6 @@ function mountProvider(host: AuthHost, providers: ProviderHandlers, publish: (va
       case 'attempt':
         return handle === origin.handle && snapshot.attempt?.id === origin.id
           && (snapshot.attempt.phase === 'provisioning' || snapshot.attempt.phase === 'held');
-      case 'restart': return snapshot.state === 'startFailed';
       case 'cleanup':
         return snapshot.state === 'signedOut' && snapshot.outcome?.id === origin.id
           && snapshot.outcome.request?.seq === origin.seq && snapshot.outcome.result === 'incomplete'
@@ -330,8 +412,7 @@ function mountProvider(host: AuthHost, providers: ProviderHandlers, publish: (va
 
     if (sheet?.sheet === 'open' && (snapshot?.state !== 'signedOut' || !canAdmit())) invalidate(sheet);
     const outcome = snapshot?.outcome;
-    if (cleanup && cleanup.origin.kind === 'cleanup'
-      && (snapshot?.state !== 'signedOut' || outcome?.id !== cleanup.origin.id
+    if (cleanup && (snapshot?.state !== 'signedOut' || outcome?.id !== cleanup.origin.id
         || (outcome.request?.seq === cleanup.seq && outcome.result !== 'pending'))) settleCleanup();
     statusAfterFault(handle);
     writeFrame(snapshot, handle);
@@ -402,6 +483,10 @@ function mountProvider(host: AuthHost, providers: ProviderHandlers, publish: (va
 
   function flush(): void {
     if (!live || running) return;
+    if (signOutRun.getSnapshot()) {
+      queue.splice(0).forEach(item => item.waiters.forEach(resolve => resolve()));
+      return;
+    }
     observe();
     for (let index = queue.length - 1; index >= 0; index -= 1) {
       if (!validOrigin(queue[index].origin)) queue.splice(index, 1)[0].waiters.forEach(resolve => resolve());
@@ -411,16 +496,34 @@ function mountProvider(host: AuthHost, providers: ProviderHandlers, publish: (va
     const [work] = queue.splice(termination < 0 ? 0 : termination, 1);
     if (work.kind === 'terminate' && work.origin.kind === 'owner') {
       void terminate(work, work.origin.handle).catch(noop);
-    } else if (work.origin.kind === 'restart' || work.origin.kind === 'cleanup') {
-      retryHost(work);
+    } else if (work.origin.kind === 'cleanup') {
+      const origin = work.origin;
+      requestCleanup(origin, work.waiters, () => host.retryCleanup(origin.id, origin.seq));
     } else {
       void derive(work, work.origin).catch(noop);
     }
   }
 
+  function signOut(sheetOwner: Handle): SignOutStart {
+    if (!live || signingOut || running || cleanup || lastFrame?.display.state !== 'ready_to_browse'
+      || signOutRun.getSnapshot()) return 'ignored';
+    signingOut = true;
+    try {
+      if (host.snapshot().state !== 'signedIn' || !host.isOwner(sheetOwner)
+        || host.sessionStatus(sheetOwner) === 'none') return 'ignored';
+      const result = signOutRun.start(sheetOwner);
+      if (result === 'started') queue.splice(0).forEach(item => item.waiters.forEach(resolve => resolve()));
+      return result;
+    } finally {
+      signingOut = false;
+    }
+  }
+
   function signIn(provider: ProviderName): Promise<void> {
-    if (!live || running || lastFrame?.display.state !== 'signed_out'
+    if (!live || signingOut || running || signOutRun.getSnapshot() || lastFrame?.display.state !== 'signed_out'
       || sample()?.state !== 'signedOut' || !canAdmit()) return idle();
+    const outcome = latest?.outcome;
+    if (outcome?.kind === 'startup') startup.consumedId = outcome.id;
     return new Promise(resolve => {
       const invocation: Invocation = { kind: 'signIn', sheet: 'open', waiters: [resolve] };
       running = invocation;
@@ -447,7 +550,7 @@ function mountProvider(host: AuthHost, providers: ProviderHandlers, publish: (va
       finish(invocation);
       return;
     }
-    if (!authoritative(invocation) || sample()?.state !== 'signedOut' || !canAdmit()) {
+    if (!authoritative(invocation) || signOutRun.getSnapshot() || sample()?.state !== 'signedOut' || !canAdmit()) {
       finishSheet(invocation);
       finish(invocation);
       return;
@@ -497,59 +600,85 @@ function mountProvider(host: AuthHost, providers: ProviderHandlers, publish: (va
   }
 
   function refresh(): Promise<void> {
-    if (!live) return idle();
+    if (!live || signOutRun.getSnapshot()) return idle();
     const snapshot = sample();
     const handle = sampleOwner();
     if (!handle || triggerBlocked(handle, snapshot, 'derive') || snapshot?.state !== 'signedIn') return idle();
     return new Promise(resolve => queueSilent({ kind: 'owner', handle }, [resolve]));
   }
 
-  function retry(frame: NonNullable<typeof lastFrame>): Promise<void> {
-    if (!live || cleanup || running?.explicit || running?.kind === 'restart'
+  function retryRun(run: SignOutSnapshot, snapshot: Snapshot | undefined, enabled: boolean): Promise<void> {
+    if (!live || !enabled) return idle();
+    if (run.mode !== 'loss' || run.phase !== 'cleanup') {
+      const { retry: retrySignOut } = signOutRun;
+      retrySignOut(run.id, run.cycle);
+      return idle();
+    }
+    const origin = cleanupOrigin(snapshot);
+    const current = signOutRun.getSnapshot();
+    if (!origin || cleanup || current?.id !== run.id || current.cycle !== run.cycle || current.phase !== 'cleanup'
+      || !validOrigin(origin)) return idle();
+    return new Promise(resolve => {
+      requestCleanup(origin, [resolve], () => signOutRun.lossRetryCleanup(origin.id, origin.seq));
+    });
+  }
+
+  function restart(id: string): Promise<void> {
+    const snapshot = sample();
+    if (snapshot?.state !== 'startFailed' || snapshot.outcome?.id !== id || startup.restartClaim?.id === id) return idle();
+    const claim = { id };
+    startup.restartClaim = claim;
+    startup.listeners.forEach(listener => listener());
+    const release = () => {
+      if (startup.restartClaim !== claim) return;
+      startup.restartClaim = undefined;
+      const current = readHost(host);
+      if (current?.state === 'startFailed' && current.outcome?.id === id) {
+        startup.listeners.forEach(listener => listener());
+      }
+    };
+
+    let request: ReturnType<AuthHost['restart']>;
+    try {
+      request = host.restart();
+    } catch {
+      statusAfterFault();
+    }
+    return Promise.resolve(request).then(noop, () => statusAfterFault()).then(() => {
+      release();
+      return new Promise<void>(resolve => { if (live) observe([resolve]); else resolve(); });
+    });
+  }
+
+  function retry(frame: Frame): Promise<void> {
+    if (!live || signOutRun.getSnapshot() || cleanup || running?.explicit
       || queue.some(item => item.explicit) || frame.display.state === 'checking'
       || frame.display.state === 'authenticating') return idle();
     const { snapshot, handle } = frame;
     if (handle && triggerBlocked(handle, sample(), 'derive')) return idle();
-    const outcome = snapshot?.outcome;
-    let origin: Origin;
-    if (snapshot?.state === 'startFailed') {
-      origin = { kind: 'restart' };
-    } else if (snapshot?.state === 'signedOut' && outcome?.obligation
-      && outcome.result === 'incomplete' && outcome.request) {
-      origin = { kind: 'cleanup', id: outcome.id, seq: outcome.request.seq };
-    } else if (snapshot?.attempt?.phase === 'held' && handle) {
+    if (snapshot?.state === 'startFailed') return snapshot.outcome ? restart(snapshot.outcome.id) : idle();
+    let origin: Origin | undefined = cleanupOrigin(snapshot);
+    if (!origin && snapshot?.attempt?.phase === 'held' && handle) {
       origin = { kind: 'attempt', handle, id: snapshot.attempt.id };
-    } else if (snapshot?.state === 'signedIn' && handle) {
+    } else if (!origin && snapshot?.state === 'signedIn' && handle) {
       origin = { kind: 'owner', handle };
-    } else {
-      return idle();
     }
-    const kind = origin.kind === 'owner' || origin.kind === 'attempt' ? 'derive' : 'retry';
-    return new Promise(resolve => enqueue({ kind, origin, explicit: true, waiters: [resolve] }));
+    if (!origin) return idle();
+    const target = origin;
+    const kind = target.kind === 'cleanup' ? 'retry' : 'derive';
+    return new Promise(resolve => enqueue({ kind, origin: target, explicit: true, waiters: [resolve] }));
   }
 
-  function retryHost(work: Work): void {
-    if (work.origin.kind === 'restart') {
-      const invocation: Invocation = { kind: 'restart', waiters: work.waiters };
-      running = invocation;
-      void Promise.resolve().then(() => authoritative(invocation) ? host.restart() : undefined).then(() => {
-        if (!authoritative(invocation)) return;
-        const waiters = invocation.waiters.splice(0);
-        finish(invocation, true);
-        observe(waiters);
-      }).catch(() => {
-        statusAfterFault();
-        finish(invocation);
-      });
-      return;
-    }
-    const origin = work.origin;
-    if (origin.kind !== 'cleanup') return;
+  function requestCleanup(
+    origin: CleanupOrigin,
+    waiters: Waiter[],
+    requestCleanupFromHost: () => ReturnType<AuthHost['retryCleanup']>,
+  ): void {
     try {
-      const request = host.retryCleanup(origin.id, origin.seq);
+      const request = requestCleanupFromHost();
       if (request) {
         void request.result.catch(noop);
-        cleanup = { origin, seq: request.seq, waiters: work.waiters };
+        cleanup = { origin, seq: request.seq, waiters };
         // Attachment and the deadline publication can both happen before the call returns.
         onSnapshot();
         if (cleanup) cleanup.timer = clock.setTimeout(settleCleanup, budget);
@@ -559,7 +688,7 @@ function mountProvider(host: AuthHost, providers: ProviderHandlers, publish: (va
       statusAfterFault();
       settleCleanup();
     }
-    work.waiters.forEach(resolve => resolve());
+    waiters.forEach(resolve => resolve());
     writeFrame();
   }
 
@@ -662,7 +791,7 @@ function mountProvider(host: AuthHost, providers: ProviderHandlers, publish: (va
         timeout();
         return;
       }
-      publishOwner(handle, { state: route, notice: null });
+      publishOwner(handle, { ...checking, state: route });
     }
 
     async function noSession(result: Exclude<Read, { kind: 'session' }>, postQuery: boolean): Promise<boolean> {
@@ -823,6 +952,11 @@ function mountProvider(host: AuthHost, providers: ProviderHandlers, publish: (va
   let unsubscribe = noop as () => void;
   let stopEvents = noop as () => void;
   try { unsubscribe = host.subscribe(onSnapshot); } catch { statusAfterFault(); }
+  const onStartupClaim = () => writeFrame();
+  // A run can publish a claim before starting the claimed operation. Sample
+  // after that synchronous transition has finished, alongside any host writes.
+  const unsubscribeRun = signOutRun.subscribe(() => { void Promise.resolve().then(() => writeFrame()).catch(noop); });
+  startup.listeners.add(onStartupClaim);
   try {
     stopEvents = host.onEvent(event => {
       try { onEvent(event); } catch { statusAfterFault(); }
@@ -831,27 +965,52 @@ function mountProvider(host: AuthHost, providers: ProviderHandlers, publish: (va
   try { host.start(); } catch { statusAfterFault(); }
   onSnapshot();
 
-  return () => {
-    live = false;
-    if (running) invalidate(running);
-    queue.splice(0).forEach(item => item.waiters.forEach(resolve => resolve()));
-    settleCleanup();
-    try { unsubscribe(); } catch { /* The mount is already invalidated. */ }
-    try { stopEvents(); } catch { /* The mount is already invalidated. */ }
+  return {
+    retryRun,
+    dispose() {
+      live = false;
+      if (running) invalidate(running);
+      queue.splice(0).forEach(item => item.waiters.forEach(resolve => resolve()));
+      settleCleanup();
+      try { unsubscribe(); } catch { /* The mount is already invalidated. */ }
+      unsubscribeRun();
+      startup.listeners.delete(onStartupClaim);
+      try { stopEvents(); } catch { /* The mount is already invalidated. */ }
+    },
   };
 }
 
 export function AuthProvider({ host = getHost(), providers, children }: Props) {
-  const revision = useMemo(() => {
-    const display = firstDisplay(host);
-    return { display: { ...display, canRetry: canRetry(display), signIn: idle, retry: idle, refresh: idle } };
-  }, [host, providers]);
+  const revision = useMemo(() => ({ host, providers, startup: startupView(host) }), [host, providers]);
+  const mounted = useRef<{ revision: typeof revision; controller: ReturnType<typeof mountProvider> }>(undefined);
   const [published, setPublished] = useState<{ revision: typeof revision; value: Value }>();
 
-  React.useLayoutEffect(() => mountProvider(host, providers, value => { setPublished({ revision, value }); }),
-    [host, providers, revision]);
+  React.useLayoutEffect(() => {
+    const controller = mountProvider(host, providers, revision.startup, value => {
+      setPublished({ revision, value });
+    });
+    mounted.current = { revision, controller };
+    return () => {
+      mounted.current = undefined;
+      controller.dispose();
+    };
+  }, [host, providers, revision]);
 
-  return <Context.Provider value={published?.revision === revision ? published.value : revision.display}>{children}</Context.Provider>;
+  const cached = published?.revision === revision ? published.value : undefined;
+  const run = signOutRun.getSnapshot();
+  if (!run && cached) return <Context.Provider value={cached}>{children}</Context.Provider>;
+
+  const snapshot = !run || (run.mode === 'loss' && run.phase === 'cleanup') ? readHost(host) : undefined;
+  const presentation = firstDisplay(host, snapshot, revision.startup, run);
+  const value: Value = {
+    ...presentation.display, canRetry: presentation.canRetry,
+    signIn: cached?.signIn ?? idle,
+    signOut: cached?.signOut ?? ignored,
+    refresh: cached?.refresh ?? idle,
+    retry: run ? () => mounted.current?.revision === revision
+      ? mounted.current.controller.retryRun(run, snapshot, presentation.canRetry) : idle() : idle,
+  };
+  return <Context.Provider value={value}>{children}</Context.Provider>;
 }
 
 export function useAuth() {

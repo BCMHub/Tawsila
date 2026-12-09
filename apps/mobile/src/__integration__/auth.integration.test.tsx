@@ -301,7 +301,7 @@ it('sign-in abandoned account read arriving after timeout changes no state or cr
 const localSdk = () => createClient(url, anonKey, {
   auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
 });
-const l4 = "You're signed out on this phone. We couldn't confirm this with Tawsila, but your session was removed here.";
+const l4 = "You’re signed out on this phone. We couldn’t confirm this with Tawsila, but your session was removed here.";
 
 async function verifyLogin(client: ReturnType<typeof localSdk>, fixtureEmail: string) {
   const link = await admin.auth.admin.generateLink({ type: 'magiclink', email: fixtureEmail });

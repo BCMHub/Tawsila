@@ -10,9 +10,9 @@ import { formatRideDate, formatRideTime } from '../rides/format';
 import { RideAvatar, RideButton, RideSymbol } from '../rides/RidePresentation';
 import { RideCard, RideChoice, RideSegments, RideText, rideStyles } from '../rides/RideScreen';
 import { RequestsError, type MySeriesResult, type RequestTab, type RequestView, type TripsResult } from './api';
-import { getAttemptSession } from './attemptSession';
+import { checkSeatOwner, getAttemptSession } from './attemptSession';
 import { CancelSheet } from './CancelSheet';
-import { listPendingAttempts } from './pendingAttempt';
+import { getPendingAttempt, listPendingAttempts } from './pendingAttempt';
 import { RequestButton, RideStatusPill, SectionCard } from './RequestUi';
 import { useRequestsApi } from './RequestsApiProvider';
 
@@ -175,7 +175,7 @@ function TripsList({ tab }: { tab: RequestTab }) {
   const upcoming = tab === 'upcoming';
   const [page, setPage] = useState<TripsResult>();
   const [series, setSeries] = useState<Series[]>([]);
-  const [attemptRideIds, setAttemptRideIds] = useState<string[]>([]);
+  const [attemptRows, setAttemptRows] = useState<{ id: string; resume: () => void }[]>([]);
   const [cancelSeries, setCancelSeries] = useState<Series>();
   const [refreshing, setRefreshing] = useState(true);
   const [pulling, setPulling] = useState(false);
@@ -195,13 +195,20 @@ function TripsList({ tab }: { tab: RequestTab }) {
     setPaging(false);
     setFailure(false);
     setPageFailure(false);
-    setAttemptRideIds([]);
+    setAttemptRows([]);
 
     const tripsRead = api.listMyTrips({ tab });
     const seriesRead = upcoming ? api.listMySeries() : Promise.resolve({ series: [] });
     const attemptsRead = upcoming ? getAttemptSession().then(session => {
       if (version === readVersion.current && session) {
-        setAttemptRideIds(listPendingAttempts(session.userId).map(attempt => attempt.rideId));
+        setAttemptRows(listPendingAttempts(session).map(({ rideId: id, clientRequestId }) => {
+          const { owner } = session;
+          return { id, resume: () => {
+            if (getPendingAttempt(session, id)?.clientRequestId !== clientRequestId) return;
+            if (checkSeatOwner(owner) !== 'ok') return;
+            router.push({ pathname: '/ride/[id]/request', params: { id, clientRequestId } });
+          } };
+        }));
       }
     }) : undefined;
     const [trips, weekdayRides] = await Promise.allSettled([tripsRead, seriesRead, attemptsRead]);
@@ -284,9 +291,9 @@ function TripsList({ tab }: { tab: RequestTab }) {
       onEndReachedThreshold={0.5}
       renderItem={({ item }) => <TripRow item={item} />}
       ListHeaderComponent={<View style={{ gap: spacing['space/16'] }}>
-        {attemptRideIds.map(id => <RideCard key={id}>
+        {attemptRows.map(({ id, resume }) => <RideCard key={id}>
           <RideButton label={copy.checking} icon="forward" variant="text"
-            onPress={() => router.push({ pathname: '/ride/[id]/request', params: { id } })} />
+            onPress={resume} />
         </RideCard>)}
         {next && <NextRide item={next} />}
         {series.length > 0 && <View style={styles.group}>
@@ -307,7 +314,7 @@ function TripsList({ tab }: { tab: RequestTab }) {
         {refreshing && !page && <LoadingState />}
         {!!items?.length && <RideText kind="title3" header>{copy.requestsAndRides}</RideText>}
       </View>}
-      ListEmptyComponent={!refreshing && !failure && !next && !series.length && !attemptRideIds.length
+      ListEmptyComponent={!refreshing && !failure && !next && !series.length && !attemptRows.length
         ? <RideText muted align="center">{strings.emptyTitle}</RideText> : undefined}
       ListFooterComponent={paging ? <LoadingState /> : pageFailure
         ? <RideButton label={copy.retry} onPress={() => void loadMore()} /> : undefined}

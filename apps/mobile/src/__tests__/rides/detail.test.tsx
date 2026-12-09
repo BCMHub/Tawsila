@@ -12,6 +12,21 @@ jest.mock('expo-router', () => ({
  useLocalSearchParams: () => ({ id: 'ride' }),
 }));
 
+const mockOwner = Object.freeze({});
+const mockSession = { userId: 'user-a', owner: mockOwner };
+let mockReaders: RequestsApi;
+jest.mock('../../features/requests/attemptSession', () => ({
+ getAttemptSession: async () => mockSession,
+ checkSeatOwner: () => 'ok',
+}));
+jest.mock('../../lib/supabase', () => ({
+ getHost: () => ({
+  ownerHandle: () => mockOwner,
+  dataClient: () => ({ rpc: async (_name: string, args: { p_ride_id: string }) => ({
+   data: await mockReaders.getMyRideStatus(args.p_ride_id), error: null,
+  }) }),
+ }),
+}));
 const ride: RideProjection = {
  ride_id: 'ride', state: 'available', from_name: 'Maadi', from_area: 'South', to_name: 'New Cairo',
  to_area: 'East', duration_minutes: 45, ride_date: '2026-11-22', departure_time: '07:30:00',
@@ -31,6 +46,7 @@ async function start(statusRide = ride) {
   })),
   canRequest: jest.fn(async () => 'ok'),
  } as unknown as RequestsApi;
+ mockReaders = requestsApi;
  return render(<RidesApiProvider api={ridesApi}>
   <RequestsApiProvider api={requestsApi}><ListRideRoute /></RequestsApiProvider>
  </RidesApiProvider>, { wrapper: WithSafeArea });

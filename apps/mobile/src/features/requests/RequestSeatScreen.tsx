@@ -1,29 +1,29 @@
 import { randomUUID } from 'expo-crypto';
-import { router, useFocusEffect } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Banner } from '../../components/Banner';
 import { LoadingState } from '../../components/States';
+import { getHost } from '../../lib/supabase';
 import { strings } from '../../strings';
 import { RideDetail } from '../rides/RideDetail';
 import { NotVerifiedRide } from '../rides/NotVerifiedRide';
 import { RideButton } from '../rides/RidePresentation';
 import { RideCard, RideText } from '../rides/RideScreen';
-import { RequestsError, type MyRideStatus, type RequestsErrorCode, type RequestState } from './api';
-import { getAttemptSession } from './attemptSession';
+import { adaptRequestsClient, createRequestsApi, RequestsError, type MyRideStatus, type RequestsErrorCode, type RequestState } from './api';
+import { checkSeatOwner, getAttemptSession } from './attemptSession';
 import {
   getPendingAttempt, reconcilePendingAttempt, savePendingAttempt, sendPendingAttempt,
   type PendingAttemptInput,
 } from './pendingAttempt';
 import { driverFirstName, RequestSeatForm, RequestSeatLayout, RequestTripSummary, type RequestDraft } from './RequestSeatForm';
 import { CtaBar, RequestButton } from './RequestUi';
-import { useRequestsApi } from './RequestsApiProvider';
 
 const copy = strings.requests;
 const emptyDraft: RequestDraft = { seats: 1, pickupText: '', message: '', editingPickup: false };
 type Gate = 'phone_unverified' | 'profile_incomplete';
 
 type State =
-  | { kind: 'loading' | 'redirecting' | 'phone_unverified' | 'not_found' }
+  | { kind: 'loading' | 'redirecting' | 'phone_unverified' | 'not_found' | 'ended' }
   | { kind: 'error'; message?: string }
   | { kind: 'status'; status: MyRideStatus; refusal?: RequestsErrorCode }
   | { kind: 'locked'; attempt: PendingAttemptInput; status?: MyRideStatus; draft: RequestDraft;
@@ -32,25 +32,17 @@ type State =
 type Action = { kind: 'refresh' } | { kind: 'retry'; locked: Extract<State, { kind: 'locked' }> } |
   { kind: 'submit'; draft: RequestDraft; status: MyRideStatus };
 
-function backToBoard() {
-  if (router.canGoBack()) router.back();
-  else router.replace('/');
-}
-
-function openBoard() {
-  router.push('/');
-}
-
 function isOpenRequest(state: RequestState) {
   return state === 'pending' || state === 'accepted';
 }
 
 export function RequestSeatScreen({ rideId }: { rideId: string }) {
-  return <RequestSeat key={rideId} rideId={rideId} />;
+  const { clientRequestId } = useLocalSearchParams<{ clientRequestId?: string }>();
+  return <RequestSeat key={JSON.stringify([rideId, clientRequestId])} rideId={rideId} clientRequestId={clientRequestId} />;
 }
 
-function RequestSeat({ rideId }: { rideId: string }) {
-  const api = useRequestsApi();
+function RequestSeat({ rideId, clientRequestId }: { rideId: string; clientRequestId?: string }) {
+  const [owner] = useState(() => getHost().ownerHandle());
   const [state, setState] = useState<State>({ kind: 'loading' });
   const [draft, setDraft] = useState(emptyDraft);
   const [busy, setBusy] = useState(false);
@@ -58,21 +50,38 @@ function RequestSeat({ rideId }: { rideId: string }) {
   const mounted = useRef(false);
   const running = useRef(false);
   const formUser = useRef<string | null>(null);
+  const resumeRequestId = useRef(clientRequestId);
 
   const run = useCallback(async (action: Action, fromPull = false) => {
+    function usable(discarded = false) {
+      const status = checkSeatOwner(owner);
+      if (!mounted.current) return false;
+      if (status === 'ended' || (discarded && status !== 'ok')) {
+        setDraft(emptyDraft);
+        setState({ kind: 'ended' });
+      }
+      return status === 'ok';
+    }
+
     if (running.current || !mounted.current) return;
+    if (!usable()) {
+      if (!owner && action.kind !== 'retry') setState({ kind: 'error', message: copy.errors.not_authenticated });
+      return;
+    }
     running.current = true;
     if (fromPull) setPulling(true);
 
     function navigateToRequest(id: string, replace: boolean) {
-      setState({ kind: 'redirecting' });
       const href = { pathname: '/request/[id]', params: { id } } as const;
+      if (!usable()) return;
+      setState({ kind: 'redirecting' });
       if (replace) router.replace(href);
       else router.push(href);
     }
 
     function showGate(code: Gate) {
       if (code === 'profile_incomplete') {
+        if (!usable()) return;
         setState({ kind: 'redirecting' });
         router.replace('/(onboarding)');
       } else {
@@ -81,8 +90,9 @@ function RequestSeat({ rideId }: { rideId: string }) {
     }
 
     async function readStatus(refusal?: RequestsErrorCode) {
-      const status = await api.getMyRideStatus(rideId);
-      if (!mounted.current) return;
+      if (!usable()) return;
+      const status = await createRequestsApi(adaptRequestsClient(getHost().dataClient(owner))).getMyRideStatus(rideId);
+      if (!usable()) return;
       switch (status.can_request) {
         case 'profile_incomplete':
         case 'phone_unverified':
@@ -105,8 +115,8 @@ function RequestSeat({ rideId }: { rideId: string }) {
     }
 
     try {
-      const session = await getAttemptSession();
-      if (!mounted.current) return;
+      const session = await getAttemptSession(owner);
+      if (!usable(!session)) return;
       setBusy(true);
       if (!session) {
         if (action.kind !== 'retry') setState({ kind: 'error', message: copy.errors.not_authenticated });
@@ -118,7 +128,9 @@ function RequestSeat({ rideId }: { rideId: string }) {
         setState({ kind: 'loading' });
         formUser.current = session.userId;
       }
-      let attempt = getPendingAttempt(session.userId, rideId);
+      let attempt = getPendingAttempt(session, rideId);
+      const expected = action.kind === 'retry' ? action.locked.attempt.clientRequestId : resumeRequestId.current;
+      if (expected && attempt?.clientRequestId !== expected) return;
       if (!attempt && sameUser && action.kind === 'submit') {
         const input = {
           rideId,
@@ -155,9 +167,17 @@ function RequestSeat({ rideId }: { rideId: string }) {
       locked.status ??= prior?.status;
       setState(locked);
 
-      async function lookup(gate?: Gate) {
-        const result = await reconcilePendingAttempt(rideId, session!);
-        if (!mounted.current) return false;
+      const replaced = () => {
+        const current = getPendingAttempt(session, rideId);
+        return current !== null && current.clientRequestId !== locked.attempt.clientRequestId;
+      };
+
+      const lookup = async (gate?: Gate) => {
+        if (!usable() || getPendingAttempt(session, rideId)?.clientRequestId !== locked.attempt.clientRequestId) {
+          return false;
+        }
+        const result = await reconcilePendingAttempt(rideId, session);
+        if (!usable(result.kind === 'discarded') || replaced()) return false;
         if (result.kind === 'found') {
           if (gate === 'profile_incomplete') showGate(gate);
           else navigateToRequest(result.request.request_id, isOpenRequest(result.request.state));
@@ -171,17 +191,19 @@ function RequestSeat({ rideId }: { rideId: string }) {
           setState({ kind: 'error', message: copy.errors.not_authenticated });
         }
         return false;
-      }
+      };
 
       const sendingNew = action.kind === 'submit' && sameUser && locked.status !== undefined;
       if (!sendingNew && prior?.retry !== 'send' && !await lookup(prior?.gate)) return;
+      if (!usable() || getPendingAttempt(session, rideId)?.clientRequestId !== locked.attempt.clientRequestId) return;
       const result = await sendPendingAttempt(rideId, session);
-      if (!mounted.current) return;
+      if (!usable(result.kind === 'discarded') || replaced()) return;
       switch (result.kind) {
         case 'created':
           navigateToRequest(result.requestId, isOpenRequest(result.state));
           break;
         case 'refused':
+          resumeRequestId.current = undefined;
           await readStatus(result.code);
           break;
         case 'gate':
@@ -195,7 +217,7 @@ function RequestSeat({ rideId }: { rideId: string }) {
           setState({ kind: 'error', message: copy.errors.not_authenticated });
       }
     } catch (error) {
-      if (!mounted.current) return;
+      if (!usable()) return;
       if (error instanceof RequestsError && error.code === 'profile_incomplete') showGate(error.code);
       else if (error instanceof RequestsError && error.code === 'ride_not_found') setState({ kind: 'not_found' });
       else setState({ kind: 'error' });
@@ -206,7 +228,7 @@ function RequestSeat({ rideId }: { rideId: string }) {
         setPulling(false);
       }
     }
-  }, [api, rideId]);
+  }, [owner, rideId]);
 
   const refresh = useCallback(() => { void run({ kind: 'refresh' }); }, [run]);
   useEffect(() => {
@@ -221,6 +243,17 @@ function RequestSeat({ rideId }: { rideId: string }) {
     };
   }, [refresh]);
   useFocusEffect(refresh);
+
+  function backToBoard() {
+    if (checkSeatOwner(owner) !== 'ok') return;
+    if (router.canGoBack()) router.back();
+    else router.replace('/');
+  }
+
+  function openBoard() {
+    if (checkSeatOwner(owner) !== 'ok') return;
+    router.push('/');
+  }
 
   if (state.kind === 'phone_unverified') return <NotVerifiedRide purpose="request" onBack={backToBoard} />;
   if (state.kind === 'not_found') return <RideDetail onBack={backToBoard} onShare={() => {}} />;
@@ -243,6 +276,7 @@ function RequestSeat({ rideId }: { rideId: string }) {
       <RequestButton label={copy.send} disabled={!ready || busy} busy={state.kind === 'locked' && busy} onPress={send} />
     </CtaBar>}>
     {(state.kind === 'loading' || state.kind === 'redirecting') && <LoadingState />}
+    {state.kind === 'ended' && <RideCard><RideText>{copy.errors.not_authenticated}</RideText></RideCard>}
     {state.kind === 'error' && <RideCard>
       <RideText>{state.message ?? copy.statusError}</RideText>
       <RideButton label={copy.retry} onPress={refresh} disabled={busy} />

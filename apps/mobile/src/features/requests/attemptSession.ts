@@ -1,31 +1,35 @@
-import { getHost } from '../../lib/supabase';
+import { getHost, type AuthHost } from '../../lib/supabase';
 import type { AttemptSession } from './pendingAttempt';
 
+type Owner = ReturnType<AuthHost['ownerHandle']>;
 const noop = () => undefined;
 
-export async function getAttemptSession(): Promise<AttemptSession | null> {
+export function checkSeatOwner(owner: Owner): 'ok' | 'ended' | 'stale' {
+  if (!owner) return 'stale';
+  const host = getHost();
+  if (host.snapshot().state !== 'signedIn' || !host.isOwner(owner)) return 'stale';
+  const status = host.sessionStatus(owner);
+  if (status === 'unpersisted') {
+    void host.endSession(owner).catch(noop);
+    return 'ended';
+  }
+  return status === 'ok' ? 'ok' : 'stale';
+}
+
+export async function getAttemptSession(expectedOwner?: Owner): Promise<AttemptSession | null> {
   try {
     const host = getHost();
-    if (host.snapshot().state !== 'signedIn') return null;
-    const owner = host.ownerHandle();
-    if (owner === null) return null;
+    const owner = expectedOwner === undefined ? host.ownerHandle() : expectedOwner;
+    if (!owner || checkSeatOwner(owner) !== 'ok') return null;
 
-    const hasHealthyOwner = () => {
-      if (!host.isOwner(owner)) return false;
-      const status = host.sessionStatus(owner);
-      if (status === 'unpersisted') void host.endSession(owner).catch(noop);
-      return status === 'ok';
-    };
-
-    if (!hasHealthyOwner()) return null;
     let healthy: boolean;
     let session: Awaited<ReturnType<typeof host.sessionOf>>;
     try {
       session = await host.sessionOf(owner);
     } finally {
-      healthy = hasHealthyOwner();
+      healthy = checkSeatOwner(owner) === 'ok';
     }
-    return healthy && session ? { userId: session.userId, accessToken: session.accessToken } : null;
+    return healthy && session ? { userId: session.userId, owner } : null;
   } catch {
     return null;
   }

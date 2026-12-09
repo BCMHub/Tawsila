@@ -163,7 +163,7 @@ describe('callSites', () => {
       await waitFor(() => expect(screen.getByText('(tabs)')).toBeOnTheScreen());
       expect(host.snapshot().state).toBe('signedIn');
       expect(mockNative.log.some(op => op.op === 'get' && op.key === productionKey)).toBe(true);
-      expect(await getAttemptSession()).toEqual({ userId: 'u1', accessToken: 'at-1' });
+      expect(await getAttemptSession()).toEqual({ userId: 'u1', owner: currentOwner(host) });
       expect(transport).toHaveBeenCalledWith(
         expect.stringMatching(/\/rest\/v1\/accounts\?/),
         expect.objectContaining({ method: 'GET', redirect: 'error' }),
@@ -297,7 +297,7 @@ describe('callSites', () => {
           return settled.promise;
         },
       });
-      expect(await getAttemptSession()).toEqual({ userId: 'u1', accessToken: 'at-1' });
+      expect(await getAttemptSession()).toEqual({ userId: 'u1', owner });
       if (disposition === 'failedEntry') {
         await failSave(f);
         expect(await getAttemptSession()).toBeNull();
@@ -431,7 +431,7 @@ describe('callSites', () => {
     await root.unmount();
 
     const onLoss = jest.fn((old: Owner) => ({
-      old, owner: host.ownerHandle(), pending: getPendingAttempt('u1', pending.rideId),
+      old, owner: host.ownerHandle(), pending: getPendingAttempt({ userId: 'u1', owner: old }, pending.rideId),
     }));
     cleanups.push(host.onOwnershipLost(onLoss));
     for (const reason of ['ordinary', 'unpersisted', 'switch'] as const) {
@@ -439,7 +439,7 @@ describe('callSites', () => {
       const session = await getAttemptSession();
       expect(session?.userId).toBe('u1');
       savePendingAttempt(pending, session!);
-      expect(getPendingAttempt('u1', pending.rideId)).not.toBeNull();
+      expect(getPendingAttempt(session!, pending.rideId)).not.toBeNull();
       onLoss.mockClear();
       const events: AuthChangeEvent[] = [];
 
@@ -470,7 +470,7 @@ describe('callSites', () => {
       }
       await commitAttempt(host, reason === 'switch' ? 'u2' : 'u1');
     }
-    expect(getPendingAttempt('u1', pending.rideId)).toBeNull();
-    expect(await getAttemptSession()).toEqual({ userId: 'u2', accessToken: 'at-next' });
+    expect(getPendingAttempt({ userId: 'u1', owner: currentOwner(host) }, pending.rideId)).toBeNull();
+    expect(await getAttemptSession()).toEqual({ userId: 'u2', owner: currentOwner(host) });
   });
 });

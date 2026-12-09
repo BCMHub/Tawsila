@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Banner } from '../../components/Banner';
 import { Icon } from '../../components/Icon';
 import { LoadingState } from '../../components/States';
+import { getHost, type AuthHost } from '../../lib/supabase';
 import { strings } from '../../strings';
 import { radius, spacing, useTheme } from '../../theme';
 import type { RideProjection } from '../rides/api';
@@ -15,6 +16,7 @@ import { RideAvatar, RideButton, RideDivider, RideNotice, RideSymbol, RouteTimel
 import { RideCard, RideText, rideStyles } from '../rides/RideScreen';
 import { useRidesApi } from '../rides/RidesApiProvider';
 import { RequestsError, type OwnerRequestView, type RequestDecision, type RequestView } from './api';
+import { checkSeatOwner } from './attemptSession';
 import { CancelSheet } from './CancelSheet';
 import {
   CtaBar, DestructiveButton, InlineRequestNav, NumberedStep, PhoneVerifiedPill, PinBox, PlainButton, RequestButton, SectionCard,
@@ -25,7 +27,8 @@ const copy = strings.requests;
 const rides = strings.rides;
 type Detail = RequestView | OwnerRequestView;
 type Action = 'refresh' | 'withdraw' | RequestDecision;
-type Suggestions = { day: string | null; rides: RideProjection[] };
+type SeatOwner = ReturnType<AuthHost['ownerHandle']>;
+type Suggestions = { day: string | null; rides: RideProjection[]; owner: SeatOwner };
 
 function firstName(display: string) {
   return display.replace(/\s+\p{L}\.$/u, '');
@@ -114,10 +117,11 @@ function RequestDetail({ requestId }: { requestId: string }) {
       const day = view.ride_date >= first && view.ride_date <= last ? view.ride_date : null;
       void (async () => {
         try {
+          const owner = getHost().ownerHandle();
           const options = await rideApi.listRides({ routeId: view.ride.route_id, direction: view.ride.direction, day });
           if (mounted.current && suggestionRead.current === read) {
             const alternatives = options.filter(ride => ride.ride_id !== view.ride_id);
-            if (alternatives.length) setSuggestions({ day, rides: alternatives });
+            if (alternatives.length) setSuggestions({ day, rides: alternatives, owner });
           }
         } catch {
           // The closed request and Board link remain available if the route cannot be listed.
@@ -228,7 +232,7 @@ function RequestDetail({ requestId }: { requestId: string }) {
         <RiderDetail request={rider} />
         {isClosed(rider) && suggestions && <View style={styles.section}>
           <RideText kind="title3" header>{suggestions.day ? copy.otherRidesOn(formatRideDate(suggestions.day)) : copy.otherRides}</RideText>
-          {suggestions.rides.map(ride => <RideSuggestion key={ride.ride_id} ride={ride} />)}
+          {suggestions.rides.map(ride => <RideSuggestion key={ride.ride_id} ride={ride} owner={suggestions.owner} />)}
         </View>}
       </>}
     </RequestDetailLayout>
@@ -396,7 +400,7 @@ function destinationCaption(ride: RideProjection) {
   return [ride.to_area, rides.aboutMinutes(ride.duration_minutes)].filter(Boolean).join(' · ');
 }
 
-function RideSuggestion({ ride }: { ride: RideProjection }) {
+function RideSuggestion({ ride, owner }: { ride: RideProjection; owner: SeatOwner }) {
   const time = formatRideTime(ride.departure_time);
   const summary = [formatRideDate(ride.ride_date), time, rides.seatCount(ride.seats_left)].join(' · ');
   const pickup = [rides.leavesAtTime(time), ride.pickup_note].filter(Boolean).join(' · ');
@@ -419,7 +423,10 @@ function RideSuggestion({ ride }: { ride: RideProjection }) {
       </View>
       <RouteTimeline from={{ name: ride.from_name, caption: pickup }} to={{ name: ride.to_name, caption: destination }} />
     </Pressable>
-    <RequestButton small label={rides.requestSeat} onPress={() => router.push({ pathname: '/ride/[id]/request', params })} />
+    <RequestButton small label={rides.requestSeat} onPress={() => {
+      if (checkSeatOwner(owner) !== 'ok') return;
+      router.push({ pathname: '/ride/[id]/request', params });
+    }} />
   </SectionCard>;
 }
 

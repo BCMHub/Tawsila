@@ -1,4 +1,4 @@
-import { beforeAll, expect, it } from '@jest/globals';
+import { beforeAll, expect, it, jest } from '@jest/globals';
 import { createClient } from '@supabase/supabase-js';
 import { Buffer } from 'node:buffer';
 import { createHmac, randomBytes, randomUUID } from 'node:crypto';
@@ -314,3 +314,161 @@ it('cleans up after an injected failure immediately after acceptance', async () 
     throw injectedFailure;
   })).rejects.toBe(injectedFailure);
 });
+
+it('IT-5 refuses a held dispatch after sign-out and recovers the dispatched request in Trips', () =>
+  withWeekdayRide(async ({ owner: driver, rider, rideId }) => {
+    const account = await rider();
+    verifyFixturePhone(account.id);
+    // completeProfile in createUser sets profile_completed_at and creates the profile.
+    const { cancellable_days: days } = await driver.requests.listRideRequests(rideId);
+    const otherDay = days.find(day => day.ride_id !== rideId);
+    if (!otherDay) throw Error('IT-5 requires a second open ride day');
+    const dispatched = seatInput(rideId);
+    const waiting = seatInput(otherDay.ride_id);
+    const network = globalThis.fetch;
+    const rawStore = new Map<string, string>();
+    let markerValue = 'verified-v1';
+
+    const withRuntime = (
+      run: (runtime: {
+        host: ReturnType<typeof import('../lib/supabase').getHost>;
+        store: typeof import('../features/requests/pendingAttempt');
+        getAttemptSession: typeof import('../features/requests/attemptSession').getAttemptSession;
+        requests: typeof import('../features/requests/api');
+      }) => Promise<void>,
+      transport: typeof fetch = network,
+    ) => jest.isolateModulesAsync(async () => {
+      /* eslint-disable @typescript-eslint/no-require-imports -- Modules must be loaded in this runtime. */
+      const React = require('react') as typeof import('react');
+      const ui = require('@testing-library/react-native/pure') as typeof import('@testing-library/react-native/pure');
+      const { createAppStateSource } = require('../__tests__/auth/host/host2Harness') as typeof import('../__tests__/auth/host/host2Harness');
+      const { createClient: createRuntimeClient } = require('@supabase/supabase-js') as typeof import('@supabase/supabase-js');
+      const oldUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
+      const oldKey = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+      const appState = createAppStateSource('background');
+      const fetchSpy = jest.spyOn(globalThis, 'fetch').mockImplementation(transport);
+      process.env.EXPO_PUBLIC_SUPABASE_URL = url;
+      process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY = anonKey;
+      jest.doMock('expo-secure-store', () => ({
+        getItemAsync: async (key: string) => rawStore.get(key) ?? null,
+        setItemAsync: async (key: string, value: string) => { rawStore.set(key, value); },
+        deleteItemAsync: async (key: string) => { rawStore.delete(key); },
+      }));
+      jest.doMock('expo-file-system', () => ({
+        Paths: { document: 'integration-document' },
+        File: class {
+          get exists() { return true; }
+          async text() { return markerValue; }
+          write(value: string) { markerValue = value; }
+        },
+      }));
+      jest.doMock('react-native', () => Object.defineProperties({}, {
+        ...Object.getOwnPropertyDescriptors(jest.requireActual('react-native')),
+        AppState: { enumerable: true, value: appState },
+      }));
+      let host: ReturnType<typeof import('../lib/supabase').getHost> | undefined;
+      const login = createRuntimeClient(url, anonKey, { ...options, global: { fetch: network } });
+      try {
+        const { secureStorage } = require('../features/auth/secureStorage') as typeof import('../features/auth/secureStorage');
+        const { getHost } = require('../lib/supabase') as typeof import('../lib/supabase');
+        const { AuthProvider, useAuth } = require('../features/auth/AuthProvider') as typeof import('../features/auth/AuthProvider');
+        const store = require('../features/requests/pendingAttempt') as typeof import('../features/requests/pendingAttempt');
+        const { getAttemptSession } = require('../features/requests/attemptSession') as typeof import('../features/requests/attemptSession');
+        const requests = require('../features/requests/api') as typeof import('../features/requests/api');
+        /* eslint-enable @typescript-eslint/no-require-imports */
+        const { data: { user }, error: userError } = await admin.auth.admin.getUserById(account.id);
+        check(userError);
+        if (!user?.email) throw Error('IT-5 rider fixture has no email');
+        const link = await admin.auth.admin.generateLink({ type: 'magiclink', email: user.email });
+        check(link.error);
+        const signedIn = await login.auth.verifyOtp({ type: 'magiclink', token_hash: link.data.properties!.hashed_token });
+        check(signedIn.error);
+        if (!signedIn.data.session) throw Error('IT-5 fresh sign-in did not establish a session');
+        const storageKey = `sb-${new URL(url).hostname.split('.')[0]}-auth-token`;
+        await secureStorage.setItem(storageKey, JSON.stringify(signedIn.data.session));
+
+        const currentHost = getHost();
+        host = currentHost;
+        let state: ReturnType<typeof useAuth>['state'] | undefined;
+        function Probe() {
+          state = useAuth().state;
+          return null;
+        }
+        const unusedProvider = async () => { throw Error('Unexpected interactive provider login'); };
+        await ui.render(React.createElement(
+          AuthProvider, { providers: { google: unusedProvider } }, React.createElement(Probe),
+        ));
+        await ui.waitFor(() => expect(state).toBe('ready_to_browse'));
+        await run({ host: currentHost, store, getAttemptSession, requests });
+      } finally {
+        try {
+          await ui.cleanup();
+        } finally {
+          host?.dispose();
+          login.auth.stopAutoRefresh();
+          fetchSpy.mockRestore();
+          jest.dontMock('expo-secure-store');
+          jest.dontMock('expo-file-system');
+          jest.dontMock('react-native');
+          if (oldUrl === undefined) delete process.env.EXPO_PUBLIC_SUPABASE_URL;
+          else process.env.EXPO_PUBLIC_SUPABASE_URL = oldUrl;
+          if (oldKey === undefined) delete process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+          else process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY = oldKey;
+        }
+      }
+    });
+
+    const committed = Promise.withResolvers<void>();
+    const releaseResponse = Promise.withResolvers<void>();
+    const waitingTransportCalls: string[] = [];
+    const transport: typeof fetch = async (input, init) => {
+      if (new URL(String(input)).pathname !== '/rest/v1/rpc/request_seat') return network(input, init);
+      const payload = JSON.parse(String(init?.body)) as { p_client_request_id?: string };
+      if (payload.p_client_request_id === waiting.clientRequestId) {
+        waitingTransportCalls.push('request_seat');
+        return network(input, init);
+      }
+      const response = await network(input, init);
+      committed.resolve();
+      await releaseResponse.promise;
+      return response;
+    };
+
+    await withRuntime(async ({ host, store, getAttemptSession }) => {
+      const owner = host.ownerHandle();
+      const fields = await getAttemptSession();
+      if (!owner || !fields) throw Error('IT-5 expected a committed seat owner in A');
+      // Supply the handle explicitly so the same fixture can drive the baseline session shape.
+      const session = { ...fields, owner };
+      store.savePendingAttempt(dispatched, session);
+      const first = store.sendPendingAttempt(rideId, session);
+      try {
+        const beforeTap = await Promise.race([committed.promise.then(() => 'committed'), first.then(() => 'settled')]);
+        expect(beforeTap).toBe('committed');
+        store.savePendingAttempt(waiting, session);
+        // The SDK dispatch continues on a later turn. Accept sign-out before yielding.
+        const second = store.sendPendingAttempt(waiting.rideId, session);
+        const ticket = host.beginSignOut({ id: 'IT-5', kind: 'signout', phase: 'requested' });
+        if (!ticket) throw Error('IT-5 sign-out was refused');
+        const result = await second;
+        expect(waitingTransportCalls).toEqual([]);
+        expect(result).toEqual({ kind: 'discarded' });
+        expect((await ticket.client.signOut({ scope: 'local' })).error).toBeNull();
+        await expect(host.finishSignOut(ticket).result).resolves.toBe('clean');
+      } finally {
+        releaseResponse.resolve();
+        await first;
+      }
+    }, transport);
+
+    await withRuntime(async ({ host, requests }) => {
+      const owner = host.ownerHandle();
+      if (!owner) throw Error('IT-5 expected a committed seat owner in B');
+      const trips = requests.createRequestsApi(requests.adaptRequestsClient(host.dataClient(owner)));
+      const { items } = await trips.listMyTrips({ tab: 'upcoming' });
+      expect(items).toContainEqual(expect.objectContaining({
+        type: 'trip',
+        request: expect.objectContaining({ ride_id: rideId, client_request_id: dispatched.clientRequestId }),
+      }));
+    });
+  }));

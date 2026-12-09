@@ -1,4 +1,8 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- Load router and fixtures in the harness isolate. */
+
 import { expect, jest, test } from '@jest/globals';
+import { resolve } from 'node:path';
+import ts from 'typescript';
 import {
   createSignOutFixtures, signOutBaseUrl, signOutSessionKey, signOutUserId, withSignOutRuntimes,
 } from './signOutHarness';
@@ -35,8 +39,12 @@ test('H1_destroyedRuntimeIsInertAndNextRuntimeReadsDurableState', async () => {
       expect(runtime.observations.listeners).toContainEqual(expect.objectContaining({ source: 'appState', action: 'add' }));
 
       runtime.pendingRide.storePendingSharedRide(pendingRide);
-      runtime.pendingSeat.savePendingAttempt(pendingSeat, { userId: signOutUserId, accessToken: 'at-1' });
-      expect(runtime.pendingSeat.listPendingAttempts(signOutUserId)).toHaveLength(1);
+      const { getAttemptSession } = require('../../features/requests/attemptSession') as
+        typeof import('../../features/requests/attemptSession');
+      const session = await getAttemptSession(owner);
+      if (!session) throw Error('Fixture session was lost');
+      runtime.pendingSeat.savePendingAttempt(pendingSeat, session);
+      expect(runtime.pendingSeat.listPendingAttempts(session)).toHaveLength(1);
 
       const markerRead = runtime.markerFile.hold('text');
       const work = runtime.marker.readAfterWrites().then(async () => {
@@ -85,7 +93,6 @@ test('H1_destroyedRuntimeIsInertAndNextRuntimeReadsDurableState', async () => {
       expect(runtime.React).not.toBe(firstReact);
       expect(runtime.host).not.toBe(firstHost);
       expect(runtime.pendingRide.takePendingSharedRide()).toBeNull();
-      expect(runtime.pendingSeat.listPendingAttempts(signOutUserId)).toEqual([]);
       expect(fixtures.rawStore.get(signOutSessionKey)).toBe(storedSession);
       expect(await runtime.marker.readAfterWrites()).toBe('verified-v1');
       expect(await runtime.secureStorage.getItem(signOutSessionKey)).toContain(signOutUserId);
@@ -93,6 +100,495 @@ test('H1_destroyedRuntimeIsInertAndNextRuntimeReadsDurableState', async () => {
       await runtime.mount();
       await runtime.ui.waitFor(() => expect(runtime.auth?.state).toBe('ready_to_browse'));
       expect(runtime.host.ownerHandle()).not.toBeNull();
+      const { getAttemptSession } = require('../../features/requests/attemptSession') as
+        typeof import('../../features/requests/attemptSession');
+      const session = await getAttemptSession(runtime.host.ownerHandle());
+      if (!session) throw Error('Fixture session was lost');
+      expect(runtime.pendingSeat.listPendingAttempts(session)).toEqual([]);
     },
   });
 });
+
+const requestsDirectory = resolve(__dirname, '../../features/requests');
+const pendingAttemptFile = resolve(requestsDirectory, 'pendingAttempt.ts');
+const attemptSessionFile = resolve(requestsDirectory, 'attemptSession.ts');
+
+function seatSourceProgram(fileName: string, fixture?: string) {
+  const options: ts.CompilerOptions = { noResolve: true, noLib: true, types: [] };
+  const host = ts.createCompilerHost(options);
+  const getSourceFile = host.getSourceFile.bind(host);
+  host.getSourceFile = (name, target, ...args) => name === fileName && fixture !== undefined
+    ? ts.createSourceFile(name, fixture, target, true)
+    : getSourceFile(name, target, ...args);
+  const program = ts.createProgram([fileName], options, host);
+  const source = program.getSourceFile(fileName);
+  if (!source) throw Error(`Missing scan input ${fileName}`);
+  return { source, checker: program.getTypeChecker() };
+}
+
+function forbiddenImports(source: ts.SourceFile, module: string, exported: string): string[] {
+  return source.statements.flatMap(statement => {
+    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier) ||
+        statement.moduleSpecifier.text !== module) return [];
+    const bindings = statement.importClause?.namedBindings;
+    if (!bindings) return [];
+    if (ts.isNamespaceImport(bindings)) return [bindings.name.text];
+    // propertyName is the export name even when name is a local alias.
+    return bindings.elements
+      .filter(item => (item.propertyName ?? item.name).text === exported)
+      .map(item => item.name.text);
+  });
+}
+
+function seatMakerArguments(source: ts.SourceFile, checker: ts.TypeChecker) {
+  return source.statements.flatMap(statement => {
+    if (!ts.isFunctionDeclaration(statement) || !statement.body) return [];
+    const maker = statement.parameters.find(parameter => parameter.name.getText(source) === 'makeClient');
+    if (!maker) return [];
+    const makerBinding = checker.getSymbolAtLocation(maker.name);
+    const functionName = statement.name?.text;
+    const calls: { functionName: string | undefined; arguments: string[]; usesAttemptOwner: boolean }[] = [];
+    function visit(node: ts.Node) {
+      if (ts.isCallExpression(node) && checker.getSymbolAtLocation(node.expression) === makerBinding) {
+        const [argument] = node.arguments;
+        const binding = argument && ts.isPropertyAccessExpression(argument)
+          ? checker.getSymbolAtLocation(argument.expression)?.valueDeclaration
+          : undefined;
+        const usesAttemptOwner = argument !== undefined && ts.isPropertyAccessExpression(argument) &&
+          argument.name.text === 'owner' && binding !== undefined && ts.isBindingElement(binding) &&
+          (binding.propertyName ?? binding.name).getText(source) === 'attempt';
+        calls.push({
+          functionName,
+          arguments: node.arguments.map(value => value.getText(source)),
+          usesAttemptOwner,
+        });
+      }
+      ts.forEachChild(node, visit);
+    }
+    visit(statement.body);
+    return calls;
+  });
+}
+
+test('T11 seat code: pendingAttempt does not import createClient', () => {
+  const { source } = seatSourceProgram(pendingAttemptFile);
+  expect(forbiddenImports(source, '@supabase/supabase-js', 'createClient')).toEqual([]);
+});
+
+test('T11 seat code: the scan rejects an aliased createClient import', () => {
+  const { source } = seatSourceProgram(pendingAttemptFile, `
+    import { createClient as unguardedClient } from '@supabase/supabase-js';
+    const misleadingString = 'import { createClient } from nowhere';
+  `);
+  expect(forbiddenImports(source, '@supabase/supabase-js', 'createClient')).toEqual(['unguardedClient']);
+  const safeFixture = seatSourceProgram(pendingAttemptFile, `
+    import { AuthClient as createClient } from '@supabase/supabase-js';
+  `);
+  expect(forbiddenImports(safeFixture.source, '@supabase/supabase-js', 'createClient')).toEqual([]);
+});
+
+test('T11 seat code: both makers receive the selected attempt owner', () => {
+  const { source, checker } = seatSourceProgram(pendingAttemptFile);
+  expect(seatMakerArguments(source, checker)).toEqual([
+    { functionName: 'sendPendingAttempt', arguments: ['attempt.owner'], usesAttemptOwner: true },
+    { functionName: 'reconcilePendingAttempt', arguments: ['attempt.owner'], usesAttemptOwner: true },
+  ]);
+});
+
+test('T11 seat code: session lookup does not import getSupabase', () => {
+  const { source } = seatSourceProgram(attemptSessionFile);
+  expect(forbiddenImports(source, '../../lib/supabase', 'getSupabase')).toEqual([]);
+});
+
+const seatCallerFiles = [
+  resolve(requestsDirectory, 'RequestSeatScreen.tsx'),
+  resolve(requestsDirectory, 'TripsScreen.tsx'),
+  resolve(requestsDirectory, 'RequestDetailScreen.tsx'),
+  resolve(requestsDirectory, '../rides/RideDetailRoute.tsx'),
+  resolve(requestsDirectory, '../rides/RideBoard.tsx'),
+];
+
+function callName(expression: ts.Expression) {
+  if (ts.isIdentifier(expression)) return expression.text;
+  if (ts.isPropertyAccessExpression(expression)) return expression.name.text;
+}
+
+function callsIn(source: ts.SourceFile) {
+  const calls: ts.CallExpression[] = [];
+  function visit(node: ts.Node) {
+    if (ts.isCallExpression(node)) calls.push(node);
+    ts.forEachChild(node, visit);
+  }
+  visit(source);
+  return calls;
+}
+
+function seatReaderIsBound(call: ts.CallExpression) {
+  if (!ts.isPropertyAccessExpression(call.expression)) return false;
+  const factory = call.expression.expression;
+  if (!ts.isCallExpression(factory) || callName(factory.expression) !== 'createRequestsApi') return false;
+  const [adapter] = factory.arguments;
+  if (!adapter || !ts.isCallExpression(adapter) || callName(adapter.expression) !== 'adaptRequestsClient') return false;
+  const [client] = adapter.arguments;
+  return client && ts.isCallExpression(client) && ts.isPropertyAccessExpression(client.expression) &&
+    client.expression.name.text === 'dataClient' && client.arguments[0]?.getText() === 'owner' &&
+    ts.isCallExpression(client.expression.expression) &&
+    callName(client.expression.expression.expression) === 'getHost';
+}
+
+test('T11 seat code: gate and status calls use host dataClient(owner)', () => {
+  const readers = [seatCallerFiles[0], seatCallerFiles[3]].flatMap(file => {
+    const { source } = seatSourceProgram(file);
+    expect(forbiddenImports(source, '../../lib/supabase', 'getSupabase')).toEqual([]);
+    return callsIn(source).filter(call => ['canRequest', 'getMyRideStatus'].includes(callName(call.expression) ?? ''));
+  });
+  expect(readers).toHaveLength(3);
+  expect(readers.filter(call => !seatReaderIsBound(call)).map(call => call.getText())).toEqual([]);
+});
+
+function isAttemptSession(node: ts.Expression | undefined, checker: ts.TypeChecker): boolean {
+  if (!node) return false;
+  if (ts.isAwaitExpression(node)) return isAttemptSession(node.expression, checker);
+  if (ts.isCallExpression(node)) {
+    const binding = checker.getSymbolAtLocation(node.expression)?.declarations?.[0];
+    return !!binding && ts.isImportSpecifier(binding) && (binding.propertyName ?? binding.name).text === 'getAttemptSession';
+  }
+  if (!ts.isIdentifier(node)) return false;
+  const binding = checker.getSymbolAtLocation(node)?.valueDeclaration;
+  if (binding && ts.isVariableDeclaration(binding)) return isAttemptSession(binding.initializer, checker);
+  if (!binding || !ts.isParameter(binding) || !ts.isArrowFunction(binding.parent)) return false;
+  const continuation = binding.parent.parent;
+  return ts.isCallExpression(continuation) && ts.isPropertyAccessExpression(continuation.expression) &&
+    continuation.expression.name.text === 'then' && isAttemptSession(continuation.expression.expression, checker);
+}
+
+test('T11 seat code: store and reader sessions originate at getAttemptSession', () => {
+  const sessionArgument: Record<string, number> = {
+    listPendingAttempts: 0, getPendingAttempt: 0, savePendingAttempt: 1, sendPendingAttempt: 1, reconcilePendingAttempt: 1,
+  };
+  const unbound = seatCallerFiles.flatMap(file => {
+    const { source, checker } = seatSourceProgram(file);
+    return callsIn(source).flatMap(call => {
+      const name = callName(call.expression);
+      const index = name ? sessionArgument[name] : undefined;
+      return index !== undefined && !isAttemptSession(call.arguments[index], checker) ? [call.getText()] : [];
+    });
+  });
+  expect(unbound).toEqual([]);
+});
+
+function isOwnerCheck(
+  condition: ts.Expression, operator: ts.SyntaxKind, owner: ts.Symbol, checker: ts.TypeChecker,
+) {
+  if (!ts.isBinaryExpression(condition) || condition.operatorToken.kind !== operator ||
+      !ts.isStringLiteral(condition.right) || condition.right.text !== 'ok' ||
+      !ts.isCallExpression(condition.left)) return false;
+  const { expression, arguments: [handle] } = condition.left;
+  const imported = checker.getSymbolAtLocation(expression)?.declarations?.[0];
+  return !!imported && ts.isImportSpecifier(imported) &&
+    (imported.propertyName ?? imported.name).text === 'checkSeatOwner' &&
+    !!handle && checker.getSymbolAtLocation(handle) === owner;
+}
+
+function seatFormHref(node: ts.Expression | undefined, checker: ts.TypeChecker): boolean {
+  if (!node) return false;
+  if (ts.isStringLiteral(node)) return /^\/ride\/[^/]+\/request(?:[?#]|$)/.test(node.text);
+  if (ts.isTemplateExpression(node)) return node.head.text === '/ride/' && node.templateSpans.length === 1 &&
+    /^\/request(?:[?#]|$)/.test(node.templateSpans[0].literal.text);
+  if (ts.isObjectLiteralExpression(node)) {
+    return node.properties.some(property => ts.isPropertyAssignment(property) &&
+      (ts.isIdentifier(property.name) || ts.isStringLiteral(property.name)) &&
+      property.name.text === 'pathname' && seatFormHref(property.initializer, checker));
+  }
+  if (!ts.isIdentifier(node)) return false;
+  const declaration = checker.getSymbolAtLocation(node)?.valueDeclaration;
+  return !!declaration && ts.isVariableDeclaration(declaration) &&
+    declaration.initializer !== node && seatFormHref(declaration.initializer, checker);
+}
+
+function unguardedSeatPushes(source: ts.SourceFile, checker: ts.TypeChecker) {
+  return callsIn(source).filter(call => {
+    if (callName(call.expression) !== 'push') return false;
+    if (!seatFormHref(call.arguments[0], checker)) return false;
+
+    const owner = checker.resolveName('owner', call, ts.SymbolFlags.Value, false);
+    if (!owner) return true;
+    for (let child: ts.Node = call; child.parent && !ts.isFunctionLike(child.parent); child = child.parent) {
+      const parent = child.parent;
+      if (ts.isIfStatement(parent) && parent.thenStatement === child &&
+          isOwnerCheck(parent.expression, ts.SyntaxKind.EqualsEqualsEqualsToken, owner, checker)) return false;
+      if (!ts.isBlock(parent) || !ts.isStatement(child)) continue;
+      const earlier = parent.statements.slice(0, parent.statements.indexOf(child));
+      if (earlier.some(statement => ts.isIfStatement(statement) &&
+          (ts.isReturnStatement(statement.thenStatement) || (ts.isBlock(statement.thenStatement) &&
+            statement.thenStatement.statements.length === 1 && ts.isReturnStatement(statement.thenStatement.statements[0]))) &&
+          isOwnerCheck(statement.expression, ts.SyntaxKind.ExclamationEqualsEqualsToken, owner, checker))) return false;
+    }
+    return true;
+  }).map(call => call.getText());
+}
+
+test('T11 seat code: every seat form push depends on the originating owner check', () => {
+  expect(seatCallerFiles.flatMap(file => {
+    const { source, checker } = seatSourceProgram(file);
+    return unguardedSeatPushes(source, checker);
+  })).toEqual([]);
+});
+
+test.each([
+  '',
+  'checkSeatOwner(owner);',
+  "if (checkSeatOwner(otherOwner) !== 'ok') return;",
+])('T11 seat code: a direct form push without the owner check fails the scan (%p)', guard => {
+  const push = "router.push({ pathname: '/ride/[id]/request', params: { id } })";
+  const { source, checker } = seatSourceProgram(seatCallerFiles[0], `
+    import { checkSeatOwner } from './attemptSession';
+    function enter(id: string, owner: object, otherOwner: object) {
+      ${guard}
+      ${push};
+    }
+  `);
+  expect(unguardedSeatPushes(source, checker)).toEqual([push]);
+});
+
+type MatrixRuntime = Parameters<Parameters<typeof withSignOutRuntimes>[1]['first']>[0];
+type MatrixFixtures = ReturnType<typeof createSignOutFixtures>;
+const rpc = (name: string) => `${signOutBaseUrl}/rest/v1/rpc/${name}`;
+const matrixRide = {
+  ride_id: 'matrix-ride', share_code: 'CODE1234', route_id: 'route-1', direction: 'a_to_b',
+  from_name: 'Maadi', to_name: 'New Cairo', from_area: null, to_area: null, duration_minutes: 45,
+  ride_date: '2026-12-22', departure_time: '07:30', departs_at: '2026-12-22T05:30:00Z',
+  flex_minutes: 10, seats_offered: 2, seats_left: 1, repeat: 'once', pickup_note: 'Gate 2',
+  notes: null, created_at: '2026-11-19T09:55:00Z', state: 'available', is_own: false,
+  owner_display: 'Matrix Driver', owner_initials: 'MD', owner_member_since: 'Oct 2026',
+  owner_phone_verified: true, car_label: 'Sedan',
+} satisfies import('../../features/rides/api').RideProjection;
+const matrixRequest = {
+  request_id: 'matrix-request', client_request_id: 'matrix-key', role: 'rider', seats: 1, state: 'accepted',
+  ride_id: matrixRide.ride_id, ride_date: matrixRide.ride_date, ride: matrixRide, day_state: 'available',
+  driver: { display: 'Matrix Driver', initials: 'MD', member_since: 'Oct 2026', phone_verified: true },
+  hold: { state: 'confirmed' }, cancellable: true, series_repeat: 'once',
+};
+
+function routerFixture(fixtures: MatrixFixtures) {
+  fixtures.server.respond('POST', rpc('get_ride'), () => Response.json(matrixRide));
+  fixtures.server.respond('POST', rpc('get_my_ride_status'), () => Response.json({
+    ride: matrixRide, can_request: 'ok', is_owner: false, day_state: 'available', seats_left: 1, requests: [],
+  }));
+  fixtures.server.respond('POST', rpc('list_my_trips'), () => Response.json({
+    items: [], next: null, next_cursor: null,
+  }));
+  fixtures.server.respond('POST', rpc('list_my_series'), () => Response.json({ series: [] }));
+  fixtures.server.respond('POST', rpc('get_seat_request'), () => Response.json(matrixRequest));
+  fixtures.server.respond('POST', rpc('cancel_my_seat'), () => Response.json({ ...matrixRequest, state: 'cancelled' }));
+  fixtures.server.respond('POST', rpc('can_publish'), () => Response.json('ok'));
+  fixtures.server.respond('GET', `${signOutBaseUrl}/rest/v1/vehicles?select=brand%3Acar_brands%28name%29%2Cmodel%3Acar_models%28name%29%2Ctype%3Acar_types%28name%2Cpassenger_seats%29`,
+    () => Response.json({ brand: null, model: null, type: { name: 'Sedan', passenger_seats: 4 } }));
+}
+
+async function startMatrix(runtime: MatrixRuntime) {
+  await runtime.seedSignedIn();
+  await runtime.mount();
+  await runtime.ui.waitFor(() => expect(runtime.auth?.state).toBe('ready_to_browse'));
+  await runtime.ui.screen.findByRole('header', { name: 'Rides' });
+  return (require('expo-router') as typeof import('expo-router')).router;
+}
+
+function tapSignOut(runtime: MatrixRuntime) {
+  type Owner = NonNullable<ReturnType<typeof runtime.host.ownerHandle>>;
+  const owner = runtime.host.ownerHandle();
+  if (!owner) throw Error('The matrix requires a committed owner at the tap');
+  const auth = runtime.auth as typeof runtime.auth & { signOut?: (owner: Owner) => 'started' | 'ignored' };
+  // Task 9 publishes this entry through the real provider. The baseline still runs
+  // the held work and exercises the guards when the entry is absent.
+  return auth?.signOut?.(owner);
+}
+
+function welcomeMounted(runtime: MatrixRuntime) {
+  return runtime.ui.screen.queryByRole('button', { name: 'Continue with Google' }) !== null;
+}
+
+test.each([
+  'Trips refresh', 'Trips loadMore', 'cancel confirmation', 'Profile myProfile',
+  'Profile setRole', 'post-ride publish', 'ride-detail load', 'ride-detail gate', 'seat form status',
+] as const)('[stage:9] T7 %s held across sign-out cannot reopen a protected route', async work => {
+  const fixtures = createSignOutFixtures();
+  routerFixture(fixtures);
+  await withSignOutRuntimes(fixtures, {
+    async first(runtime) {
+      const router = await startMatrix(runtime);
+      const { act, fireEvent, screen } = runtime.ui;
+      type Hold = ReturnType<typeof runtime.transport.hold>;
+      let held: Hold;
+      let reply: Response;
+      if (work === 'Trips refresh' || work === 'Trips loadMore') {
+        const empty = { items: [], next: null, next_cursor: null };
+        const cursor = { sort_at: matrixRide.departs_at, item_key: 'trip:matrix-request' };
+        fixtures.server.respond('POST', rpc('list_my_trips'), () => Response.json({ ...empty, next_cursor: cursor }));
+        await act(async () => { router.push('/(tabs)/trips'); });
+        await screen.findByTestId('trips-list');
+        const list = screen.getByTestId('trips-list');
+        await runtime.ui.waitFor(() => expect(runtime.observations.requests.some(call => call.url === rpc('list_my_trips'))).toBe(true));
+        await act(async () => {});
+        held = runtime.transport.hold('POST', rpc('list_my_trips'));
+        if (work === 'Trips refresh') await runtime.ui.userEvent.setup().pullToRefresh(list);
+        else await fireEvent(list, 'onEndReached', { distanceFromEnd: 0 });
+        reply = Response.json(empty);
+      } else if (work === 'cancel confirmation') {
+        await act(async () => { router.push('/request/matrix-request'); });
+        await fireEvent.press(await screen.findByRole('button', { name: 'Cancel my seat' }));
+        await fireEvent.press(await screen.findByRole('radio', { name: 'Change of plans' }));
+        held = runtime.transport.hold('POST', rpc('cancel_my_seat'));
+        await fireEvent.press(await screen.findByTestId('cancel-sheet-submit'));
+        reply = Response.json({ ...matrixRequest, state: 'cancelled' });
+      } else if (work === 'Profile myProfile') {
+        held = runtime.transport.hold('GET', `${signOutBaseUrl}/rest/v1/profiles?select=role`);
+        await act(async () => { router.push('/(tabs)/profile'); });
+        reply = Response.json([{ role: 'both' }]);
+      } else if (work === 'Profile setRole') {
+        await act(async () => { router.push('/(tabs)/profile'); });
+        held = runtime.transport.hold('POST', rpc('set_role'));
+        await fireEvent.press(await screen.findByRole('button', { name: 'I have a car' }));
+        reply = Response.json({});
+      } else if (work === 'post-ride publish') {
+        await act(async () => { router.push('/post'); });
+        await fireEvent.press(await screen.findByRole('button', { name: 'Continue' }));
+        await fireEvent.press(await screen.findByRole('button', { name: 'Continue' }));
+        held = runtime.transport.hold('POST', rpc('publish_ride'));
+        await fireEvent.press(await screen.findByRole('button', { name: 'Publish ride' }));
+        reply = Response.json({ ride_id: matrixRide.ride_id, series_id: 'series', ride_count: 1,
+          share_code: matrixRide.share_code, replayed: false });
+      } else if (work === 'ride-detail gate') {
+        await act(async () => { router.push('/ride/matrix-ride'); });
+        held = runtime.transport.hold('POST', rpc('can_request'));
+        await fireEvent.press(await screen.findByRole('button', { name: 'Request a seat' }));
+        reply = Response.json('ok');
+      } else if (work === 'seat form status') {
+        held = runtime.transport.hold('POST', rpc('get_my_ride_status'));
+        await act(async () => { router.push('/ride/matrix-ride/request'); });
+        reply = Response.json({ ride: matrixRide, is_owner: false, day_state: 'available',
+          seats_left: 1, can_request: 'ok', requests: [] });
+      } else {
+        held = runtime.transport.hold('POST', rpc('get_ride'));
+        await act(async () => { router.push('/ride/matrix-ride'); });
+        reply = Response.json(matrixRide);
+      }
+
+      const arrived = jest.fn();
+      void held.arrived.then(arrived);
+      await runtime.ui.waitFor(() => expect(arrived).toHaveBeenCalled());
+      const markerWrite = runtime.markerFile.hold('write');
+      try {
+        await act(async () => { tapSignOut(runtime); });
+        const atTap = runtime.observations.requests.length;
+        await act(async () => { held.release(reply); });
+        await act(async () => { router.push('/ride/matrix-ride'); });
+        const followUps = runtime.observations.requests.slice(atTap)
+          .filter(call => call.url.startsWith(`${signOutBaseUrl}/rest/`) &&
+            /^Bearer (?!fixture-publishable-key$).+/.test(new Headers(call.init?.headers).get('authorization') ?? ''));
+        expect({
+          welcome: welcomeMounted(runtime),
+          rideMounted: screen.queryByRole('button', { name: 'Request a seat' }) !== null,
+          authenticatedFollowUps: followUps.map(call => new URL(call.url).pathname),
+        }).toEqual({ welcome: true, rideMounted: false, authenticatedFollowUps: [] });
+      } finally {
+        markerWrite.release();
+      }
+    },
+    async second() {},
+  });
+});
+
+test.each(['ticket', 'local', 'local after cleanup'] as const)(
+  '[stage:9] T7 %s refuses retained sign-in and protected mounts across provider remount',
+  async mode => {
+    const fixtures = createSignOutFixtures();
+    routerFixture(fixtures);
+    const providerGoogle = jest.fn(async () => { throw Object.assign(Error('Fixture sign-in cancelled'), { code: 'cancelled' }); });
+    type HostDeps = import('../../features/auth/host').AuthHostDeps;
+    let ownerStorage: Parameters<HostDeps['newAuthClient']>[0]['storage'];
+    const releaseEnd = Promise.withResolvers<void>();
+    let holdEnd = false;
+    await withSignOutRuntimes(fixtures, {
+      async first(runtime) {
+        const router = await startMatrix(runtime);
+        const retained = runtime.auth!.signIn;
+        if (mode !== 'ticket') {
+          const { sessionJson } = require('./host/harness') as typeof import('./host/harness');
+          runtime.rawStorage.rejectNext('set', signOutSessionKey, 'before');
+          await ownerStorage.setItem(signOutSessionKey, sessionJson({ user: { id: signOutUserId } }));
+          expect(runtime.host.sessionStatus(runtime.host.ownerHandle()!)).toBe('unpersisted');
+        }
+
+        const logout = mode === 'ticket' ? runtime.transport.hold('POST', `${signOutBaseUrl}/auth/v1/logout?scope=local`) : undefined;
+        const marker = mode === 'local after cleanup' ? runtime.markerFile.hold('write') : undefined;
+        const protectedView = async (signin: typeof retained) => {
+          await runtime.ui.act(async () => { await signin('google'); });
+          await runtime.ui.act(async () => { router.push('/(tabs)/trips'); });
+          return {
+            welcome: welcomeMounted(runtime),
+            tripsMounted: runtime.ui.screen.queryByTestId('trips-list') !== null,
+          };
+        };
+
+        let finalMarker: typeof marker;
+        try {
+          let started: ReturnType<typeof tapSignOut>;
+          await runtime.ui.act(async () => {
+            holdEnd = mode === 'local' && !!runtime.auth && 'signOut' in runtime.auth;
+            started = tapSignOut(runtime);
+          });
+          // Hold the reload-certifying write after the host's sign-out marker.
+          if (marker && started! === 'started') {
+            const arrived = jest.fn();
+            void marker.arrived.then(arrived);
+            await runtime.ui.waitFor(() => expect(arrived).toHaveBeenCalled());
+            finalMarker = runtime.markerFile.hold('write');
+            marker.release();
+            await runtime.ui.waitFor(() => expect(runtime.host.canAdmit()).toBe(true));
+          }
+          const first = await protectedView(retained);
+          await runtime.unmount();
+          await runtime.mount();
+          const remount = await protectedView(runtime.auth!.signIn);
+          expect({ started, first, remount, providerCalls: providerGoogle.mock.calls.length,
+            beginAttempt: runtime.observations.hostCalls.filter(call => call === 'beginAttempt').length }).toEqual({
+            started: 'started',
+            first: { welcome: true, tripsMounted: false },
+            remount: { welcome: true, tripsMounted: false },
+            providerCalls: 0, beginAttempt: 0,
+          });
+          if (mode === 'ticket') expect(runtime.host.beginAttempt({ token: 'retained-tap' })).toBeNull();
+        } finally {
+          logout?.release(new Response(null, { status: 204 }));
+          marker?.release();
+          finalMarker?.release();
+          releaseEnd.resolve();
+        }
+      },
+      async second() {},
+    }, {
+      hostFactory(createHost, deps) {
+        const host = createHost({
+          ...deps,
+          newAuthClient(options) {
+            ownerStorage ??= options.storage;
+            return deps.newAuthClient(options);
+          },
+        });
+        return mode === 'local' ? {
+          ...host,
+          endSession: async (owner, opts) => {
+            if (holdEnd) await releaseEnd.promise;
+            return host.endSession(owner, opts);
+          },
+        } : host;
+      },
+      providerFactory(Provider) {
+        return function MatrixProvider(props) {
+          return <Provider {...props} providers={{ ...props.providers, google: providerGoogle }} />;
+        };
+      },
+    });
+  },
+);

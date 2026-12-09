@@ -3,6 +3,7 @@ import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { FlatList, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { EmptyState, ErrorState, LoadingState } from '../../components/States';
+import { getHost, type AuthHost } from '../../lib/supabase';
 import { strings } from '../../strings';
 import { elevation, radius, spacing, useTheme } from '../../theme';
 import { CarEntryPoints } from '../verification/CarEntryPoints';
@@ -19,6 +20,8 @@ import { useRideResource } from './useRideResource';
 
 const copy = strings.rides;
 const pageSize = 30;
+type SeatOwner = ReturnType<AuthHost['ownerHandle']>;
+type BoardRow = { ride: RideProjection; owner: SeatOwner };
 
 type BoardProps = {
   route: PilotRoute;
@@ -79,7 +82,11 @@ function boardDay(selection: string, first: string, last: string) {
 
 function useBoardRides(routeId: string, direction: RideDirection, day: string | null) {
   const api = useRidesApi();
-  const load = useCallback(() => api.listRides({ routeId, direction, day, limit: pageSize }), [api, routeId, direction, day]);
+  const load = useCallback(async () => {
+    const owner = getHost().ownerHandle();
+    const rides = await api.listRides({ routeId, direction, day, limit: pageSize });
+    return rides.map(ride => ({ ride, owner }));
+  }, [api, routeId, direction, day]);
   return useRideResource(load);
 }
 
@@ -101,9 +108,9 @@ export function RideBoard({ route, routes = [route], initialDirection = 'a_to_b'
   const firstPage = result.status === 'ready' ? result.value : undefined;
   const hasRides = !!firstPage?.length;
   const [paging, setPaging] = useState<{
-    firstPage: RideProjection[]; extra: RideProjection[]; hasMore: boolean; busy?: boolean; failed?: boolean;
+    firstPage: BoardRow[]; extra: BoardRow[]; hasMore: boolean; busy?: boolean; failed?: boolean;
   }>();
-  const inFlight = useRef<RideProjection[] | undefined>(undefined);
+  const inFlight = useRef<BoardRow[] | undefined>(undefined);
   const currentPage = paging?.firstPage === firstPage ? paging : undefined;
   const rows = [...(firstPage ?? []), ...(currentPage?.extra ?? [])];
 
@@ -114,9 +121,10 @@ export function RideBoard({ route, routes = [route], initialDirection = 'a_to_b'
     inFlight.current = firstPage;
     setPaging({ firstPage, extra, busy: true, hasMore: true });
     try {
+      const owner = getHost().ownerHandle();
       const page = await api.listRides({ routeId, direction, day, limit: pageSize,
-        after: { departsAt: last.departs_at, rideId: last.ride_id } });
-      if (inFlight.current === firstPage) setPaging({ firstPage, extra: [...extra, ...page], hasMore: page.length === pageSize });
+        after: { departsAt: last.ride.departs_at, rideId: last.ride.ride_id } });
+      if (inFlight.current === firstPage) setPaging({ firstPage, extra: [...extra, ...page.map(ride => ({ ride, owner }))], hasMore: page.length === pageSize });
     } catch {
       if (inFlight.current === firstPage) setPaging({ firstPage, extra, failed: true, hasMore: true });
     } finally {
@@ -185,9 +193,9 @@ export function RideBoard({ route, routes = [route], initialDirection = 'a_to_b'
   if (gateScreen) return gateScreen;
 
   return <SafeAreaView edges={['top']} style={[rideStyles.grow, { backgroundColor: t['bg/base'] }]}>
-    <FlatList testID="rides-list" data={rows} keyExtractor={ride => ride.ride_id}
+    <FlatList testID="rides-list" data={rows} keyExtractor={({ ride }) => ride.ride_id}
       renderItem={({ item }) => <View style={{ paddingHorizontal: spacing['space/16'], paddingBottom: spacing['space/12'] }}>
-        <BoardCard ride={item} onRequestSeat={() => void requestSeat(item.ride_id)} />
+        <BoardCard ride={item.ride} onRequestSeat={() => void requestSeat(item.ride.ride_id, item.owner)} />
       </View>}
       ListHeaderComponent={header} ListEmptyComponent={empty}
       ListFooterComponent={hasRides && (currentPage?.hasMore ?? firstPage.length === pageSize)

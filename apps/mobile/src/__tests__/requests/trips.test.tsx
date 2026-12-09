@@ -58,17 +58,22 @@ jest.mock('expo-router', () => ({
   router: { push: (href: unknown) => mockPush(href), replace: () => {}, back: () => {}, canGoBack: () => false },
 }));
 
-const mockSession: AttemptSession = { userId: 'user-a', accessToken: 'token-a1' };
+const mockOwner = Object.freeze({});
+let mockOwnerStatus = 'ok';
+const mockSession: AttemptSession = { userId: 'user-a', owner: mockOwner };
 const mockStore = new Map<string, PendingAttemptInput & AttemptSession>();
 // Register the mocks in the red phase so Jest can report the missing screen import.
 jest.mock('../../features/requests/attemptSession', () => ({
+  checkSeatOwner: () => mockOwnerStatus,
   getAttemptSession: async () => mockSession,
 }), { virtual: true });
 jest.mock('../../features/requests/pendingAttempt', () => ({
   savePendingAttempt: (input: PendingAttemptInput, session: AttemptSession) => {
     mockStore.set(`${session.userId}:${input.rideId}`, { ...input, ...session });
   },
-  listPendingAttempts: (userId: string) => [...mockStore.values()].filter(attempt => attempt.userId === userId),
+  listPendingAttempts: (session: AttemptSession) => [...mockStore.values()].filter(attempt =>
+    attempt.userId === session.userId && attempt.owner === session.owner),
+  getPendingAttempt: (session: AttemptSession, rideId: string) => mockStore.get(`${session.userId}:${rideId}`) ?? null,
   clearPendingAttempts: () => { mockStore.clear(); },
 }), { virtual: true });
 
@@ -150,6 +155,7 @@ function fixture(upcoming = page(), past = page(), series: MySeriesResult = { se
 }
 
 beforeEach(() => {
+  mockOwnerStatus = 'ok';
   mockPush.mockClear();
   mockFocus = undefined;
   clearPendingAttempts();
@@ -359,7 +365,7 @@ test('7 F64 shows every signed-in saved attempt first in Upcoming, including a r
   const attempt: PendingAttemptInput = { rideId: ride.ride_id, clientRequestId: 'old-key', seats: 2, pickupText: null, message: null };
   savePendingAttempt(attempt, mockSession);
   savePendingAttempt({ ...attempt, rideId: 'ride-2', clientRequestId: 'key-2' }, mockSession);
-  savePendingAttempt({ ...attempt, rideId: 'foreign-ride', clientRequestId: 'foreign-key' }, { userId: 'user-b', accessToken: 'token-b1' });
+  savePendingAttempt({ ...attempt, rideId: 'foreign-ride', clientRequestId: 'foreign-key' }, { userId: 'user-b', owner: Object.freeze({}) });
   const newer = riderRequest({ request_id: 'new-req', client_request_id: 'new-key', day_state: 'full' });
   await fixture(page([trip(newer)]), page([trip(departed)])).start();
   await screen.findByRole('button', { name: 'Request sent' });
@@ -371,15 +377,15 @@ test('7 F64 shows every signed-in saved attempt first in Upcoming, including a r
   expect(buttons.indexOf(attempts[1])).toBeLessThan(buttons.indexOf(rows.getByRole('button', { name: 'Request sent' })));
   for (const row of attempts) await fireEvent.press(row);
   expect(mockPush.mock.calls).toEqual(expect.arrayContaining([
-    [{ pathname: '/ride/[id]/request', params: { id: 'ride-1' } }],
-    [{ pathname: '/ride/[id]/request', params: { id: 'ride-2' } }],
+    [{ pathname: '/ride/[id]/request', params: { id: 'ride-1', clientRequestId: 'old-key' } }],
+    [{ pathname: '/ride/[id]/request', params: { id: 'ride-2', clientRequestId: 'key-2' } }],
   ]));
 
   // An attempt can settle in R1 while Trips is away.
   mockStore.delete(`${mockSession.userId}:ride-1`);
   await userEvent.setup().pullToRefresh(screen.getByTestId('trips-list'));
   await fireEvent.press(await screen.findByRole('button', { name: 'Checking your request…' }));
-  expect(mockPush).toHaveBeenLastCalledWith({ pathname: '/ride/[id]/request', params: { id: 'ride-2' } });
+  expect(mockPush).toHaveBeenLastCalledWith({ pathname: '/ride/[id]/request', params: { id: 'ride-2', clientRequestId: 'key-2' } });
 
   await fireEvent.press(screen.getByRole('button', { name: 'Past' }));
   await screen.findByRole('button', { name: 'Ride left' });
@@ -462,4 +468,21 @@ test.each(['pull-to-refresh', 'focus'] as const)('7 refresh / 5.7 F74: %s moves 
   await fireEvent.press(await screen.findByRole('button', { name: 'Request expired' }));
   expect(f.listMyTrips).toHaveBeenLastCalledWith(expect.objectContaining({ tab: 'past' }));
   expect(mockPush).toHaveBeenLastCalledWith({ pathname: '/request/[id]', params: { id: 'req-1' } });
+});
+
+test.each(['loss', 'replacement'] as const)('T7 retained Trips pending row is inert after %s', async change => {
+  const attempt = { rideId: ride.ride_id, clientRequestId: 'key-1', seats: 2, pickupText: null, message: null };
+  savePendingAttempt(attempt, mockSession);
+  const f = fixture(page(), page());
+  await f.start();
+  const button = await screen.findByRole('button', { name: 'Checking your request…' });
+  const resume = button.props.onClick ?? button.props.onPress;
+  if (change === 'loss') mockOwnerStatus = 'stale';
+  else savePendingAttempt({ ...attempt, clientRequestId: 'key-2' }, mockSession);
+
+  const reads = f.listMyTrips.mock.calls.length;
+  await act(async () => { resume(); });
+
+  expect(mockPush).not.toHaveBeenCalled();
+  expect(f.listMyTrips).toHaveBeenCalledTimes(reads);
 });

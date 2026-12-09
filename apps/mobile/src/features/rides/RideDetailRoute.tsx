@@ -1,11 +1,11 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ErrorState } from '../../components/States';
+import { getHost, type AuthHost } from '../../lib/supabase';
 import { strings } from '../../strings';
-import { RequestsError } from '../requests/api';
-import { getAttemptSession } from '../requests/attemptSession';
+import { adaptRequestsClient, createRequestsApi, RequestsError } from '../requests/api';
+import { checkSeatOwner, getAttemptSession } from '../requests/attemptSession';
 import { getPendingAttempt } from '../requests/pendingAttempt';
-import { useRequestsApi } from '../requests/RequestsApiProvider';
 import { RidesError, type SharedRideResult } from './api';
 import { NotVerifiedRide } from './NotVerifiedRide';
 import { RideDetail, type RideDetailData } from './RideDetail';
@@ -17,19 +17,13 @@ function backToBoard() {
   else router.replace('/');
 }
 
-async function hasPendingAttempt(rideId: string) {
-  const session = await getAttemptSession();
-  return !!session && getPendingAttempt(session.userId, rideId) !== null;
-}
-
-function openRequest(id: string) {
-  router.push({ pathname: '/ride/[id]/request', params: { id } });
-}
+type SeatOwner = ReturnType<AuthHost['ownerHandle']>;
+type DetailData = Exclude<RideDetailData, { kind: 'ready' }> |
+  (Extract<RideDetailData, { kind: 'ready' }> & { owner: SeatOwner; clientRequestId?: string; resume?: () => void });
 
 // D1, D2 and shared links use the same tap-time gate.
 export function useRideRequestEntry() {
-  const api = useRequestsApi();
-  const [gate, setGate] = useState<{ kind: 'phone_unverified' | 'error'; rideId: string }>();
+  const [gate, setGate] = useState<{ kind: 'phone_unverified' | 'error'; rideId: string; owner: SeatOwner }>();
   const active = useRef(false);
   const checking = useRef(false);
   useEffect(() => {
@@ -37,26 +31,33 @@ export function useRideRequestEntry() {
     return () => { active.current = false; };
   }, []);
 
-  async function requestSeat(rideId: string) {
-    if (checking.current) return;
+  async function requestSeat(rideId: string, owner: SeatOwner, expectedClientRequestId?: string) {
+    if (checking.current || checkSeatOwner(owner) !== 'ok') return;
     checking.current = true;
     try {
-      const saved = await hasPendingAttempt(rideId);
-      if (!active.current) return;
-      const result = saved ? 'ok' : await api.canRequest();
-      if (!active.current) return;
-      if (result === 'phone_unverified') setGate({ kind: result, rideId });
-      else if (result === 'profile_incomplete') router.replace('/(onboarding)');
-      else {
+      const session = await getAttemptSession(owner);
+      if (!active.current || checkSeatOwner(owner) !== 'ok') return;
+      const saved = session ? getPendingAttempt(session, rideId) : null;
+      if (expectedClientRequestId && saved?.clientRequestId !== expectedClientRequestId) return;
+      if (checkSeatOwner(owner) !== 'ok') return;
+      const result = saved ? 'ok' : await createRequestsApi(adaptRequestsClient(getHost().dataClient(owner))).canRequest();
+      if (!active.current || checkSeatOwner(owner) !== 'ok') return;
+      if (result === 'phone_unverified') setGate({ kind: result, rideId, owner });
+      else if (result === 'profile_incomplete') {
+        router.replace('/(onboarding)');
+      } else {
         setGate(undefined);
-        openRequest(rideId);
+        const params = saved ? { id: rideId, clientRequestId: saved.clientRequestId } : { id: rideId };
+        if (checkSeatOwner(owner) !== 'ok') return;
+        router.push({ pathname: '/ride/[id]/request', params });
       }
     } catch (error) {
-      if (!active.current) return;
-      if (error instanceof RequestsError && error.code === 'profile_incomplete') router.replace('/(onboarding)');
-      else if (error instanceof RequestsError && error.code === 'phone_unverified') {
-        setGate({ kind: 'phone_unverified', rideId });
-      } else setGate({ kind: 'error', rideId });
+      if (!active.current || checkSeatOwner(owner) !== 'ok') return;
+      if (error instanceof RequestsError && error.code === 'profile_incomplete') {
+        router.replace('/(onboarding)');
+      } else if (error instanceof RequestsError && error.code === 'phone_unverified') {
+        setGate({ kind: 'phone_unverified', rideId, owner });
+      } else setGate({ kind: 'error', rideId, owner });
     } finally {
       checking.current = false;
     }
@@ -65,7 +66,7 @@ export function useRideRequestEntry() {
   const dismiss = () => setGate(undefined);
   const gateScreen = gate?.kind === 'phone_unverified' ? <NotVerifiedRide purpose="request" onBack={dismiss} /> :
     gate && <RideScreen title={strings.rides.requestASeat} onBack={dismiss}>
-      <ErrorState onRetry={() => void requestSeat(gate.rideId)} />
+      <ErrorState onRetry={() => void requestSeat(gate.rideId, gate.owner)} />
     </RideScreen>;
 
   return { requestSeat, gateScreen };
@@ -74,9 +75,8 @@ export function useRideRequestEntry() {
 function RideDetailRequest({ load, rideId, shared = false }: {
   load: () => Promise<SharedRideResult>; rideId?: string; shared?: boolean;
 }) {
-  const requests = useRequestsApi();
   const { requestSeat, gateScreen } = useRideRequestEntry();
-  const [data, setData] = useState<RideDetailData>({ kind: 'loading' });
+  const [data, setData] = useState<DetailData>({ kind: 'loading' });
   const [revision, setRevision] = useState(0);
   const [pulling, setPulling] = useState(false);
   const started = useRef(false);
@@ -97,12 +97,16 @@ function RideDetailRequest({ load, rideId, shared = false }: {
   useEffect(() => {
     let active = true;
     started.current = true;
+    const owner = getHost().ownerHandle();
 
     async function readStatus(id: string) {
+      if (checkSeatOwner(owner) !== 'ok') return;
       try {
-        const status = await requests.getMyRideStatus(id);
+        const status = await createRequestsApi(adaptRequestsClient(getHost().dataClient(owner))).getMyRideStatus(id);
+        if (checkSeatOwner(owner) !== 'ok') return;
         return { kind: 'ready', status } as const;
       } catch (error) {
+        if (checkSeatOwner(owner) !== 'ok') return;
         if (error instanceof RequestsError) {
           if (error.code === 'profile_incomplete') return { kind: 'onboarding' } as const;
           if (error.code === 'ride_not_found') return { kind: 'not_found' } as const;
@@ -116,7 +120,7 @@ function RideDetailRequest({ load, rideId, shared = false }: {
         // A listed ride already has its id. Shared links first resolve the code to an id.
         const listedStatus = rideId ? readStatus(rideId) : undefined;
         const detail = await load();
-        if (!active) return;
+        if (!active || checkSeatOwner(owner) !== 'ok') return;
         if (detail.state === 'not_found') {
           setData({ kind: 'not_found' });
           return;
@@ -124,19 +128,27 @@ function RideDetailRequest({ load, rideId, shared = false }: {
         const fallback = detail.ride;
         setData({ kind: 'loading', fallback });
         const status = await (listedStatus ?? readStatus(fallback.ride_id));
-        if (!active) return;
+        if (!active || !status || checkSeatOwner(owner) !== 'ok') return;
         if (status.kind === 'onboarding') {
           router.replace('/(onboarding)');
         } else if (status.kind === 'ready') {
-          const saved = await hasPendingAttempt(fallback.ride_id);
-          if (active) setData({ ...status, fallback, hasAttempt: saved });
+          const id = fallback.ride_id;
+          const session = await getAttemptSession(owner);
+          if (!active || checkSeatOwner(owner) !== 'ok') return;
+          const clientRequestId = session ? getPendingAttempt(session, id)?.clientRequestId : undefined;
+          const resume = session && clientRequestId ? () => {
+            if (getPendingAttempt(session, id)?.clientRequestId !== clientRequestId) return;
+            if (checkSeatOwner(owner) !== 'ok') return;
+            router.push({ pathname: '/ride/[id]/request', params: { id, clientRequestId } });
+          } : undefined;
+          setData({ ...status, fallback, owner, clientRequestId, hasAttempt: !!clientRequestId, resume });
         } else if (status.kind === 'status_error') {
           setData({ kind: 'status_error', fallback });
         } else {
           setData({ kind: 'not_found' });
         }
       } catch (error) {
-        if (!active) return;
+        if (!active || checkSeatOwner(owner) !== 'ok') return;
         if (error instanceof RidesError && error.code === 'ride_not_found') setData({ kind: 'not_found' });
         else if (error instanceof RidesError && error.code === 'profile_incomplete') router.replace('/(onboarding)');
         else setData({ kind: 'error' });
@@ -146,10 +158,11 @@ function RideDetailRequest({ load, rideId, shared = false }: {
     })();
 
     return () => { active = false; };
-  }, [load, requests, revision, rideId]);
+  }, [load, revision, rideId]);
 
   return gateScreen ?? <RideDetail data={data} onBack={backToBoard} shared={shared}
-    onRequestSeat={id => void requestSeat(id)} onResumeRequest={openRequest} onRetry={reload}
+    onRequestSeat={data.kind === 'ready' ? id => void requestSeat(id, data.owner, data.clientRequestId) : undefined}
+    onResumeRequest={data.kind === 'ready' ? data.resume : undefined} onRetry={reload}
     refreshing={pulling} onRefresh={() => { setPulling(true); reload(); }} />;
 }
 

@@ -44,8 +44,21 @@ jest.mock('expo-router', () => ({
   router: { push: () => {}, replace: () => {}, back: () => {}, canGoBack: () => false },
 }));
 
-const mockSession = { userId: 'user-a', accessToken: 'token-a1' };
+const mockOwner = Object.freeze({});
+const mockSession = { userId: 'user-a', owner: mockOwner };
+let mockReaders: Partial<RequestsApi>;
+jest.mock('../../lib/supabase', () => ({
+  getHost: () => ({
+    ownerHandle: () => mockOwner,
+    dataClient: () => ({ rpc: async (name: string, args?: { p_ride_id: string }) => ({
+      data: name === 'can_request' ? await mockReaders.canRequest?.() :
+        await mockReaders.getMyRideStatus?.(args!.p_ride_id),
+      error: null,
+    }) }),
+  }),
+}));
 jest.mock('../../features/requests/attemptSession', () => ({
+  checkSeatOwner: () => 'ok',
   getAttemptSession: async () => mockSession,
 }), { virtual: true });
 jest.mock('../../features/requests/pendingAttempt', () => ({
@@ -107,6 +120,7 @@ function start(element: ReactElement, view: RequestView | OwnerRequestView = rid
     getSeatRequest: jest.fn(async () => view),
     listRideRequests: jest.fn(async () => requestsPage),
   } as unknown as RequestsApi;
+  mockReaders = api;
   return render(<RidesApiProvider api={ridesApi}>
     <RequestsApiProvider api={api}>{element}</RequestsApiProvider>
   </RidesApiProvider>);

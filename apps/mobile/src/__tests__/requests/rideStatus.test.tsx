@@ -64,7 +64,7 @@
  *   'Ahmed M.' (status ride vs TAW-29 projection, F89)
  */
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { ListRideRoute, SharedRideDetail } from '../../features/rides/RideDetailRoute';
 import { RidesApiProvider } from '../../features/rides/RidesApiProvider';
 import type { RideProjection, RidesApi } from '../../features/rides/api';
@@ -81,16 +81,52 @@ jest.mock('expo-router', () => ({
   router: { push: (href: unknown) => mockPush(href), replace: (href: unknown) => mockReplace(href), back: () => {}, canGoBack: () => false },
 }));
 
-const mockSession: AttemptSession = { userId: 'user-a', accessToken: 'token-a1' };
+const mockOwner = Object.freeze({});
+let mockReaders: Partial<RequestsApi>;
+const mockDataClient = jest.fn((_owner: object) => ({ rpc: mockSeatRpc }));
+const mockGetSupabase = jest.fn(() => ({ rpc: mockSeatRpc }));
+async function mockSeatRpc(name: string, args?: Record<string, unknown>) {
+  try {
+    const data = name === 'can_request'
+      ? await mockReaders.canRequest?.()
+      : await mockReaders.getMyRideStatus?.(String(args?.p_ride_id));
+    return { data, error: null, status: 200 };
+  } catch (error) {
+    if (error instanceof RequestsError && error.classification === 'rejected') {
+      return { data: null, error: { message: error.code }, status: 400 };
+    }
+    throw error;
+  }
+}
+jest.mock('../../lib/supabase', () => ({
+  getHost: () => ({
+    ownerHandle: () => mockOwner,
+    isOwner: (owner: object) => owner === mockOwner && mockOwnerStatus !== 'stale',
+    snapshot: () => ({ state: 'signedIn' }),
+    sessionStatus: () => mockOwnerStatus,
+    endSession: mockEndSession,
+    dataClient: mockDataClient,
+  }),
+  getSupabase: () => mockGetSupabase(),
+}));
+const mockEndSession = jest.fn<(owner: AttemptSession['owner']) => Promise<'ended'>>().mockResolvedValue('ended');
+let mockOwnerStatus: 'ok' | 'unpersisted' | 'stale' = 'ok';
+const mockSession: AttemptSession = { userId: 'user-a', owner: mockOwner };
 const mockStore = new Map<string, PendingAttemptInput & AttemptSession>();
 jest.mock('../../features/requests/attemptSession', () => ({
+  checkSeatOwner: jest.requireActual<typeof import('../../features/requests/attemptSession')>(
+    '../../features/requests/attemptSession',
+  ).checkSeatOwner,
   getAttemptSession: async (): Promise<AttemptSession | null> => mockSession,
 }));
 jest.mock('../../features/requests/pendingAttempt', () => ({
   savePendingAttempt: jest.fn((input: PendingAttemptInput, session: AttemptSession) => {
-    mockStore.set(`${session.userId}:${input.rideId}`, { ...input, userId: session.userId, accessToken: session.accessToken });
+    mockStore.set(`${session.userId}:${input.rideId}`, { ...input, userId: session.userId, owner: session.owner });
   }),
-  getPendingAttempt: jest.fn((userId: string, rideId: string) => mockStore.get(`${userId}:${rideId}`) ?? null),
+  getPendingAttempt: jest.fn((session: AttemptSession, rideId: string) => {
+    const saved = mockStore.get(`${session.userId}:${rideId}`);
+    return saved?.owner === session.owner ? saved ?? null : null;
+  }),
   clearPendingAttempts: jest.fn(() => { mockStore.clear(); }),
   sendPendingAttempt: jest.fn(async () => ({ kind: 'none' })),
   reconcilePendingAttempt: jest.fn(async () => ({ kind: 'none' })),
@@ -126,15 +162,16 @@ function riderRequest(overrides: Partial<RequestView> = {}): RequestView {
 }
 
 type DetailView = 'listed' | 'shared';
-async function startDetail(view: DetailView, status: MyRideStatus | RequestsError, projection: RideProjection = listedProjection) {
+async function startDetail(view: DetailView, status: MyRideStatus | RequestsError, projection: RideProjection = listedProjection, held?: Promise<MyRideStatus>) {
   const ridesApi = {
     getRide: jest.fn(async () => projection),
     resolveSharedRide: jest.fn(async () => ({ state: projection.state, ride: projection })),
   } as unknown as RidesApi;
   const requestsApi = {
-    getMyRideStatus: jest.fn(async () => { if (status instanceof RequestsError) throw status; return status; }),
+    getMyRideStatus: jest.fn(async () => { if (status instanceof RequestsError) throw status; return held ?? status; }),
     canRequest: jest.fn(async () => 'ok'),
   } as unknown as RequestsApi;
+  mockReaders = requestsApi;
   const route = view === 'listed' ? <ListRideRoute /> : <SharedRideDetail code="CODE1234" />;
   const rendered = await render(<RidesApiProvider api={ridesApi}><RequestsApiProvider api={requestsApi}>{route}</RequestsApiProvider></RidesApiProvider>);
   return {
@@ -147,6 +184,10 @@ async function startDetail(view: DetailView, status: MyRideStatus | RequestsErro
 }
 
 beforeEach(() => {
+  mockOwnerStatus = 'ok';
+  mockEndSession.mockClear();
+  mockDataClient.mockClear();
+  mockGetSupabase.mockClear();
   mockPush.mockClear();
   mockReplace.mockClear();
   mockStore.clear();
@@ -219,6 +260,8 @@ test.each(['listed', 'shared'] as const)('7 F89: while the status loads the scre
     getMyRideStatus: jest.fn(() => new Promise<MyRideStatus>(() => {})),
     canRequest: jest.fn(async () => 'ok'),
   } as unknown as RequestsApi;
+  mockReaders = requestsApi;
+  mockReaders = requestsApi;
   const route = view === 'listed' ? <ListRideRoute /> : <SharedRideDetail code="CODE1234" />;
   await render(<RidesApiProvider api={ridesApi}><RequestsApiProvider api={requestsApi}>{route}</RequestsApiProvider></RidesApiProvider>);
   expect((await screen.findAllByText(/Maadi/)).length).toBeGreaterThan(0);
@@ -354,7 +397,7 @@ test('6.2 D2 button: a request-button tap with an unsettled attempt opens R1 wit
   const button = await screen.findByRole('button', { name: 'Request a seat' });
   expect(screen.getByRole('button', { name: 'Checking your request…' })).toBeTruthy();
   await fireEvent.press(button);
-  expect(mockPush).toHaveBeenCalledWith({ pathname: '/ride/[id]/request', params: { id: 'ride-1' } });
+  expect(mockPush).toHaveBeenCalledWith({ pathname: '/ride/[id]/request', params: { id: 'ride-1', clientRequestId: 'key-1' } });
   expect(canRequest).not.toHaveBeenCalled();
 });
 
@@ -372,7 +415,7 @@ test.each(viewStateTable)('7 F64: the saved-attempt row shows in every ride stat
   const row = await screen.findByRole('button', { name: 'Checking your request…' });
   if (dayState === 'available') expect(screen.getByRole('button', { name: 'Request sent' })).toBeTruthy();
   await fireEvent.press(row);
-  expect(mockPush).toHaveBeenCalledWith({ pathname: '/ride/[id]/request', params: { id: 'ride-1' } });
+  expect(mockPush).toHaveBeenCalledWith({ pathname: '/ride/[id]/request', params: { id: 'ride-1', clientRequestId: 'key-1' } });
 });
 
 test('7 F64 / 13: with the ride now full and a newer request on the ride, the saved-attempt row still shows with the status row and no D4a', async () => {
@@ -445,4 +488,77 @@ test.each(dayStates)('7 owner row in every ride state, with no D4a for the owner
   await startDetail('listed', ownerStatus({ day_state: dayState, seats_left: dayState === 'full' ? 0 : 2, ride: { ...statusRide, state: dayState } }));
   expect(await screen.findByText('Requests · 1 · Riders · 2')).toBeTruthy();
   if (dayState === 'full') expect(screen.queryByRole('alert')).toBeNull();
+});
+
+test.each(['loss', 'replacement'] as const)('T7 retained ride-detail Resume is inert after %s', async change => {
+  savePendingAttempt(attemptInput, mockSession);
+  const { canRequest } = await startDetail('listed', riderStatus());
+  const button = await screen.findByRole('button', { name: 'Checking your request…' });
+  const resume = button.props.onClick ?? button.props.onPress;
+  if (change === 'loss') mockOwnerStatus = 'stale';
+  else savePendingAttempt({ ...attemptInput, clientRequestId: 'key-2' }, mockSession);
+
+  await act(async () => { resume(); });
+
+  expect(mockPush).not.toHaveBeenCalled();
+  expect(canRequest).not.toHaveBeenCalled();
+});
+
+test('PG6 ride-detail gate and status use the originating owner client', async () => {
+  const { canRequest } = await startDetail('listed', riderStatus());
+  await fireEvent.press(await screen.findByRole('button', { name: 'Request a seat' }));
+  expect(canRequest).toHaveBeenCalledTimes(1);
+  expect(mockDataClient.mock.calls).toEqual([[mockOwner], [mockOwner]]);
+  expect(mockGetSupabase).not.toHaveBeenCalled();
+});
+
+function holdRead<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (error: Error) => void;
+  const promise = new Promise<T>((accept, refuse) => { resolve = accept; reject = refuse; });
+  return { promise, resolve, reject };
+}
+
+test.each(['fulfilment', 'rejection'] as const)('PG6 held gate %s ends the unpersisted owner and publishes nothing', async settlement => {
+  const { canRequest } = await startDetail('listed', riderStatus());
+  const held = holdRead<'phone_unverified'>();
+  canRequest.mockReturnValueOnce(held.promise);
+  await fireEvent.press(await screen.findByRole('button', { name: 'Request a seat' }));
+  expect(canRequest).toHaveBeenCalledTimes(1);
+  mockOwnerStatus = 'unpersisted';
+
+  await act(async () => {
+    if (settlement === 'fulfilment') held.resolve('phone_unverified');
+    else held.reject(Error('gate failed'));
+  });
+
+  expect({ endSession: mockEndSession.mock.calls.length,
+    requested: screen.queryByRole('button', { name: 'Request a seat' }) !== null,
+    retry: screen.queryByRole('button', { name: 'Try again' }) !== null }).toEqual({
+    endSession: 1, requested: true, retry: false,
+  });
+  expect(mockEndSession).toHaveBeenCalledWith(mockOwner);
+  expect(mockPush).not.toHaveBeenCalled();
+  expect(mockReplace).not.toHaveBeenCalled();
+});
+
+test.each(['fulfilment', 'rejection'] as const)('PG6 held status %s ends the unpersisted owner and publishes nothing', async settlement => {
+  const held = holdRead<MyRideStatus>();
+  const { getMyRideStatus } = await startDetail('listed', riderStatus(), listedProjection, held.promise);
+  expect(getMyRideStatus).toHaveBeenCalledTimes(1);
+  mockOwnerStatus = 'unpersisted';
+
+  await act(async () => {
+    if (settlement === 'fulfilment') held.resolve(riderStatus());
+    else held.reject(Error('status failed'));
+  });
+
+  expect({ endSession: mockEndSession.mock.calls.length,
+    requested: screen.queryByRole('button', { name: 'Request a seat' }) !== null,
+    retry: screen.queryByRole('button', { name: 'Try again' }) !== null }).toEqual({
+    endSession: 1, requested: false, retry: false,
+  });
+  expect(mockEndSession).toHaveBeenCalledWith(mockOwner);
+  expect(mockPush).not.toHaveBeenCalled();
+  expect(mockReplace).not.toHaveBeenCalled();
 });

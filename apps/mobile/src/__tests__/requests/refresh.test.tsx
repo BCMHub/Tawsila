@@ -50,15 +50,27 @@ jest.mock('expo-router', () => ({
   router: { push: mockNavigate, replace: mockNavigate, back: () => {}, canGoBack: () => false },
 }));
 
-const mockSession = { userId: 'user-a', accessToken: 'test-attempt-token' };
+const mockOwner = Object.freeze({});
+const mockSession = { userId: 'user-a', owner: mockOwner };
 jest.mock('../../features/requests/attemptSession', () => ({
+  checkSeatOwner: () => 'ok',
   getAttemptSession: async () => mockSession,
 }), { virtual: true });
 
 const mockAttemptRpc = jest.fn<(name: string, args?: Record<string, unknown>) => Promise<AttemptRpcResponse>>();
-jest.mock('@supabase/supabase-js', () => ({ createClient: () => ({ rpc: mockAttemptRpc }) }));
-// babel-preset-expo routes process.env.EXPO_PUBLIC_* through expo/virtual/env, which binds process.env at import.
-jest.mock('expo/virtual/env', () => ({ get env() { return process.env; } }));
+let mockReaders: Apis['requests'];
+jest.mock('../../lib/supabase', () => ({
+  getHost: () => ({
+    ownerHandle: () => mockOwner,
+    dataClient: () => ({ rpc: async (name: string, args?: Record<string, unknown>) => {
+      if (name === 'get_my_ride_status') {
+        return { data: await mockReaders.getMyRideStatus(String(args?.p_ride_id)), error: null, status: 200 };
+      }
+      if (name === 'can_request') return { data: await mockReaders.canRequest(), error: null, status: 200 };
+      return mockAttemptRpc(name, args);
+    } }),
+  }),
+}));
 
 const ride: RideProjection = {
   ride_id: 'ride-1', share_code: 'CODE1234', route_id: 'route-1', direction: 'a_to_b',
@@ -138,6 +150,7 @@ function makeApis() {
 type Apis = ReturnType<typeof makeApis>;
 
 function start(element: ReactElement, api: Apis) {
+  mockReaders = api.requests;
   return render(
     <RidesApiProvider api={api.rides as unknown as RidesApi}>
       <RequestsApiProvider api={api.requests as unknown as RequestsApi}>{element}</RequestsApiProvider>
@@ -364,11 +377,6 @@ function expectLockedAttempt() {
 }
 
 test('P-F8 / spec 6.2 F15 and 7: R1 focus with an unsettled attempt only looks up the saved key and keeps inputs locked', async () => {
-  jest.replaceProperty(process, 'env', {
-    ...process.env,
-    EXPO_PUBLIC_SUPABASE_URL: 'https://supabase.example.invalid',
-    EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'test-publishable-key',
-  });
   const lookupArgs = ['get_request_by_client_id', { p_client_request_id: 'key-1' }];
   mockAttemptRpc
     .mockResolvedValueOnce({ data: null, error: { message: 'unauthorized' }, status: 401 })

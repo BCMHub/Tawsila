@@ -110,7 +110,19 @@ const mockRootHost = {
   isOwner: (handle: object) => handle === mockRouteOwner,
   snapshot: () => ({ state: 'signedIn' }),
   sessionStatus: () => 'ok',
-  sessionOf: async () => ({ userId: 'user-1', email: 'rider@example.invalid', accessToken: 'test-token' }),
+  sessionOf: async () => ({ userId: 'user-1' }),
+  dataClient: (owner: object) => {
+    if (owner !== mockRouteOwner) throw Error('Unexpected owner');
+    return { rpc: async (name: string, args?: { p_ride_id: string }) => {
+      switch (name) {
+        case 'can_request': return { data: 'ok', error: null };
+        case 'get_my_ride_status': return { data: await mockRequestsApi.getMyRideStatus(args!.p_ride_id), error: null };
+        case 'get_request_by_client_id': return { data: { request: null }, error: null };
+        case 'request_seat': return { data: { request_id: request.request_id, state: 'pending', replayed: false }, error: null };
+        default: throw Error(`Unexpected seat RPC: ${name}`);
+      }
+    } };
+  },
   subscribe: () => () => {},
   onOwnershipLost: () => () => {},
   onEvent: () => () => {},

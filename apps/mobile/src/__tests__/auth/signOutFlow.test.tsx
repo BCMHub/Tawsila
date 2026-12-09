@@ -592,3 +592,233 @@ test.each(['ticket', 'local', 'local after cleanup'] as const)(
     });
   },
 );
+
+const logoutEndpoint = signOutBaseUrl + '/auth/v1/logout?scope=local';
+const ticketModule = () => require('../../features/auth/signOutRun') as typeof import('../../features/auth/signOutRun');
+async function startLogoutMatrix(runtime: MatrixRuntime) {
+  const transport = globalThis.fetch;
+  await startMatrix(runtime);
+  // Keep the harness transport when Expo's runtime setup installs global fetch.
+  globalThis.fetch = transport;
+}
+const noConfirmation = "You're signed out on this phone. We couldn't confirm this with Tawsila, but your session was removed here.";
+
+test('[stage:9] T1 joined ticket handoff preserves order, cleans both stores and renders L5 without a protected route', async () => {
+  const fixtures = createSignOutFixtures();
+  const trace: string[] = [];
+  fixtures.server.respond('POST', logoutEndpoint, () => {
+    trace.push('logout');
+    return new Response(null, { status: 204 });
+  });
+  await withSignOutRuntimes(fixtures, {
+    async first(runtime) {
+      await startLogoutMatrix(runtime);
+      const owner = runtime.host.ownerHandle()!;
+      const { getAttemptSession } = require('../../features/requests/attemptSession') as typeof import('../../features/requests/attemptSession');
+      const seat = (await getAttemptSession(owner))!;
+      runtime.pendingSeat.savePendingAttempt({
+        rideId: matrixRide.ride_id, clientRequestId: 'joined-seat', seats: 1, pickupText: '', message: '',
+      }, seat);
+      expect(runtime.pendingSeat.listPendingAttempts(seat)).toHaveLength(1);
+      runtime.pendingRide.storePendingSharedRide('CODE1234');
+      // Leave a pre-manifest S2 chunk via the real adapter's failed catch-path sweep.
+      const { sessionJson } = require('./host/harness') as typeof import('./host/harness');
+      runtime.rawStorage.rejectNext('set', signOutSessionKey + '.chunk.1.1', 'before');
+      runtime.rawStorage.rejectNext('delete', signOutSessionKey + '.chunk.0.1', 'before');
+      await expect(runtime.secureStorage.setItem(signOutSessionKey, sessionJson({
+        access_token: 'x'.repeat(2_000), user: { id: signOutUserId },
+      }))).rejects.toThrow();
+      expect(fixtures.rawStore.has(signOutSessionKey + '.chunk.1.0')).toBe(true);
+      const { logoutObserver } = require('../../lib/supabase') as typeof import('../../lib/supabase');
+      const expo = require('expo') as typeof import('expo');
+      const { arm } = logoutObserver;
+      const { write, readAfterWrites } = runtime.marker;
+      const { reloadAppAsync } = expo;
+      const observations = [
+        jest.spyOn(logoutObserver, 'arm').mockImplementation((...args) => { trace.push('arm'); arm(...args); }),
+        jest.spyOn(runtime.marker, 'write').mockImplementation(value => { trace.push(value); return write(value); }),
+        jest.spyOn(runtime.marker, 'readAfterWrites').mockImplementation(() => { trace.push('read'); return readAfterWrites(); }),
+        jest.spyOn(expo, 'reloadAppAsync').mockImplementation(reason => {
+          if (reason) trace.push(reason);
+          return reloadAppAsync(reason);
+        }),
+      ];
+      try {
+        let admitted: ReturnType<typeof tapSignOut>;
+        await runtime.ui.act(async () => {
+          trace.push('tap');
+          admitted = tapSignOut(runtime);
+          await jest.advanceTimersByTimeAsync(0);
+        });
+        expect(admitted!).toBe('started');
+        expect(trace).toEqual([
+          'tap', 'signed-out-unconfirmed-v1', 'arm', 'logout', 'retire', 'drain clean',
+          'signed-out-reload-v1', 'read', 'clear', 'signout',
+        ]);
+        expect(runtime.pendingSeat.listPendingAttempts(seat)).toEqual([]);
+        expect(runtime.pendingRide.takePendingSharedRide()).toBeNull();
+      } finally {
+        for (const observation of observations) observation.mockRestore();
+      }
+    },
+    async second(runtime) {
+      expect(fixtures.rawStore.size).toBe(0);
+      await runtime.mount({ location: new URL('tawsila://ride/matrix-ride') });
+      await runtime.ui.waitFor(() => expect(runtime.auth?.state).toBe('signed_out'));
+      expect(runtime.host.snapshot().startupMarker).toBe('signed-out-reload-v1');
+      expect(runtime.ui.screen.getByRole('button', { name: 'Continue with Google' }).props.accessibilityState.disabled).toBe(false);
+      expect(runtime.ui.screen.queryByText(noConfirmation)).toBeNull();
+      expect(runtime.ui.screen.queryByRole('header', { name: 'Rides' })).toBeNull();
+      expect(runtime.ui.screen.queryByRole('button', { name: 'Request a seat' })).toBeNull();
+      expect(runtime.pendingRide.takePendingSharedRide()).toBeNull();
+      expect(runtime.host.ownerHandle()).toBeNull();
+    },
+  }, {
+    hostFactory(create, deps) {
+      const host = create(deps);
+      return {
+        ...host,
+        finishSignOut(ticket) {
+          const request = host.finishSignOut(ticket);
+          if (request.seq > 0) {
+            trace.push('retire');
+            void request.result.then(result => { trace.push('drain ' + result); });
+          }
+          return request;
+        },
+      };
+    },
+    linkIntake(sources) {
+      return {
+        ...sources,
+        expoLinking: {
+          ...sources.expoLinking,
+          clearInitialURL() { trace.push('clear'); sources.expoLinking.clearInitialURL(); },
+        },
+      };
+    },
+    disposeRun: () => ticketModule().disposeRun(),
+  });
+});
+
+test('[stage:9] T5 ticket tap commits W1, unmounts protected routes and refuses retained signIn', async () => {
+  const fixtures = createSignOutFixtures();
+  const exchange = jest.fn(async () => ({ idToken: 'should-not-be-used' }));
+  await withSignOutRuntimes(fixtures, {
+    async first(runtime) {
+      await startLogoutMatrix(runtime);
+      const retained = runtime.auth!.signIn;
+      const held = runtime.transport.hold('POST', logoutEndpoint);
+      let result: ReturnType<typeof tapSignOut>;
+      await runtime.ui.act(async () => { result = tapSignOut(runtime); });
+      expect(result!).toBe('started');
+      const screen = runtime.ui.screen;
+      expect(screen.queryByRole('header', { name: 'Rides' })).toBeNull();
+      expect(screen.getByText(/^Signing out/)).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Continue with Google' }).props.accessibilityState.disabled).toBe(true);
+      expect(screen.queryByRole('button', { name: /Apple/ })).toBeNull();
+      const calls = runtime.observations.hostCalls.filter(call => call === 'beginAttempt').length;
+      await runtime.ui.act(async () => { await retained('google'); });
+      expect(exchange).not.toHaveBeenCalled();
+      expect(runtime.observations.hostCalls.filter(call => call === 'beginAttempt')).toHaveLength(calls);
+      held.release(new Response(null, { status: 204 }));
+    },
+    async second() {},
+  }, {
+    providerFactory: Provider => function ProviderWithExchange(props) {
+      const React = require('react') as typeof import('react');
+      return React.createElement(Provider, { ...props, providers: { google: exchange } });
+    },
+    disposeRun: () => ticketModule().disposeRun(),
+  });
+});
+
+test.each(['W1', 'busy V1', 'enabled V1'] as const)(
+  '[stage:9] T5/T21(g) %s appears on the remounted provider first frame',
+  display => {
+    const fixtures = createSignOutFixtures();
+    const frames: string[] = [];
+    fixtures.server.respond('POST', logoutEndpoint, () => new Response(null, { status: 204 }));
+    return withSignOutRuntimes(fixtures, {
+      async first(runtime) {
+        await startLogoutMatrix(runtime);
+        const read = runtime.markerFile.hold('text');
+        let result: ReturnType<typeof tapSignOut>;
+        await runtime.ui.act(async () => { result = tapSignOut(runtime); });
+        expect(result!).toBe('started');
+        if (display !== 'W1') {
+          await runtime.ui.act(async () => { await jest.advanceTimersByTimeAsync(15_000); });
+          expect(runtime.ui.screen.getByRole('button', { name: 'Try again' }).props.accessibilityState.disabled).toBe(true);
+          if (display === 'enabled V1') {
+            const hostSnapshot = runtime.host.snapshot();
+            await runtime.ui.act(async () => { read.reject('before'); await jest.advanceTimersByTimeAsync(0); });
+            expect(runtime.host.snapshot()).toBe(hostSnapshot);
+          }
+        }
+        await runtime.unmount();
+        frames.length = 0;
+        await runtime.mount();
+        expect(frames[0]).toBe('signed_out');
+        expect(runtime.ui.screen.getByRole('button', { name: 'Continue with Google' }).props.accessibilityState.disabled).toBe(true);
+        if (display === 'W1') expect(runtime.ui.screen.getByText(/^Signing out/)).toBeTruthy();
+        else expect(runtime.ui.screen.getByRole('button', { name: 'Try again' }).props.accessibilityState.disabled).toBe(display === 'busy V1');
+      },
+      async second() {},
+    }, {
+      providerFactory: Provider => function ProviderWithFrames({ children, ...props }) {
+        const React = require('react') as typeof import('react');
+        const { useAuth } = jest.requireActual<typeof import('../../features/auth/AuthProvider')>('../../features/auth/AuthProvider');
+        function Frame() { frames.push(useAuth().state); return null; }
+        return React.createElement(Provider, props, React.createElement(Frame), children);
+      },
+      disposeRun: () => ticketModule().disposeRun(),
+    });
+  },
+);
+
+test.each(['ios', 'android'] as const)('[stage:11] T8 %s old runtime declines both initial and warm paths after the tap', platform => {
+  const fixtures = createSignOutFixtures();
+  return withSignOutRuntimes(fixtures, {
+    async first(runtime) {
+      await startLogoutMatrix(runtime);
+      const path = '/r/CODE1234';
+      const { redirectSystemPath } = require('../../app/+native-intent') as typeof import('../../app/+native-intent');
+      fixtures.links.iosRegistry = 'tawsila://r/CODE1234';
+      fixtures.links.androidReceipt = { deliveryId: 'outgoing', uri: 'tawsila://r/CODE1234' };
+      ticketModule().signOutRun.start(runtime.host.ownerHandle()!);
+      const initial = await redirectSystemPath({ path, initial: true });
+      const warm = await redirectSystemPath({ path, initial: false });
+      expect(initial).toBe('/');
+      expect([undefined, null, '']).toContain(warm);
+      expect(runtime.pendingRide.takePendingSharedRide()).toBeNull();
+    },
+    async second() {},
+  }, { platform, disposeRun: () => ticketModule().disposeRun() });
+});
+
+test.each([
+  ['L4', 'signed-out-unconfirmed-reload-v1'],
+  ['fresh V1', 'signed-out-reload-v1'],
+] as const)('[stage:9] T2/T15 %s renders from the fresh startup result', async (display, marker) => {
+  const fixtures = createSignOutFixtures();
+  fixtures.markerBytes = new TextEncoder().encode(marker);
+  await withSignOutRuntimes(fixtures, {
+    async first() {},
+    async second(runtime) {
+      if (display === 'fresh V1') {
+        runtime.rawStorage.rejectNext('delete', signOutSessionKey + '-user', 'before');
+      }
+      await runtime.mount();
+      await runtime.ui.act(async () => { await jest.advanceTimersByTimeAsync(0); });
+      if (display === 'L4') {
+        expect(runtime.host.snapshot()).toMatchObject({ state: 'signedOut', startupMarker: marker });
+        expect(runtime.ui.screen.queryByText(noConfirmation)).not.toBeNull();
+      } else {
+        expect(runtime.host.snapshot().state).toBe('startFailed');
+        expect(runtime.ui.screen.queryByText(/couldn.t finish signing out on this phone/i)).not.toBeNull();
+        expect(runtime.ui.screen.getByRole('button', { name: 'Try again' }).props.accessibilityState.disabled).toBe(false);
+        expect(runtime.host.beginAttempt({ token: 'blocked-fixture-token' })).toBeNull();
+      }
+    },
+  });
+});

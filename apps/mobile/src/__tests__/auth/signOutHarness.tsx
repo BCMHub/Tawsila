@@ -385,6 +385,7 @@ function createRuntime(fixtures: Fixtures, observations: Observations, options: 
   const restoreFetch = restoreValue(globalThis, 'fetch', io.intercept);
   const restoreUrl = restoreValue(process.env, 'EXPO_PUBLIC_SUPABASE_URL', signOutBaseUrl);
   const restoreKey = restoreValue(process.env, 'EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY', 'fixture-publishable-key');
+  let timersAtDispose: TimerHandle[] = [];
   let auth: ReturnType<typeof useAuth> | undefined;
   let view: Awaited<ReturnType<typeof ui.render>> | undefined;
   let host: AuthHost | undefined;
@@ -461,6 +462,7 @@ function createRuntime(fixtures: Fixtures, observations: Observations, options: 
     transport: io.transport,
     isAlive: () => alive,
     pendingTimers: scheduler.pending,
+    leakedAtDispose: () => timersAtDispose,
     emitAppState: sources.emitAppState,
     reload: () => (require('expo') as typeof import('expo')).reloadAppAsync(),
     async seedSignedIn() {
@@ -513,6 +515,7 @@ function createRuntime(fixtures: Fixtures, observations: Observations, options: 
         stopNavigation?.();
         host?.dispose();
         await Promise.resolve();
+        timersAtDispose = scheduler.pending();
         scheduler.cancel();
       }
     },

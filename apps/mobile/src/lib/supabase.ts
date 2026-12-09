@@ -3,6 +3,7 @@ import { AuthClient, type SupabaseClient } from '@supabase/supabase-js';
 import { AppState } from 'react-native';
 import { createAuthHost, type AuthHost } from '../features/auth/host';
 import { marker } from '../features/auth/installGuard';
+import { disposeRun } from '../features/auth/signOutRun';
 import { secureStorage } from '../features/auth/secureStorage';
 import { clearPendingAttempts } from '../features/requests/pendingAttempt';
 
@@ -138,6 +139,7 @@ export function getHost(): AuthHost {
 
 /** With no argument, the next getHost() creates a fresh production host. */
 export function setHostForTests(host?: AuthHost): void {
+  disposeRun();
   singleton = host === undefined ? undefined : installHost(host);
 }
 

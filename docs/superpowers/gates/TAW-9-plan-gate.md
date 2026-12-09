@@ -76,3 +76,56 @@ Correction 4 (2026-12-05T16:18:44Z, from TAW-51 close-out diff review 4):
 - Checklist A item 6: the remaining gaps are that Claude segments S1-S3 and the Claude reviews are charged as estimates (unmetered), and no contemporaneous close-out was written for S1 or S2. See TAW-9-accounting.md, Corrections 4.
 - A2 history: the round 7 draft (Fable, commit bc77b81) was never submitted to a gate. The owner paused it, and round 8 replaced it. "Codex reviewed spec rounds 1-18" therefore means the rounds actually submitted (attempts 1-17).
 - O4-4 sequencing is settled by the owner's decision. Plan line 272 calls it an "open owner item"; that is superseded. The Android release evidence (D-7 Android) is still due after TAW-13 delivers Android sign-in.
+
+Attempt: 4   Round: TAW-67 plan gate attempt 1 of 2 (lean plan against the built host; FULL review)
+Document: docs/superpowers/plans/2026-12-05-TAW-9-logout.md
+Revision: 7ef37f4:dbc2364efd9a4f5d2b567401d6556d2a6ef0a1e3
+Spec revision: 38f21e2:f8fcc2c3776d815ec4b5bd02871eecead6ec2dcd (owner-approved 2026-12-09 with R14, O-64)
+Card binding: authoringCard=TAW-67 implCard=TAW-9; criteria sha256 470f7bd85c51328e35b2559a0833a1f4fcb2860c415fd7235c1aba85ee9f12ad
+Author: Claude claude-opus-5-5   Reviewer: Codex gpt-6.2-sol (high)
+Findings: P0=0 P1=16 P2=12 P3=1
+Criteria mapping: AC1–AC5 mapped; D-7 Android release sequence UNCOVERED (PG17)
+Raw output: .clh/evidence/TAW-67/plan-gate-1-raw.jsonl; last message .clh/evidence/TAW-67/plan-gate-1-last.md
+Usage: 214,171 tokens (input 3,484,659 − cached 3,296,640 + output 26,152)   Started: 2026-12-09T10:41:02Z  Ended: 2026-12-09T10:50:38Z
+Notes: Blocking: PG1–PG11, PG13–PG17. Non-blocking: PG12, PG18–PG29. Attempts used: 1 of 2.
+Verdict: FAIL
+
+Attempt: 5   Round: TAW-67 plan gate attempt 2 of 2, LAST (narrow: PG1–PG29 and lines changed 7ef37f4..6ffbd0f)
+Document: docs/superpowers/plans/2026-12-05-TAW-9-logout.md
+Revision: 6ffbd0f:c3ac6025175b93037ea0f7f941404edc5ccbcff6
+Spec revision: 38f21e2:f8fcc2c3776d815ec4b5bd02871eecead6ec2dcd
+Card binding: as attempt 4
+Author: Claude claude-opus-5-5   Reviewer: Codex gpt-6.2-sol (high)
+Findings: P0=2 P1=6 P2=8 P3=1
+Raw output: .clh/evidence/TAW-67/plan-gate-2-raw.jsonl; last message .clh/evidence/TAW-67/plan-gate-2-last.md
+Usage: 196,138 tokens (input 3,465,868 − cached 3,295,104 + output 25,374)   Started: 2026-12-09T10:52:26Z  Ended: 2026-12-09T11:01:43Z
+Notes: RESOLVED: PG1, PG5–PG8, PG10, PG12–PG15, PG17–PG22, PG24, PG27–PG29. Still open blocking: PG2, PG3, PG4, PG9, PG11, PG16. New blocking: PG32, PG33 (P0). Non-blocking open/new: PG23, PG25, PG26, PG30, PG31, PG34–PG37. Plan gate cap 2/2 reached → STOP; owner decides (Tier 2).
+Verdict: FAIL
+
+Attempt: 6   Round: TAW-67 plan gate attempt 3 (owner-approved extra after the cap, O-65; narrow: attempt-2 open/new findings and lines changed 6ffbd0f..6b67a1b)
+Document: docs/superpowers/plans/2026-12-05-TAW-9-logout.md
+Revision: 6b67a1b:c909bd4f262e6a1b121ea8771e9debbde96669f8
+Spec revision: 38f21e2:f8fcc2c3776d815ec4b5bd02871eecead6ec2dcd
+Card binding: as attempt 4
+Author: Claude claude-opus-5-5   Reviewer: Codex gpt-6.2-sol (high)
+Findings: P0=0 P1=3 P2=4 P3=0
+Raw output: .clh/evidence/TAW-67/plan-gate-3-raw.jsonl; last message .clh/evidence/TAW-67/plan-gate-3-last.md
+Usage: 176,945 tokens (input 2,520,212 − cached 2,362,880 + output 19,613)   Started: 2026-12-09T11:04:14Z  Ended: 2026-12-09T11:11:30Z
+Notes: Blocking: PG4, PG9 (open), PG38 (new). Non-blocking: PG23, PG30, PG39, PG40. Blocking trend 16 → 8 → 3. O-65 extra attempt used → STOP; owner decides (Tier 2). Spend 3,799,495 of HARD 3.9M.
+Verdict: FAIL
+
+Attempt: 7   Round: TAW-67 plan gate attempt 4 (second owner-approved extra, O-66; narrow: attempt-3 open/new findings and lines changed e06429d..ad0014b)
+Document: docs/superpowers/plans/2026-12-05-TAW-9-logout.md
+Revision: ad0014b:059f841586f0aa12685e0b52e67b1cbecff0a2a4
+Spec revision: 38f21e2:f8fcc2c3776d815ec4b5bd02871eecead6ec2dcd
+Card binding: as attempt 4
+Author: Claude claude-opus-5-5   Reviewer: Codex gpt-6.2-sol (high)
+Findings: P0=0 P1=0 P2=3 P3=1
+Raw output: .clh/evidence/TAW-67/plan-gate-4-raw.jsonl; last message .clh/evidence/TAW-67/plan-gate-4-last.md
+Usage: 163,391 tokens (input 2,242,588 − cached 2,095,488 + output 16,291)   Started: 2026-12-09T11:13:40Z  Ended: 2026-12-09T11:19:49Z
+Notes: Non-blocking, carried to implementation as notes (the plan is not edited after this PASS): PG23 (invoke the retained and remounted signIn callbacks during the hold before checking the counters), PG41 (staged [stage:9] cases live in signOutFlow.test.tsx; Task 3.3 replay uses only the filtered commands), PG42 (superseded-reference case: assert zero host mutations, allow the snapshot read), PG43 (Task 13.1 reuses the Task 5 ownerSql.ts helper). Blocking trend 16 → 8 → 3 → 0.
+Verdict: PASS
+Approved: (pending owner document approval binding spec f8fcc2c3776d815ec4b5bd02871eecead6ec2dcd, plan 059f841586f0aa12685e0b52e67b1cbecff0a2a4, criteria 470f7bd8…, Figma 2j3vO1USLBA8XiRpQKCF3H section 300:2829)
+Approved: owner (Sherif Ehab) 2026-12-09T11:31:15Z https://app.notion.com/p/43194bb424478199a40ed944c3147ad9 authoringCard=TAW-67 implCard=TAW-9 spec=f8fcc2c3776d815ec4b5bd02871eecead6ec2dcd plan=059f841586f0aa12685e0b52e67b1cbecff0a2a4 authoringScopeDigest=bd027ac2b94673418624b9aed257264f5a5a42bd2852d31890c0f654f10af31f implCriteriaHash=470f7bd85c51328e35b2559a0833a1f4fcb2860c415fd7235c1aba85ee9f12ad figma=2j3vO1USLBA8XiRpQKCF3H section 300:2829
+
+Owner exception O-67 (2026-12-09, "Exception, skip final review"): TAW-67 is integrated although the docs gate (CLH-Mobile scripts/tawsila_docs_gate.py, output .clh/evidence/TAW-67/docs-gate-3403da3.txt) fails on three record-format items only: (1) the TAW-51 spec-gate block 'Attempt: 18' records a result word the current gate does not accept (on main since 1efa7b2, before the stricter gate of CLH-19/20; the file is append-only); (2) the spec gate's final block is FAIL because the spec was closed by owner acceptance of R14 (O-64), not by a PASS; (3) the plan PASS block (plan gate attempt 7) has no criteria-mapping line; the reviewer's mapping is in .clh/evidence/TAW-67/plan-gate-4-last.md. The independent exact-commit review is skipped by the same decision (cap 4.1M); the spec and plan content was reviewed in spec gate attempts 22–28 and plan gate attempts 4–7.

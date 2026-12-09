@@ -248,3 +248,93 @@ Correction (2026-12-05T15:53:01Z, append-only; from TAW-51 close-out diff review
 
 Correction 2 (2026-12-05T16:03:48Z, append-only; from TAW-51 close-out diff review 2):
 - Attempt 17 "300K cap reached": the cap (300,000 Codex tokens from 1,960,976) left 41,782 tokens after attempts 16 and 17 (258,218 used). The stop was taken because the next full attempt (about 130,000, as attempts 16 and 17 used) could not fit in the remainder, and the owner had agreed to stop rather than exceed it. Remaining cap at the stop: 41,782. Later attempts ran under fresh owner instructions.
+
+Attempt: 22   Round: TAW-67 spec gate attempt 1 (full review of the revision for the built host; sprints S1/S2 closed under O-56/O-58)
+Document: docs/superpowers/specs/2026-12-03-TAW-9-design.md
+Revision: b17800534a17e0c39af2991a4036eb2c7ca39736:37cba684c011c6c0b5062174dffd6522c5a05311
+Card binding: criteria snapshot TAW-9 rev 1 AC1..AC5 sha256 470f7bd85c51328e35b2559a0833a1f4fcb2860c415fd7235c1aba85ee9f12ad; TAW-67 card criteria (O-34 items, citations at main 5fda75a, O-53/O-54); Figma section 300:2829 (no version ID, as approved)
+Author: Claude claude-opus-5-5   Reviewer: Codex gpt-6.2-sol (high)
+Findings: P0=0 P1=12 P2=8 P3=0
+Criteria mapping: AC1 -> §§3.2–3.4, 3.7–3.8, 7; AC2 -> §§3.3–3.8, 4, 7; AC3 -> §§5, 7; AC4 -> §7; AC5 -> §§1, 3.7, 7; O-34 items -> §§2, 3.2, 3.3, 3.3a, 3.5, 7
+Raw output: .clh/evidence/TAW-67/spec-gate-1-raw.jsonl; last message .clh/evidence/TAW-67/spec-gate-1-last.md
+Usage: 224,181 tokens (input 4,652,587 − cached 4,449,536 + output 21,130)   Started: 2026-12-09T05:34:26Z  Ended: 2026-12-09T05:42:27Z
+Notes: Blocking BEHAVIOUR/SAFETY P1: GT1–GT12. Non-blocking: GT13–GT20. Consecutive technical failures: 0. Attempts used: 1 of 4 (TAW-67).
+Verdict: FAIL
+
+Attempt: 23   Round: TAW-67 spec gate attempt 2 (narrow check: GT1–GT20 and changed lines)
+Document: docs/superpowers/specs/2026-12-03-TAW-9-design.md
+Revision: ebd5a2f:92f4cb5a04797b2bb5023a480b5d2817d6e5478f
+Card binding: as attempt 22
+Author: Claude claude-opus-5-5   Reviewer: Codex gpt-6.2-sol (high)
+Findings: P0=0 P1=8 P2=8 P3=1
+Criteria mapping: as attempt 22, plus O-35/HG34 -> §§3.3a, 3.5, 7; no UNCOVERED
+Raw output: .clh/evidence/TAW-67/spec-gate-2-raw.jsonl; last message .clh/evidence/TAW-67/spec-gate-2-last.md
+Usage: 173,422 tokens (input 3,473,188 − cached 3,318,912 + output 19,146)   Started: 2026-12-09T05:44:31Z  Ended: 2026-12-09T05:51:45Z
+Notes: RESOLVED GT2, GT4, GT5, GT9, GT10, GT14, GT16, GT20. OPEN blocking GT1, GT3, GT6, GT7, GT8, GT11, GT12; new blocking GT21. Non-blocking: GT13, GT15, GT17, GT18, GT19, GT22–GT25. Consecutive technical failures: 0. Attempts used: 2 of 4 (TAW-67).
+Verdict: FAIL
+
+Attempt: 24   Round: TAW-67 spec gate attempt 3 (narrow check: attempt-2 open/new findings and changed lines)
+Document: docs/superpowers/specs/2026-12-03-TAW-9-design.md
+Revision: c931e1c:dc653c96c099554b630bec5f76984fda2a632d32
+Card binding: as attempt 22
+Author: Claude claude-opus-5-5   Reviewer: Codex gpt-6.2-sol (high)
+Findings: P0=0 P1=5 P2=4 P3=0
+Criteria mapping: as attempt 23; no UNCOVERED (HG85 noted with GT1 open)
+Raw output: .clh/evidence/TAW-67/spec-gate-3-raw.jsonl; last message .clh/evidence/TAW-67/spec-gate-3-last.md
+Usage: 150,581 tokens (input 2,336,596 − cached 2,200,832 + output 14,817)   Started: 2026-12-09T05:53:51Z  Ended: 2026-12-09T05:59:31Z
+Notes: RESOLVED GT3, GT7, GT8, GT13, GT15, GT18, GT19, GT23, GT24, GT25. OPEN blocking GT1, GT6, GT11, GT12; new blocking GT27. Non-blocking: GT17, GT21, GT22, GT26. Consecutive technical failures: 0. Attempts used: 3 of 4 (TAW-67).
+Verdict: FAIL
+
+Attempt: 25   Round: TAW-67 spec gate attempt 4 (last under the cap; narrow check: attempt-3 open/new findings and changed lines)
+Document: docs/superpowers/specs/2026-12-03-TAW-9-design.md
+Revision: c4fae51:8dc2934204915811895670c91048d744d9e10f5d
+Card binding: as attempt 22
+Author: Claude claude-opus-5-5   Reviewer: Codex gpt-6.2-sol (high)
+Findings: P0=0 P1=6 P2=3 P3=0
+Criteria mapping: as attempt 24; HG85 closure blocked by GT1 and GT29; no UNCOVERED
+Raw output: .clh/evidence/TAW-67/spec-gate-4-raw.jsonl; last message .clh/evidence/TAW-67/spec-gate-4-last.md
+Usage: 138,080 tokens (input 1,666,960 − cached 1,542,528 + output 13,648)   Started: 2026-12-09T06:06:13Z  Ended: 2026-12-09T06:11:19Z
+Notes: RESOLVED GT6, GT21, GT22, GT26. OPEN blocking GT1, GT11, GT12, GT27; new blocking GT28, GT29. Non-blocking: GT17, GT30, GT31. Attempt cap (4) reached; any further attempt is the owner's decision (post-stop, Tier 2). Consecutive technical failures: 0.
+Verdict: FAIL
+
+Attempt: 26   Round: TAW-67 spec gate attempt 5 (owner post-stop exception O-62; narrow check: attempt-4 open/new findings and changed lines)
+Document: docs/superpowers/specs/2026-12-03-TAW-9-design.md
+Revision: 50e4228:3b9b25f9268a631f532a5f56c6f77e85a8916921
+Card binding: as attempt 22
+Author: Claude claude-opus-5-5   Reviewer: Codex gpt-6.2-sol (high)
+Findings: P0=0 P1=5 P2=4 P3=1
+Criteria mapping: as attempt 25; no UNCOVERED
+Raw output: .clh/evidence/TAW-67/spec-gate-5-raw.jsonl; last message .clh/evidence/TAW-67/spec-gate-5-last.md
+Usage: 156,709 tokens (input 2,207,098 − cached 2,066,944 + output 16,555)   Started: 2026-12-09T06:13:20Z  Ended: 2026-12-09T06:19:33Z
+Notes: RESOLVED (incl. by R13) GT1, GT11, GT27. OPEN blocking GT12, GT28, GT29; new blocking GT32, GT33. Non-blocking: GT17, GT30, GT31, GT34, GT35. O-62 allowed one attempt; loop stopped; reported to the owner. Consecutive technical failures: 0.
+Verdict: FAIL
+
+Attempt: 27   Round: TAW-67 spec gate attempt 6 (fresh cap 1 of 3 under O-63; FULL review after D7)
+Document: docs/superpowers/specs/2026-12-03-TAW-9-design.md
+Revision: 63b95a8:441ff3af81cefc317d0fdc2fe0087f0e897dbb61
+Card binding: as attempt 22
+Author: Claude claude-opus-5-5   Reviewer: Codex gpt-6.2-sol (high)
+Findings: P0=0 P1=10 P2=3 P3=1
+Criteria mapping: not restated by the reviewer; no UNCOVERED reported
+Raw output: .clh/evidence/TAW-67/spec-gate-6-raw.jsonl; last message .clh/evidence/TAW-67/spec-gate-6-last.md
+Usage: 210,968 tokens (input 3,659,351 − cached 3,467,392 + output 19,009)   Started: 2026-12-09T06:26:11Z  Ended: 2026-12-09T06:33:17Z
+Notes: Blocking BEHAVIOUR/SAFETY P1: GT1–GT10 (numbering restarts for the D7 review). Non-blocking: GT11–GT14. Consecutive technical failures: 0. Fresh attempts used: 1 of 3.
+Verdict: FAIL
+
+Attempt: 28   Round: TAW-67 spec gate attempt 7 (fresh cap 2 of 3 under O-63; narrow check: attempt-6 GT1–GT14 and lines changed 63b95a8..c269ac5)
+Document: docs/superpowers/specs/2026-12-03-TAW-9-design.md
+Revision: c269ac5:626195cb51b1468a3e987e03b2608316fda114fd
+Card binding: as attempt 22
+Author: Claude claude-opus-5-5   Reviewer: Codex gpt-6.2-sol (high)
+Findings: P0=0 P1=10 P2=4 P3=1
+Criteria mapping: restated by the reviewer; no UNCOVERED reported
+Raw output: .clh/evidence/TAW-67/spec-gate-7-raw.jsonl; last message .clh/evidence/TAW-67/spec-gate-7-last.md
+Usage: 161,470 tokens (input 2,343,703 − cached 2,199,936 + output 17,703)   Started: 2026-12-09T09:39:11Z  Ended: 2026-12-09T09:45:56Z
+Notes: RESOLVED: GT1, GT6, GT9, GT12, GT13. Still open blocking: GT2, GT3, GT4, GT5, GT7, GT8, GT10. New blocking: GT15, GT16, GT17. Non-blocking: GT11, GT14, GT18, GT19, GT20. An earlier run of this attempt was a technical failure (Codex usage limit, files spec-gate-7-techfail1-*); it is not counted. Fresh attempts used: 2 of 3.
+Verdict: FAIL
+
+Owner disposition after attempt 28 (2026-12-09, O-64): "Am accepting all risks and add them in follow up card that will review after MVP". Every finding open at attempt 28 (blocking GT2, GT3, GT4, GT5, GT7, GT8, GT10, GT15, GT16, GT17; non-blocking GT11, GT14, GT18, GT19, GT20) is accepted as residual R14 and tracked on TAW-68 (review after MVP). Attempt 8 is not run. The spec gate closes by owner acceptance, not by a PASS. Spec edits after attempt 28 are limited to recording O-64/R14 (§1, §6, §8, §9) and the precedence rule in O-64.
+
+Owner spec approval (2026-12-09T10:05Z, owner reply "Approved"): TAW-9 spec at 38f21e2, blob f8fcc2c3776d815ec4b5bd02871eecead6ec2dcd, with residual R14 (O-64, follow-up TAW-68). The owner also accepted that the plan work may pass the 3.5M check-in point within the 3.9M HARD cap. Next: lean plan and plan gate (at most 2 attempts).
+
+Owner exception O-67 (2026-12-09, "Exception, skip final review"): TAW-67 is integrated although the docs gate (CLH-Mobile scripts/tawsila_docs_gate.py, output .clh/evidence/TAW-67/docs-gate-3403da3.txt) fails on three record-format items only: (1) the TAW-51 spec-gate block 'Attempt: 18' records a result word the current gate does not accept (on main since 1efa7b2, before the stricter gate of CLH-19/20; the file is append-only); (2) the spec gate's final block is FAIL because the spec was closed by owner acceptance of R14 (O-64), not by a PASS; (3) the plan PASS block (plan gate attempt 7) has no criteria-mapping line; the reviewer's mapping is in .clh/evidence/TAW-67/plan-gate-4-last.md. The independent exact-commit review is skipped by the same decision (cap 4.1M); the spec and plan content was reviewed in spec gate attempts 22–28 and plan gate attempts 4–7.

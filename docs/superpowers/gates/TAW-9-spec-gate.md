@@ -320,3 +320,15 @@ Raw output: .clh/evidence/TAW-67/spec-gate-6-raw.jsonl; last message .clh/eviden
 Usage: 210,968 tokens (input 3,659,351 − cached 3,467,392 + output 19,009)   Started: 2026-12-09T06:26:11Z  Ended: 2026-12-09T06:33:17Z
 Notes: Blocking BEHAVIOUR/SAFETY P1: GT1–GT10 (numbering restarts for the D7 review). Non-blocking: GT11–GT14. Consecutive technical failures: 0. Fresh attempts used: 1 of 3.
 Verdict: FAIL
+
+Attempt: 28   Round: TAW-67 spec gate attempt 7 (fresh cap 2 of 3 under O-63; narrow check: attempt-6 GT1–GT14 and lines changed 63b95a8..c269ac5)
+Document: docs/superpowers/specs/2026-12-03-TAW-9-design.md
+Revision: c269ac5:626195cb51b1468a3e987e03b2608316fda114fd
+Card binding: as attempt 22
+Author: Claude claude-opus-5-5   Reviewer: Codex gpt-6.2-sol (high)
+Findings: P0=0 P1=10 P2=4 P3=1
+Criteria mapping: restated by the reviewer; no UNCOVERED reported
+Raw output: .clh/evidence/TAW-67/spec-gate-7-raw.jsonl; last message .clh/evidence/TAW-67/spec-gate-7-last.md
+Usage: 161,470 tokens (input 2,343,703 − cached 2,199,936 + output 17,703)   Started: 2026-12-09T09:39:11Z  Ended: 2026-12-09T09:45:56Z
+Notes: RESOLVED: GT1, GT6, GT9, GT12, GT13. Still open blocking: GT2, GT3, GT4, GT5, GT7, GT8, GT10. New blocking: GT15, GT16, GT17. Non-blocking: GT11, GT14, GT18, GT19, GT20. An earlier run of this attempt was a technical failure (Codex usage limit, files spec-gate-7-techfail1-*); it is not counted. Fresh attempts used: 2 of 3.
+Verdict: FAIL

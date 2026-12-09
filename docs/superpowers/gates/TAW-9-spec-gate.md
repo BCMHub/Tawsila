@@ -284,3 +284,15 @@ Raw output: .clh/evidence/TAW-67/spec-gate-3-raw.jsonl; last message .clh/eviden
 Usage: 150,581 tokens (input 2,336,596 − cached 2,200,832 + output 14,817)   Started: 2026-12-09T05:53:51Z  Ended: 2026-12-09T05:59:31Z
 Notes: RESOLVED GT3, GT7, GT8, GT13, GT15, GT18, GT19, GT23, GT24, GT25. OPEN blocking GT1, GT6, GT11, GT12; new blocking GT27. Non-blocking: GT17, GT21, GT22, GT26. Consecutive technical failures: 0. Attempts used: 3 of 4 (TAW-67).
 Verdict: FAIL
+
+Attempt: 25   Round: TAW-67 spec gate attempt 4 (last under the cap; narrow check: attempt-3 open/new findings and changed lines)
+Document: docs/superpowers/specs/2026-12-03-TAW-9-design.md
+Revision: c4fae51:8dc2934204915811895670c91048d744d9e10f5d
+Card binding: as attempt 22
+Author: Claude claude-opus-5-5   Reviewer: Codex gpt-6.2-sol (high)
+Findings: P0=0 P1=6 P2=3 P3=0
+Criteria mapping: as attempt 24; HG85 closure blocked by GT1 and GT29; no UNCOVERED
+Raw output: .clh/evidence/TAW-67/spec-gate-4-raw.jsonl; last message .clh/evidence/TAW-67/spec-gate-4-last.md
+Usage: 138,080 tokens (input 1,666,960 − cached 1,542,528 + output 13,648)   Started: 2026-12-09T06:06:13Z  Ended: 2026-12-09T06:11:19Z
+Notes: RESOLVED GT6, GT21, GT22, GT26. OPEN blocking GT1, GT11, GT12, GT27; new blocking GT28, GT29. Non-blocking: GT17, GT30, GT31. Attempt cap (4) reached; any further attempt is the owner's decision (post-stop, Tier 2). Consecutive technical failures: 0.
+Verdict: FAIL

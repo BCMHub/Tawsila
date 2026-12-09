@@ -248,3 +248,15 @@ Correction (2026-12-05T15:53:01Z, append-only; from TAW-51 close-out diff review
 
 Correction 2 (2026-12-05T16:03:48Z, append-only; from TAW-51 close-out diff review 2):
 - Attempt 17 "300K cap reached": the cap (300,000 Codex tokens from 1,960,976) left 41,782 tokens after attempts 16 and 17 (258,218 used). The stop was taken because the next full attempt (about 130,000, as attempts 16 and 17 used) could not fit in the remainder, and the owner had agreed to stop rather than exceed it. Remaining cap at the stop: 41,782. Later attempts ran under fresh owner instructions.
+
+Attempt: 22   Round: TAW-67 spec gate attempt 1 (full review of the revision for the built host; sprints S1/S2 closed under O-56/O-58)
+Document: docs/superpowers/specs/2026-12-03-TAW-9-design.md
+Revision: b17800534a17e0c39af2991a4036eb2c7ca39736:37cba684c011c6c0b5062174dffd6522c5a05311
+Card binding: criteria snapshot TAW-9 rev 1 AC1..AC5 sha256 470f7bd85c51328e35b2559a0833a1f4fcb2860c415fd7235c1aba85ee9f12ad; TAW-67 card criteria (O-34 items, citations at main 5fda75a, O-53/O-54); Figma section 300:2829 (no version ID, as approved)
+Author: Claude claude-opus-5-5   Reviewer: Codex gpt-6.2-sol (high)
+Findings: P0=0 P1=12 P2=8 P3=0
+Criteria mapping: AC1 -> §§3.2–3.4, 3.7–3.8, 7; AC2 -> §§3.3–3.8, 4, 7; AC3 -> §§5, 7; AC4 -> §7; AC5 -> §§1, 3.7, 7; O-34 items -> §§2, 3.2, 3.3, 3.3a, 3.5, 7
+Raw output: .clh/evidence/TAW-67/spec-gate-1-raw.jsonl; last message .clh/evidence/TAW-67/spec-gate-1-last.md
+Usage: 224,181 tokens (input 4,652,587 − cached 4,449,536 + output 21,130)   Started: 2026-12-09T05:34:26Z  Ended: 2026-12-09T05:42:27Z
+Notes: Blocking BEHAVIOUR/SAFETY P1: GT1–GT12. Non-blocking: GT13–GT20. Consecutive technical failures: 0. Attempts used: 1 of 4 (TAW-67).
+Verdict: FAIL

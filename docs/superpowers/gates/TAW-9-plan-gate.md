@@ -113,3 +113,16 @@ Raw output: .clh/evidence/TAW-67/plan-gate-3-raw.jsonl; last message .clh/eviden
 Usage: 176,945 tokens (input 2,520,212 − cached 2,362,880 + output 19,613)   Started: 2026-12-09T11:04:14Z  Ended: 2026-12-09T11:11:30Z
 Notes: Blocking: PG4, PG9 (open), PG38 (new). Non-blocking: PG23, PG30, PG39, PG40. Blocking trend 16 → 8 → 3. O-65 extra attempt used → STOP; owner decides (Tier 2). Spend 3,799,495 of HARD 3.9M.
 Verdict: FAIL
+
+Attempt: 7   Round: TAW-67 plan gate attempt 4 (second owner-approved extra, O-66; narrow: attempt-3 open/new findings and lines changed e06429d..ad0014b)
+Document: docs/superpowers/plans/2026-12-05-TAW-9-logout.md
+Revision: ad0014b:059f841586f0aa12685e0b52e67b1cbecff0a2a4
+Spec revision: 38f21e2:f8fcc2c3776d815ec4b5bd02871eecead6ec2dcd
+Card binding: as attempt 4
+Author: Claude claude-opus-5-5   Reviewer: Codex gpt-6.2-sol (high)
+Findings: P0=0 P1=0 P2=3 P3=1
+Raw output: .clh/evidence/TAW-67/plan-gate-4-raw.jsonl; last message .clh/evidence/TAW-67/plan-gate-4-last.md
+Usage: 163,391 tokens (input 2,242,588 − cached 2,095,488 + output 16,291)   Started: 2026-12-09T11:13:40Z  Ended: 2026-12-09T11:19:49Z
+Notes: Non-blocking, carried to implementation as notes (the plan is not edited after this PASS): PG23 (invoke the retained and remounted signIn callbacks during the hold before checking the counters), PG41 (staged [stage:9] cases live in signOutFlow.test.tsx; Task 3.3 replay uses only the filtered commands), PG42 (superseded-reference case: assert zero host mutations, allow the snapshot read), PG43 (Task 13.1 reuses the Task 5 ownerSql.ts helper). Blocking trend 16 → 8 → 3 → 0.
+Verdict: PASS
+Approved: (pending owner document approval binding spec f8fcc2c3776d815ec4b5bd02871eecead6ec2dcd, plan 059f841586f0aa12685e0b52e67b1cbecff0a2a4, criteria 470f7bd8…, Figma 2j3vO1USLBA8XiRpQKCF3H section 300:2829)

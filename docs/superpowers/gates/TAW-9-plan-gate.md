@@ -89,3 +89,15 @@ Raw output: .clh/evidence/TAW-67/plan-gate-1-raw.jsonl; last message .clh/eviden
 Usage: 214,171 tokens (input 3,484,659 − cached 3,296,640 + output 26,152)   Started: 2026-12-09T10:41:02Z  Ended: 2026-12-09T10:50:38Z
 Notes: Blocking: PG1–PG11, PG13–PG17. Non-blocking: PG12, PG18–PG29. Attempts used: 1 of 2.
 Verdict: FAIL
+
+Attempt: 5   Round: TAW-67 plan gate attempt 2 of 2, LAST (narrow: PG1–PG29 and lines changed 7ef37f4..6ffbd0f)
+Document: docs/superpowers/plans/2026-12-05-TAW-9-logout.md
+Revision: 6ffbd0f:c3ac6025175b93037ea0f7f941404edc5ccbcff6
+Spec revision: 38f21e2:f8fcc2c3776d815ec4b5bd02871eecead6ec2dcd
+Card binding: as attempt 4
+Author: Claude claude-opus-5-5   Reviewer: Codex gpt-6.2-sol (high)
+Findings: P0=2 P1=6 P2=8 P3=1
+Raw output: .clh/evidence/TAW-67/plan-gate-2-raw.jsonl; last message .clh/evidence/TAW-67/plan-gate-2-last.md
+Usage: 196,138 tokens (input 3,465,868 − cached 3,295,104 + output 25,374)   Started: 2026-12-09T10:52:26Z  Ended: 2026-12-09T11:01:43Z
+Notes: RESOLVED: PG1, PG5–PG8, PG10, PG12–PG15, PG17–PG22, PG24, PG27–PG29. Still open blocking: PG2, PG3, PG4, PG9, PG11, PG16. New blocking: PG32, PG33 (P0). Non-blocking open/new: PG23, PG25, PG26, PG30, PG31, PG34–PG37. Plan gate cap 2/2 reached → STOP; owner decides (Tier 2).
+Verdict: FAIL

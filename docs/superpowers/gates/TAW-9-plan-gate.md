@@ -76,3 +76,16 @@ Correction 4 (2026-12-05T16:18:44Z, from TAW-51 close-out diff review 4):
 - Checklist A item 6: the remaining gaps are that Claude segments S1-S3 and the Claude reviews are charged as estimates (unmetered), and no contemporaneous close-out was written for S1 or S2. See TAW-9-accounting.md, Corrections 4.
 - A2 history: the round 7 draft (Fable, commit bc77b81) was never submitted to a gate. The owner paused it, and round 8 replaced it. "Codex reviewed spec rounds 1-18" therefore means the rounds actually submitted (attempts 1-17).
 - O4-4 sequencing is settled by the owner's decision. Plan line 272 calls it an "open owner item"; that is superseded. The Android release evidence (D-7 Android) is still due after TAW-13 delivers Android sign-in.
+
+Attempt: 4   Round: TAW-67 plan gate attempt 1 of 2 (lean plan against the built host; FULL review)
+Document: docs/superpowers/plans/2026-12-05-TAW-9-logout.md
+Revision: 7ef37f4:dbc2364efd9a4f5d2b567401d6556d2a6ef0a1e3
+Spec revision: 38f21e2:f8fcc2c3776d815ec4b5bd02871eecead6ec2dcd (owner-approved 2026-12-09 with R14, O-64)
+Card binding: authoringCard=TAW-67 implCard=TAW-9; criteria sha256 470f7bd85c51328e35b2559a0833a1f4fcb2860c415fd7235c1aba85ee9f12ad
+Author: Claude claude-opus-5-5   Reviewer: Codex gpt-6.2-sol (high)
+Findings: P0=0 P1=16 P2=12 P3=1
+Criteria mapping: AC1–AC5 mapped; D-7 Android release sequence UNCOVERED (PG17)
+Raw output: .clh/evidence/TAW-67/plan-gate-1-raw.jsonl; last message .clh/evidence/TAW-67/plan-gate-1-last.md
+Usage: 214,171 tokens (input 3,484,659 − cached 3,296,640 + output 26,152)   Started: 2026-12-09T10:41:02Z  Ended: 2026-12-09T10:50:38Z
+Notes: Blocking: PG1–PG11, PG13–PG17. Non-blocking: PG12, PG18–PG29. Attempts used: 1 of 2.
+Verdict: FAIL

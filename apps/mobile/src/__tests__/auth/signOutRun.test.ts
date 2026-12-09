@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- Each runtime loads its own app modules. */
 import { expect, jest, test } from '@jest/globals';
+import type { AppStateStatus } from 'react-native';
 import type { AuthHost, AuthHostDeps } from '../../features/auth/host';
 import type { Marker } from '../../features/auth/installGuard';
 import type { SignOutRunOptions } from '../../features/auth/signOutRun';
@@ -36,11 +37,13 @@ function assertRetirement(results: Result[], count: 0 | 1) {
 function exercise(options: {
   before?: (runtime: Runtime, f: ReturnType<typeof createSignOutFixtures>, client: Client) => Promise<void> | void;
   finish?: (host: AuthHost, ticket: Parameters<AuthHost['finishSignOut']>[0]) => Result;
+  cleanup?: (host: AuthHost, tag: unknown) => Result;
   clock?: (clock: AuthHostDeps['clock']) => AuthHostDeps['clock'];
   scheduler?: SignOutRunOptions['scheduler'];
   marker?: (marker: Marker) => Marker;
   clearNative?: () => void;
   reload?: SignOutRunOptions['reload'];
+  appState?: string;
   startLocal?: SignOutRunOptions['startLocal'];
   sdk?: (client: Client, signOut: Client['signOut']) => Client['signOut'];
   assert?: (context: Context) => Promise<void> | void;
@@ -53,6 +56,7 @@ function exercise(options: {
   const trace: string[] = [];
   const results: Result[] = [];
   const tickets: (ReturnType<AuthHost['beginSignOut']>)[] = [];
+  const cleanupTags: unknown[] = [];
   const sdkResults: string[] = [];
   let client!: Client;
   let run: ReturnType<typeof moduleOfRun>['signOutRun'] | undefined;
@@ -115,7 +119,7 @@ function exercise(options: {
         startLocal: options.startLocal,
       });
       await options.assert?.({
-        runtime, f, host, owner, run, trace, results, tickets, sdkResults, client,
+        runtime, f, host, owner, run, trace, results, tickets, cleanupTags, sdkResults, client,
         tap: () => { trace.push('tap'); return run!.start(owner); },
         writes: () => trace.filter(event => event.startsWith('enqueue ')).map(event => event.slice(8)),
         sent: () => runtime.observations.requests.filter(request => request.url === logout),
@@ -129,7 +133,7 @@ function exercise(options: {
       if (options.fresh) await options.fresh(runtime, f);
     },
   }, {
-    appState: 'background',
+    appState: options.appState ?? 'background',
     disposeRun: () => { run?.dispose(); run = undefined; },
     hostFactory(createHost, deps) {
       const host = createHost({
@@ -169,6 +173,10 @@ function exercise(options: {
           }
           return result;
         },
+        cleanup(tag) {
+          cleanupTags.push(tag);
+          return options.cleanup ? options.cleanup(host, tag) : host.cleanup(tag);
+        },
       };
     },
   });
@@ -183,6 +191,7 @@ type Context = {
   trace: string[];
   results: Result[];
   tickets: ReturnType<AuthHost['beginSignOut']>[];
+  cleanupTags: unknown[];
   sdkResults: string[];
   client: Client;
   tap: () => 'started' | 'ignored';
@@ -1363,4 +1372,453 @@ test.each(['ios', 'android'] as const)('5.2 %s clears its native delivery and th
     },
     async second() {},
   }, { platform });
+});
+
+function v1Press(run: Context['run']) {
+  const { id, cycle } = run.getSnapshot()!;
+  return () => run.retry(id, cycle);
+}
+
+function assertTicketOnce({ tickets, results, trace }: Context) {
+  expect(tickets).toHaveLength(1);
+  assertRetirement(results, 1);
+  expect(trace.filter(event => event === 'SDK')).toHaveLength(1);
+}
+
+function handoffEvents(trace: string[]) {
+  return trace.filter(event => event === 'native clear' || event === 'reload signout');
+}
+
+async function exhaustReloads({ tap, runtime }: Context) {
+  tap();
+  await tick(22_000);
+  return runtime.observations.reloads;
+}
+
+test.each(['resolves without replacement', 'rejects with MissingActivity'] as const)(
+  '6.1 T4 reload %s and stays reloading through the first watchdog trigger',
+  outcome => exercise({
+    appState: 'active',
+    reload: outcome === 'rejects with MissingActivity' ? async () => { throw Error('MissingActivity'); } : undefined,
+    async assert(context) {
+      const { tap, trace, run, host, cleanupTags } = context;
+      tap();
+      await tick();
+      expect(run.getSnapshot()).toMatchObject({ phase: 'reloading', display: 'W1', busy: true });
+      expect(handoffEvents(trace)).toEqual(['native clear', 'reload signout']);
+      await tick(1_999);
+      expect(handoffEvents(trace)).toHaveLength(2);
+      await tick(1);
+      expect(handoffEvents(trace)).toEqual(['native clear', 'reload signout', 'native clear', 'reload signout']);
+      expect(run.getSnapshot()).toMatchObject({ phase: 'reloading', display: 'W1', busy: true });
+      expect(host.canAdmit()).toBe(false);
+      expect(cleanupTags).toEqual([]);
+      assertTicketOnce(context);
+    },
+  }),
+);
+
+test('6.1 T7/T21(f) exact foreground cadence ends at six automatic triggers and enables V1', () =>
+  exercise({
+    appState: 'active',
+    async assert(context) {
+      const { tap, runtime, trace, run, cleanupTags } = context;
+      const t0 = Date.now();
+      tap();
+      await tick();
+      const triggers = runtime.observations.reloads;
+      expect(triggers).toHaveLength(1);
+      for (const [wait, count] of [[2_000, 2], [5_000, 3], [5_000, 4]]) {
+        await tick(wait - 1);
+        expect(triggers).toHaveLength(count - 1);
+        await tick(1);
+        expect(triggers).toHaveLength(count);
+      }
+      await tick(3_000);
+      expect(run.getSnapshot()).toMatchObject({ phase: 'reloading', display: 'V1', busy: true });
+      v1Press(run)();
+      expect(triggers).toHaveLength(4);
+      await tick(1_999);
+      expect(triggers).toHaveLength(4);
+      await tick(1);
+      expect(triggers).toHaveLength(5);
+      await tick(4_999);
+      expect(triggers).toHaveLength(5);
+      await tick(1);
+      expect(triggers).toHaveLength(6);
+      await tick(5_000);
+      expect(triggers).toHaveLength(6);
+      expect(triggers.map(at => at - t0)).toEqual([0, 2_000, 7_000, 12_000, 17_000, 22_000]);
+      expect(handoffEvents(trace)).toEqual(Array.from({ length: 6 }, () => ['native clear', 'reload signout']).flat());
+      expect(run.getSnapshot()).toMatchObject({ phase: 'reload-exhausted', display: 'V1', busy: false });
+      await runtime.emitAppState('background');
+      await runtime.emitAppState('active');
+      expect(triggers).toHaveLength(6);
+      expect(cleanupTags).toEqual([]);
+      assertTicketOnce(context);
+    },
+  }));
+
+test.each(['tick first', 'activation first'] as const)(
+  '6.1 T7 %s coalesces an activation and watchdog tick before continuing the cadence',
+  order => exercise({
+    appState: 'active',
+    async assert(context) {
+      const { tap, runtime, run } = context;
+      const triggers = runtime.observations.reloads;
+      if (order === 'activation first') {
+        setTimeout(() => {
+          void runtime.emitAppState('background');
+          void runtime.emitAppState('active');
+        }, 2_000);
+      }
+      tap();
+      await tick(2_000);
+      expect(triggers).toHaveLength(2);
+      if (order === 'tick first') {
+        await runtime.emitAppState('background');
+        await runtime.emitAppState('active');
+        expect(triggers).toHaveLength(2);
+      }
+      await tick(4_999);
+      expect(triggers).toHaveLength(2);
+      await tick(1);
+      expect(triggers).toHaveLength(3);
+      expect(run.getSnapshot()).toMatchObject({ phase: 'reloading', busy: true });
+      assertTicketOnce(context);
+    },
+  }),
+);
+
+test('6.1 T7 background pauses automatic reloads and activation triggers one immediately', () =>
+  exercise({
+    async assert(context) {
+      const { tap, runtime } = context;
+      const triggers = runtime.observations.reloads;
+      tap();
+      await tick(17_000);
+      expect(triggers).toHaveLength(1);
+      await runtime.emitAppState('active');
+      expect(triggers).toHaveLength(2);
+      await runtime.emitAppState('active');
+      expect(triggers).toHaveLength(2);
+      await tick(4_999);
+      expect(triggers).toHaveLength(2);
+      await tick(1);
+      expect(triggers).toHaveLength(3);
+      await runtime.emitAppState('background');
+      await tick(20_000);
+      expect(triggers).toHaveLength(3);
+      await runtime.emitAppState('active');
+      expect(triggers).toHaveLength(4);
+      assertTicketOnce(context);
+    },
+  }));
+
+test('6.1 T7/P3-2 disposeRun clears the watchdog timer and subscription and invalidates retained sources', () => {
+  const f = createSignOutFixtures();
+  f.server.respond('POST', logout, reply204);
+  const results: Result[] = [];
+  const callbacks: (() => void)[] = [];
+  let onState: ((state: AppStateStatus) => void) | undefined;
+  return withSignOutRuntimes(f, {
+    async first(runtime) {
+      await runtime.seedSignedIn();
+      await startHost(runtime);
+      const { signOutRun } = moduleOfRun();
+      const { AppState } = require('react-native') as typeof import('react-native');
+      const add = AppState.addEventListener.bind(AppState);
+      const stateSpy = jest.spyOn(AppState, 'addEventListener').mockImplementation((event, listener) => {
+        onState = listener;
+        return add(event, listener);
+      });
+      const schedule = globalThis.setTimeout;
+      const timerSpy = jest.spyOn(globalThis, 'setTimeout').mockImplementation((callback, ms, ...args) => {
+        if (ms === 2_000) callbacks.push(() => callback(...args));
+        return schedule(callback, ms, ...args);
+      });
+      try {
+        expect(signOutRun.start(runtime.host.ownerHandle()!)).toBe('started');
+        await tick();
+      } finally {
+        timerSpy.mockRestore();
+        stateSpy.mockRestore();
+      }
+      expect(runtime.observations.reloads).toHaveLength(1);
+      expect(onState).toBeDefined();
+      expect(callbacks).toHaveLength(2);
+      // The marker observation timer has settled. The 15 s display timer and one watchdog timer remain.
+      expect(runtime.pendingTimers()).toHaveLength(2);
+      assertRetirement(results, 1);
+    },
+    async afterFirst(runtime) {
+      expect(runtime.leakedAtDispose()).toEqual([]);
+      expect(runtime.leakedAppStateAtDispose()).toEqual([]);
+      const before = runtime.activity();
+      // Invoke the captured continuations directly, bypassing the fixture's dead-source checks.
+      for (const callback of callbacks) callback();
+      onState?.('background');
+      onState?.('active');
+      await tick(30_000);
+      expect(runtime.activity()).toEqual(before);
+    },
+    async second() {},
+  }, {
+    appState: 'active',
+    disposeRun: () => moduleOfRun().disposeRun(),
+    hostFactory(createHost, deps) {
+      const host = createHost(deps);
+      return {
+        ...host,
+        finishSignOut(ticket) {
+          const result = host.finishSignOut(ticket);
+          results.push(result);
+          return result;
+        },
+      };
+    },
+  });
+});
+
+test('6.1 T21(f)/PG10 two eligible reload-exhausted presses each clear and trigger once', () =>
+  exercise({
+    appState: 'active',
+    async assert(context) {
+      const { runtime, run, trace, writes, cleanupTags } = context;
+      const triggers = await exhaustReloads(context);
+      const autoEvents = handoffEvents(trace).length;
+      const first = v1Press(run);
+      first();
+      first();
+      expect(handoffEvents(trace).slice(autoEvents)).toEqual(['native clear', 'reload signout']);
+      expect(triggers).toHaveLength(7);
+      expect(run.getSnapshot()).toMatchObject({ phase: 'reload-exhausted', display: 'V1', busy: true });
+      const fromBusy = v1Press(run);
+      await tick(1_999);
+      fromBusy();
+      expect(runtime.observations.reloads).toHaveLength(7);
+      await tick(1);
+      expect(run.getSnapshot()).toMatchObject({ phase: 'reload-exhausted', display: 'V1', busy: false });
+      first();
+      fromBusy();
+      expect(runtime.observations.reloads).toHaveLength(7);
+      v1Press(run)();
+      expect(runtime.observations.reloads).toHaveLength(8);
+      await tick(20_000);
+      await runtime.emitAppState('background');
+      await runtime.emitAppState('active');
+      expect(runtime.observations.reloads).toHaveLength(8);
+      expect(run.getSnapshot()).toMatchObject({ phase: 'reload-exhausted', display: 'V1', busy: false });
+      expect(handoffEvents(trace).slice(12)).toEqual(['native clear', 'reload signout', 'native clear', 'reload signout']);
+      expect(writes()).toEqual([provisional, confirmed]);
+      expect(cleanupTags).toEqual([]);
+      assertTicketOnce(context);
+    },
+  }));
+
+test('6.1 T21(f) manual clear failure immediately releases the claim and stays reload-exhausted', () => {
+  let failClear = false;
+  return exercise({
+    appState: 'active',
+    clearNative() { if (failClear) throw Error('fixture manual clear failure'); },
+    async assert(context) {
+      const { runtime, run, trace, writes, cleanupTags } = context;
+      const triggers = await exhaustReloads(context);
+      const autoEvents = handoffEvents(trace).length;
+      failClear = true;
+      const failed = v1Press(run);
+      failed();
+      expect(handoffEvents(trace).slice(autoEvents)).toEqual(['native clear']);
+      expect(run.getSnapshot()).toMatchObject({ phase: 'reload-exhausted', display: 'V1', busy: false });
+      expect(triggers).toHaveLength(6);
+      failClear = false;
+      failed();
+      expect(runtime.observations.reloads).toHaveLength(6);
+      v1Press(run)();
+      expect(runtime.observations.reloads).toHaveLength(7);
+      expect(handoffEvents(trace).slice(12)).toEqual(['native clear', 'native clear', 'reload signout']);
+      await tick(20_000);
+      expect(runtime.observations.reloads).toHaveLength(7);
+      expect(writes()).toEqual([provisional, confirmed]);
+      expect(cleanupTags).toEqual([]);
+      assertTicketOnce(context);
+    },
+  });
+});
+
+const cleanupKey = signOutSessionKey + '-user';
+const incompleteCleanup = {
+  before(runtime: Runtime) { runtime.rawStorage.rejectNext('delete', cleanupKey, 'before'); },
+  sdk: () => async () => { throw Error('fixture SDK failure before deletion'); },
+};
+
+test.each(['marker missing', 'clear failed'] as const)(
+  '6.1 T16 double press after incomplete cleanup and %s submits one H5 and repeats only missing work',
+  fault => {
+    let clearFails = fault === 'clear failed';
+    return exercise({
+      ...incompleteCleanup,
+      clearNative() { if (clearFails) throw Error('fixture initial clear failure'); },
+      async assert(context) {
+        const { tap, runtime, trace, run, writes, cleanupTags } = context;
+        if (fault === 'marker missing') runtime.markerFile.rejectNext('text', 'before');
+        tap();
+        await tick();
+        expect(trace).toContain('drain incomplete');
+        expect(run.getSnapshot()).toMatchObject({ phase: 'stuck', display: 'V1', busy: false });
+        clearFails = false;
+        const { id } = run.getSnapshot()!;
+        const press = v1Press(run);
+        press();
+        press();
+        expect(cleanupTags).toEqual([{ kind: 'signout', run: id }]);
+        await tick();
+        expect(writes()).toEqual(fault === 'marker missing'
+          ? [provisional, unconfirmed, unconfirmed] : [provisional, unconfirmed]);
+        expect(trace.filter(event => event === 'ordered read')).toHaveLength(fault === 'marker missing' ? 2 : 1);
+        expect(runtime.observations.reloads).toHaveLength(1);
+        assertTicketOnce(context);
+      },
+    });
+  },
+);
+
+test('6.1 T16 a physically held H5 stays busy after its host deadline without a parallel request', () =>
+  exercise({
+    ...incompleteCleanup,
+    async assert(context) {
+      const { tap, runtime, run, trace, host, cleanupTags } = context;
+      runtime.markerFile.rejectNext('text', 'before');
+      tap();
+      await tick();
+      expect(trace).toContain('drain incomplete');
+      const { id } = run.getSnapshot()!;
+      const hold = runtime.rawStorage.hold('delete', cleanupKey);
+      const press = v1Press(run);
+      press();
+      expect(cleanupTags).toEqual([{ kind: 'signout', run: id }]);
+      expect(host.snapshot().outcome).toMatchObject({ result: 'pending' });
+      const busy = v1Press(run);
+      await tick(16_000);
+      expect(host.snapshot().outcome).toMatchObject({ result: 'incomplete' });
+      expect(run.getSnapshot()).toMatchObject({ phase: 'running', display: 'V1', busy: true });
+      press();
+      busy();
+      expect(cleanupTags).toEqual([{ kind: 'signout', run: id }]);
+      expect(trace.filter(event => event === 'ordered read')).toHaveLength(1);
+      expect(runtime.observations.reloads).toHaveLength(0);
+      hold.release();
+      await tick();
+      expect(runtime.observations.reloads).toHaveLength(1);
+      assertTicketOnce(context);
+    },
+  }));
+
+test.each(['marker missing', 'clear failed'] as const)(
+  '6.1 T16 clean cleanup and %s reuses cleanup and starts the watchdog after recovery',
+  fault => {
+    let clearFails = fault === 'clear failed';
+    return exercise({
+      appState: 'active',
+      clearNative() { if (clearFails) throw Error('fixture initial clear failure'); },
+      async assert(context) {
+        const { tap, runtime, run, trace, writes, cleanupTags } = context;
+        if (fault === 'marker missing') runtime.markerFile.rejectNext('text', 'before');
+        tap();
+        await tick();
+        expect(trace).toContain('drain clean');
+        expect(run.getSnapshot()).toMatchObject({ phase: 'stuck', display: 'V1', busy: false });
+        clearFails = false;
+        v1Press(run)();
+        await tick();
+        expect(runtime.observations.reloads).toHaveLength(1);
+        expect(writes()).toEqual(fault === 'marker missing'
+          ? [provisional, confirmed, confirmed] : [provisional, confirmed]);
+        expect(trace.filter(event => event === 'ordered read')).toHaveLength(fault === 'marker missing' ? 2 : 1);
+        await tick(2_000);
+        expect(runtime.observations.reloads).toHaveLength(2);
+        expect(cleanupTags).toEqual([]);
+        assertTicketOnce(context);
+      },
+    });
+  },
+);
+
+test('6.1 T16 an automatic clear failure stops the watchdog and a current V1 press retries only the handoff', () => {
+  let failClear = false;
+  return exercise({
+    appState: 'active',
+    clearNative() { if (failClear) throw Error('fixture watchdog clear failure'); },
+    async assert(context) {
+      const { tap, run, runtime, trace, cleanupTags, writes } = context;
+      tap();
+      await tick();
+      failClear = true;
+      await tick(2_000);
+      expect(run.getSnapshot()).toMatchObject({ phase: 'stuck', display: 'V1', busy: false });
+      await tick(30_000);
+      expect(handoffEvents(trace)).toEqual(['native clear', 'reload signout', 'native clear']);
+      expect(runtime.observations.reloads).toHaveLength(1);
+      failClear = false;
+      v1Press(run)();
+      expect(runtime.observations.reloads).toHaveLength(2);
+      expect(cleanupTags).toEqual([]);
+      expect(writes()).toEqual([provisional, confirmed]);
+      assertTicketOnce(context);
+    },
+  });
+});
+
+test('6.1 T16 an H5 throw returns to stuck and old callbacks stay inert across cycles and replacement', () => {
+  let refuse = true;
+  let stale: (() => void) | undefined;
+  let last: (() => void) | undefined;
+  let afterReplacement: (() => void) | undefined;
+  return exercise({
+    ...incompleteCleanup,
+    cleanup(host, tag) {
+      if (refuse) throw TypeError('fixture H5 refusal');
+      return host.cleanup(tag);
+    },
+    async assert(context) {
+      const { tap, runtime, run, cleanupTags, writes } = context;
+      runtime.markerFile.rejectNext('text', 'before');
+      tap();
+      await tick();
+      const { id } = run.getSnapshot()!;
+      run.retry('different-run', run.getSnapshot()!.cycle);
+      expect(cleanupTags).toEqual([]);
+      stale = v1Press(run);
+      stale();
+      expect(run.getSnapshot()).toMatchObject({ phase: 'stuck', display: 'V1', busy: false });
+      expect(cleanupTags).toEqual([{ kind: 'signout', run: id }]);
+      expect(writes()).toEqual([provisional, unconfirmed]);
+      expect(runtime.observations.reloads).toHaveLength(0);
+      refuse = false;
+      stale();
+      expect(cleanupTags).toHaveLength(1);
+      last = v1Press(run);
+      last();
+      stale();
+      await tick();
+      expect(cleanupTags).toEqual([{ kind: 'signout', run: id }, { kind: 'signout', run: id }]);
+      expect(runtime.observations.reloads).toHaveLength(1);
+      expect(run.getSnapshot()).toMatchObject({ phase: 'reloading', busy: true });
+      stale();
+      last();
+      expect(cleanupTags).toHaveLength(2);
+      afterReplacement = () => {
+        stale?.();
+        last?.();
+        expect(cleanupTags).toHaveLength(2);
+        assertTicketOnce(context);
+      };
+      assertTicketOnce(context);
+    },
+    async fresh(runtime) {
+      expect((await startHost(runtime)).state).toBe('signedOut');
+      afterReplacement?.();
+      expect(runtime.observations.reloads).toHaveLength(0);
+    },
+  });
 });

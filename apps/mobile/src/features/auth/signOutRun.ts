@@ -10,7 +10,7 @@ export type SignOutSnapshot = Readonly<{
   t0: number;
   cycle: number;
   revision: number;
-  phase: 'running' | 'stuck' | 'reloading';
+  phase: 'running' | 'stuck' | 'reloading' | 'reload-exhausted';
   display: 'W1' | 'V1';
   busy: boolean;
 }>;
@@ -33,6 +33,8 @@ export type SignOutRun = {
   getSnapshot(): SignOutSnapshot | null;
   subscribe(listener: () => void): () => void;
   start(owner: SignOutOwner): SignOutStart;
+  retryOld(id: string, cycle: number): void;
+  retryReload(id: string, cycle: number): void;
   retry(id: string, cycle: number): void;
   dispose(): void;
 };
@@ -56,12 +58,19 @@ type ActiveRun = StagedRun & {
   finishRetry?: unknown;
   retirement?: Retirement;
   cleanup?: Awaited<Retirement['result']>;
+  cleanupRefusal?: unknown;
   markerAuthorized?: boolean;
+  automaticReloads: number;
+  stopWatchdog?: () => void;
 };
 
 const sdkMs = 8_000;
 const totalMs = 15_000;
 const markerMs = 2_000;
+const firstReloadRetryMs = 2_000;
+const reloadIntervalMs = 5_000;
+const manualReloadClaimMs = 2_000;
+const automaticReloadLimit = 6;
 const defaultScheduler: AuthHost['clock'] = {
   now: () => Date.now(),
   setTimeout: (callback, ms) => setTimeout(callback, ms),
@@ -100,7 +109,7 @@ export function createSignOutRun(options: SignOutRunOptions = {}): SignOutRun {
     if (run.finishRetry !== undefined) {
       cancelTimer(run, run.finishRetry);
       run.finishRetry = undefined;
-      update(run, { phase: 'stuck', display: 'V1', busy: false });
+      update(run, { phase: 'stuck', display: 'V1', busy: false, cycle: run.snapshot.cycle + 1 });
     } else if (run.snapshot.display === 'W1') {
       update(run, { display: 'V1' });
     }
@@ -133,26 +142,119 @@ export function createSignOutRun(options: SignOutRunOptions = {}): SignOutRun {
     return handle;
   }
 
-  function stuck(run: ActiveRun) {
-    update(run, { phase: 'stuck', display: 'V1', busy: false });
+  function enableV1(run: ActiveRun, phase: 'stuck' | 'reload-exhausted') {
+    update(run, { phase, display: 'V1', busy: false, cycle: run.snapshot.cycle + 1 });
     publish(run);
   }
 
-  function handoff(run: ActiveRun) {
+  function stuck(run: ActiveRun) {
+    run.stopWatchdog?.();
+    enableV1(run, 'stuck');
+  }
+
+  function clearForReload(run: ActiveRun) {
     try {
       run.effects.clearNative();
     } catch {
-      if (isCurrent(run)) stuck(run);
-      return;
+      return false;
     }
-    if (!isCurrent(run)) return;
+    return isCurrent(run);
+  }
 
-    update(run, { phase: 'reloading' });
+  function triggerReload(run: ActiveRun) {
     try {
       void run.effects.reload('signout').catch(() => undefined);
     } catch {
       // A failed trigger leaves the current runtime in reloading.
     }
+  }
+
+  function exhaustReload(run: ActiveRun) {
+    run.stopWatchdog?.();
+    enableV1(run, 'reload-exhausted');
+  }
+
+  function watchReload(run: ActiveRun, firstTrigger: number) {
+    const { appState } = run.effects;
+    const firstRetry = firstTrigger + firstReloadRetryMs;
+    let foreground = appState.currentState === 'active';
+    let lastTrigger = firstTrigger;
+    let claimed = false;
+    let timer: unknown;
+    let subscription: ReturnType<Effects['appState']['addEventListener']> | undefined;
+
+    function watching() {
+      return isCurrent(run) && run.stopWatchdog === stop;
+    }
+
+    function cancelTick() {
+      if (timer === undefined) return;
+      scheduler.clearTimeout(timer);
+      timer = undefined;
+    }
+
+    function stop() {
+      run.stopWatchdog = undefined;
+      cancelTick();
+      subscription?.remove();
+    }
+
+    function arm(deadline: number) {
+      const handle = scheduler.setTimeout(() => {
+        if (timer !== handle || !watching()) return;
+        timer = undefined;
+        retry();
+      }, Math.max(0, deadline - scheduler.now()));
+      if (watching()) timer = handle;
+      else scheduler.clearTimeout(handle);
+    }
+
+    function retry() {
+      if (!watching() || !foreground || claimed) return;
+      const now = scheduler.now();
+      // An activation delivered with the foreground tick shares its trigger.
+      if (now < firstRetry || now === lastTrigger) return;
+      claimed = true;
+      cancelTick();
+      if (!clearForReload(run)) {
+        if (watching()) stuck(run);
+        return;
+      }
+      lastTrigger = now;
+      run.automaticReloads += 1;
+      triggerReload(run);
+      claimed = false;
+      if (!watching()) return;
+      if (run.automaticReloads >= automaticReloadLimit) exhaustReload(run);
+      else arm(now + reloadIntervalMs);
+    }
+
+    run.stopWatchdog = stop;
+    subscription = appState.addEventListener('change', state => {
+      if (!watching()) return;
+      const becameActive = !foreground && state === 'active';
+      foreground = state === 'active';
+      if (becameActive) retry();
+    });
+    if (watching()) arm(firstRetry);
+    else subscription.remove();
+  }
+
+  function handoff(run: ActiveRun) {
+    if (!clearForReload(run)) {
+      if (isCurrent(run)) stuck(run);
+      return;
+    }
+    update(run, { phase: 'reloading' });
+    const now = scheduler.now();
+    run.automaticReloads += 1;
+    triggerReload(run);
+    if (!isCurrent(run)) return;
+    if (run.automaticReloads >= automaticReloadLimit) {
+      exhaustReload(run);
+      return;
+    }
+    watchReload(run, now);
     publish(run);
   }
 
@@ -223,6 +325,56 @@ export function createSignOutRun(options: SignOutRunOptions = {}): SignOutRun {
       if (scheduler.now() >= deadline) stuck(run);
       else submitFinish(run, true);
     });
+  }
+
+  function claimRetry(id: string, cycle: number, phase: 'stuck' | 'reload-exhausted') {
+    const run = active;
+    if (!run || run.snapshot.phase !== phase || run.snapshot.busy
+      || run.snapshot.id !== id || run.snapshot.cycle !== cycle) return;
+    const { state, outcome } = run.host.snapshot();
+    if (!isCurrent(run) || state !== 'signingOut' || outcome?.kind !== 'signout' || outcome.id !== id) return;
+    update(run, { phase: phase === 'stuck' ? 'running' : phase, busy: true, cycle: cycle + 1 });
+    publish(run);
+    return isCurrent(run) ? run : undefined;
+  }
+
+  async function recoverOld(run: ActiveRun) {
+    if (run.cleanup === 'incomplete') {
+      let request: ReturnType<AuthHost['cleanup']>;
+      try {
+        request = run.host.cleanup({ kind: 'signout', run: run.snapshot.id });
+      } catch (error) {
+        if (isCurrent(run)) {
+          run.cleanupRefusal = error;
+          stuck(run);
+        }
+        return;
+      }
+      const cleanup = await request.result;
+      if (!isCurrent(run)) return;
+      run.cleanup = cleanup;
+    }
+    if (run.markerAuthorized) handoff(run);
+    else await persistResult(run);
+  }
+
+  function retryOld(id: string, cycle: number) {
+    const run = claimRetry(id, cycle, 'stuck');
+    if (!run) return;
+    if (!run.retirement) submitFinish(run, false);
+    else void recoverOld(run);
+  }
+
+  function retryReload(id: string, cycle: number) {
+    const run = claimRetry(id, cycle, 'reload-exhausted');
+    if (!run) return;
+    if (!clearForReload(run)) {
+      if (isCurrent(run)) enableV1(run, 'reload-exhausted');
+      return;
+    }
+    const releaseAt = scheduler.now() + manualReloadClaimMs;
+    triggerReload(run);
+    if (isCurrent(run)) scheduleAt(run, releaseAt, () => enableV1(run, 'reload-exhausted'));
   }
 
   function askSdk(run: ActiveRun) {
@@ -296,7 +448,7 @@ export function createSignOutRun(options: SignOutRunOptions = {}): SignOutRun {
 
     closeSharedRideIntake();
     const run: ActiveRun = {
-      ...candidate, ticket, timers: new Set(), sdkOpen: false, verdict: 'unconfirmed',
+      ...candidate, ticket, timers: new Set(), sdkOpen: false, verdict: 'unconfirmed', automaticReloads: 0,
       effects: {
         marker: options.marker ?? marker,
         appState: options.appState ?? AppState,
@@ -321,6 +473,7 @@ export function createSignOutRun(options: SignOutRunOptions = {}): SignOutRun {
     staged = undefined;
     listeners.clear();
     if (!outgoing) return;
+    outgoing.stopWatchdog?.();
     for (const handle of outgoing.timers) scheduler.clearTimeout(handle);
     outgoing.timers.clear();
     if (outgoing.sdkOpen) outgoing.effects.observer.close(outgoing.ticket.client);
@@ -334,19 +487,11 @@ export function createSignOutRun(options: SignOutRunOptions = {}): SignOutRun {
       return () => { listeners.delete(subscription); };
     },
     start,
+    retryOld,
+    retryReload,
     retry(id, cycle) {
-      const run = active;
-      if (!run || !isCurrent(run) || run.snapshot.phase !== 'stuck'
-        || run.snapshot.busy || run.snapshot.id !== id || run.snapshot.cycle !== cycle) return;
-      update(run, { phase: 'running', busy: true, cycle: cycle + 1 });
-      publish(run);
-      if (!isCurrent(run)) return;
-      if (!run.retirement) submitFinish(run, false);
-      else if (run.cleanup === 'clean') {
-        if (run.markerAuthorized) handoff(run);
-        else void persistResult(run);
-      }
-      // Task 6 wires recovery when the prior cleanup was incomplete.
+      if (active?.snapshot.phase === 'reload-exhausted') retryReload(id, cycle);
+      else retryOld(id, cycle);
     },
     dispose,
   };

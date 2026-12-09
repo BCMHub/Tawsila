@@ -101,3 +101,15 @@ Raw output: .clh/evidence/TAW-67/plan-gate-2-raw.jsonl; last message .clh/eviden
 Usage: 196,138 tokens (input 3,465,868 − cached 3,295,104 + output 25,374)   Started: 2026-12-09T10:52:26Z  Ended: 2026-12-09T11:01:43Z
 Notes: RESOLVED: PG1, PG5–PG8, PG10, PG12–PG15, PG17–PG22, PG24, PG27–PG29. Still open blocking: PG2, PG3, PG4, PG9, PG11, PG16. New blocking: PG32, PG33 (P0). Non-blocking open/new: PG23, PG25, PG26, PG30, PG31, PG34–PG37. Plan gate cap 2/2 reached → STOP; owner decides (Tier 2).
 Verdict: FAIL
+
+Attempt: 6   Round: TAW-67 plan gate attempt 3 (owner-approved extra after the cap, O-65; narrow: attempt-2 open/new findings and lines changed 6ffbd0f..6b67a1b)
+Document: docs/superpowers/plans/2026-12-05-TAW-9-logout.md
+Revision: 6b67a1b:c909bd4f262e6a1b121ea8771e9debbde96669f8
+Spec revision: 38f21e2:f8fcc2c3776d815ec4b5bd02871eecead6ec2dcd
+Card binding: as attempt 4
+Author: Claude claude-opus-5-5   Reviewer: Codex gpt-6.2-sol (high)
+Findings: P0=0 P1=3 P2=4 P3=0
+Raw output: .clh/evidence/TAW-67/plan-gate-3-raw.jsonl; last message .clh/evidence/TAW-67/plan-gate-3-last.md
+Usage: 176,945 tokens (input 2,520,212 − cached 2,362,880 + output 19,613)   Started: 2026-12-09T11:04:14Z  Ended: 2026-12-09T11:11:30Z
+Notes: Blocking: PG4, PG9 (open), PG38 (new). Non-blocking: PG23, PG30, PG39, PG40. Blocking trend 16 → 8 → 3. O-65 extra attempt used → STOP; owner decides (Tier 2). Spend 3,799,495 of HARD 3.9M.
+Verdict: FAIL

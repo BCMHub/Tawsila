@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- Load router and fixtures in the harness isolate. */
 
 import { expect, jest, test } from '@jest/globals';
-import { relative, resolve } from 'node:path';
+import { dirname, relative, resolve } from 'node:path';
 import ts from 'typescript';
 import {
   createSignOutFixtures, signOutBaseUrl, signOutSessionKey, signOutUserId, withSignOutRuntimes,
@@ -277,22 +277,85 @@ test('T11 seat code: store and reader sessions originate at getAttemptSession', 
   expect(unbound).toEqual([]);
 });
 
+function isHostOwnerType(type: ts.TypeNode | undefined, checker: ts.TypeChecker): boolean {
+  const visited = new Set<ts.TypeNode>();
+  while (type && ts.isTypeReferenceNode(type) && !visited.has(type)) {
+    visited.add(type);
+    const [indexed] = type.typeArguments ?? [];
+    if (ts.isIdentifier(type.typeName) && type.typeName.text === 'ReturnType' &&
+        indexed && ts.isIndexedAccessTypeNode(indexed) && ts.isLiteralTypeNode(indexed.indexType) &&
+        ts.isStringLiteral(indexed.indexType.literal) && indexed.indexType.literal.text === 'ownerHandle' &&
+        ts.isTypeReferenceNode(indexed.objectType)) {
+      const symbol = checker.getSymbolAtLocation(indexed.objectType.typeName);
+      const host = symbol && (symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol);
+      // Resolve the declaration directly since the scan runs without ambient utility types.
+      return host?.getName() === 'AuthHost' && (host.declarations?.some(
+        declaration => declaration.getSourceFile().fileName === resolve(authDirectory, 'host/index.ts'),
+      ) ?? false);
+    }
+    const alias = checker.getSymbolAtLocation(type.typeName)?.declarations?.find(ts.isTypeAliasDeclaration);
+    type = alias?.type;
+  }
+  return false;
+}
+
+function isCallTo(expression: ts.Expression, file: string, exported: string, checker: ts.TypeChecker) {
+  const { name, declaration } = scanReference(expression, checker);
+  if (name !== exported) return false;
+  if (declaration) return declaration.getSourceFile().fileName === file;
+  // The in-memory fixture program does not load dependencies.
+  const imported = checker.getSymbolAtLocation(expression)?.declarations?.find(ts.isImportSpecifier);
+  const module = imported?.parent.parent.parent.moduleSpecifier;
+  return !!module && ts.isStringLiteral(module) &&
+    resolve(dirname(expression.getSourceFile().fileName), `${module.text}.ts`) === file;
+}
+
+function seatOwnerSource(
+  symbol: ts.Symbol | undefined, checker: ts.TypeChecker, visited = new Set<ts.Symbol>(),
+): ts.Declaration | undefined {
+  const binding = symbol?.valueDeclaration;
+  if (!symbol || !binding || visited.has(symbol)) return;
+  visited.add(symbol);
+  if (ts.isParameter(binding)) return isHostOwnerType(binding.type, checker) ? binding : undefined;
+  if (ts.isBindingElement(binding) && ts.isObjectBindingPattern(binding.parent)) {
+    const key = binding.propertyName ?? binding.name;
+    const container = binding.parent.parent;
+    if (ts.isParameter(container) && (ts.isIdentifier(key) || ts.isStringLiteral(key))) {
+      const prop = checker.getTypeAtLocation(container).getProperty(key.text)?.valueDeclaration;
+      if (prop && ts.isPropertySignature(prop) && isHostOwnerType(prop.type, checker)) return binding;
+    }
+    if (ts.isVariableDeclaration(container) && (ts.isIdentifier(key) || ts.isStringLiteral(key)) &&
+        key.text === 'owner' &&
+        isAttemptSession(container.initializer, checker)) return binding;
+  }
+  if (!ts.isVariableDeclaration(binding) || !binding.initializer ||
+      !(binding.parent.flags & ts.NodeFlags.Const)) return;
+  const value = unwrapScanExpression(binding.initializer);
+  if (ts.isIdentifier(value)) return seatOwnerSource(checker.getSymbolAtLocation(value), checker, visited);
+  if (ts.isPropertyAccessExpression(value) && value.name.text === 'owner' &&
+      isAttemptSession(value.expression, checker)) return binding;
+  if (ts.isCallExpression(value) && ts.isPropertyAccessExpression(value.expression) &&
+      value.expression.name.text === 'ownerHandle') {
+    const receiver = scanReference(value.expression.expression, checker).value;
+    if (ts.isCallExpression(receiver) && isCallTo(receiver.expression, supabaseFile, 'getHost', checker)) return binding;
+  }
+}
+
 function isOwnerCheck(
-  condition: ts.Expression, operator: ts.SyntaxKind, owner: ts.Symbol, checker: ts.TypeChecker,
+  condition: ts.Expression, operator: ts.SyntaxKind, owner: ts.Declaration, checker: ts.TypeChecker,
 ) {
   if (!ts.isBinaryExpression(condition) || condition.operatorToken.kind !== operator ||
       !ts.isStringLiteral(condition.right) || condition.right.text !== 'ok' ||
       !ts.isCallExpression(condition.left)) return false;
   const { expression, arguments: [handle] } = condition.left;
-  const imported = checker.getSymbolAtLocation(expression)?.declarations?.[0];
-  return !!imported && ts.isImportSpecifier(imported) &&
-    (imported.propertyName ?? imported.name).text === 'checkSeatOwner' &&
-    !!handle && checker.getSymbolAtLocation(handle) === owner;
+  return isCallTo(expression, attemptSessionFile, 'checkSeatOwner', checker) &&
+    !!handle && seatOwnerSource(checker.getSymbolAtLocation(unwrapScanExpression(handle)), checker) === owner;
 }
 
-function seatFormHref(node: ts.Expression | undefined, checker: ts.TypeChecker): boolean {
-  if (!node) return false;
-  if (ts.isStringLiteral(node)) return /^\/ride\/[^/]+\/request(?:[?#]|$)/.test(node.text);
+function seatFormHref(argument: ts.Expression | undefined, checker: ts.TypeChecker): boolean {
+  if (!argument) return false;
+  const { value: node } = scanReference(argument, checker);
+  if (ts.isStringLiteralLike(node)) return /^\/ride\/[^/]+\/request(?:[?#]|$)/.test(node.text);
   if (ts.isTemplateExpression(node)) return node.head.text === '/ride/' && node.templateSpans.length === 1 &&
     /^\/request(?:[?#]|$)/.test(node.templateSpans[0].literal.text);
   if (ts.isObjectLiteralExpression(node)) {
@@ -300,19 +363,21 @@ function seatFormHref(node: ts.Expression | undefined, checker: ts.TypeChecker):
       (ts.isIdentifier(property.name) || ts.isStringLiteral(property.name)) &&
       property.name.text === 'pathname' && seatFormHref(property.initializer, checker));
   }
-  if (!ts.isIdentifier(node)) return false;
-  const declaration = checker.getSymbolAtLocation(node)?.valueDeclaration;
-  return !!declaration && ts.isVariableDeclaration(declaration) &&
-    declaration.initializer !== node && seatFormHref(declaration.initializer, checker);
+  return false;
 }
 
 function unguardedSeatPushes(source: ts.SourceFile, checker: ts.TypeChecker) {
   return callsIn(source).filter(call => {
-    if (callName(call.expression) !== 'push') return false;
+    if (scanReference(call.expression, checker).name !== 'push') return false;
     if (!seatFormHref(call.arguments[0], checker)) return false;
 
-    const owner = checker.resolveName('owner', call, ts.SymbolFlags.Value, false);
-    if (!owner) return true;
+    // Identify the control's owner source independently of the argument in the guard.
+    const origins = new Set(checker.getSymbolsInScope(call, ts.SymbolFlags.Value)
+      .filter(symbol => symbol.valueDeclaration?.getSourceFile() === source)
+      .map(symbol => seatOwnerSource(symbol, checker))
+      .filter(origin => origin !== undefined));
+    const [owner] = origins;
+    if (origins.size !== 1) return true;
     for (let child: ts.Node = call; child.parent && !ts.isFunctionLike(child.parent); child = child.parent) {
       const parent = child.parent;
       if (ts.isIfStatement(parent) && parent.thenStatement === child &&
@@ -325,14 +390,15 @@ function unguardedSeatPushes(source: ts.SourceFile, checker: ts.TypeChecker) {
           isOwnerCheck(statement.expression, ts.SyntaxKind.ExclamationEqualsEqualsToken, owner, checker))) return false;
     }
     return true;
-  }).map(call => call.getText());
+  }).map(call => scanFinding(call, 'unguarded seat form push'));
 }
 
 test('T11 seat code: every seat form push depends on the originating owner check', () => {
-  expect(seatCallerFiles.flatMap(file => {
-    const { source, checker } = seatSourceProgram(file);
-    return unguardedSeatPushes(source, checker);
-  })).toEqual([]);
+  const { sources, checker } = applicationSourceProgram();
+  expect(sources.map(source => source.fileName)).toEqual(expect.arrayContaining([
+    ...seatCallerFiles, resolve(mobileDirectory, 'src/app/(tabs)/trips.tsx'),
+  ]));
+  expect(sources.flatMap(source => unguardedSeatPushes(source, checker))).toEqual([]);
 });
 
 test.each([
@@ -348,10 +414,47 @@ test.each([
       ${push};
     }
   `);
-  expect(unguardedSeatPushes(source, checker)).toEqual([push]);
+  expect(unguardedSeatPushes(source, checker)).toEqual([
+    expect.stringContaining('RequestSeatScreen.tsx:5 unguarded seat form push'),
+  ]);
+});
+
+test.each([
+  ['k1 destructured push', "const { push } = router; push('/ride/x/request');"],
+  ['k1 renamed destructured push', "const { push: go } = router; go('/ride/x/request');"],
+  ['k1b element-access push', "router['push']('/ride/x/request');"],
+  ['k2 assigned push', "const go = router.push; go('/ride/x/request');"],
+  ['k3 wrong owner binding', `
+    import { checkSeatOwner } from './attemptSession';
+    import { getHost } from '../../lib/supabase';
+    const seatOwner = getHost().ownerHandle();
+    function enter(unrelated: typeof seatOwner) {
+      const owner = unrelated;
+      if (checkSeatOwner(owner) === 'ok') router.push('/ride/x/request');
+    }
+  `],
+])('T11 seat code: rejects %s', (_name, fixture) => {
+  const { source, checker } = seatSourceProgram(seatCallerFiles[0], fixture);
+  expect(unguardedSeatPushes(source, checker)).toEqual([
+    expect.stringMatching(/RequestSeatScreen\.tsx:\d+ unguarded seat form push$/),
+  ]);
+});
+
+test('T11 seat code: accepts a guard on an alias of the originating owner binding', () => {
+  const { source, checker } = seatSourceProgram(seatCallerFiles[0], `
+    import { checkSeatOwner } from './attemptSession';
+    import { getHost } from '../../lib/supabase';
+    const seatOwner = getHost().ownerHandle();
+    function enter() {
+      const savedHandle = seatOwner;
+      if (checkSeatOwner(savedHandle) === 'ok') router.push('/ride/x/request');
+    }
+  `);
+  expect(unguardedSeatPushes(source, checker)).toEqual([]);
 });
 
 const mobileDirectory = resolve(__dirname, '../../..');
+const supabaseFile = resolve(mobileDirectory, 'src/lib/supabase.ts');
 const authDirectory = resolve(mobileDirectory, 'src/features/auth');
 const signOutRunFile = resolve(authDirectory, 'signOutRun.ts');
 const installGuardFile = resolve(authDirectory, 'installGuard.ts');
@@ -359,8 +462,11 @@ const authProviderFile = resolve(authDirectory, 'AuthProvider.tsx');
 const signOutScanFixtureFile = resolve(authDirectory, 't11Fixture.ts');
 
 function applicationSourceProgram() {
-  const extensions = ['.ts', '.tsx', '.js', '.jsx', '.cjs'];
-  const excludes = ['**/__tests__/**', '**/__integration__/**', '**/*.d.ts'];
+  const extensions = ['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs'];
+  const excludes = [
+    '**/__tests__/**', '**/__integration__/**', '**/fixtures/**', '**/__fixtures__/**',
+    '**/*.fixture.*', '**/*.d.ts', '**/*.d.mts', '**/*.d.cts',
+  ];
   const files = ['src', 'plugins', 'modules'].flatMap(directory =>
     ts.sys.readDirectory(resolve(mobileDirectory, directory), extensions, excludes));
   files.push(resolve(mobileDirectory, 'app.config.ts'));
@@ -433,11 +539,15 @@ function isLocalScope(argument: ts.Expression | undefined, checker: ts.TypeCheck
   return ts.isObjectLiteralExpression(value) && value.properties.some(property => {
     if (!ts.isPropertyAssignment(property) && !ts.isShorthandPropertyAssignment(property)) return false;
     if ((!ts.isIdentifier(property.name) && !ts.isStringLiteral(property.name)) || property.name.text !== 'scope') return false;
-    const scope = ts.isPropertyAssignment(property)
-      ? scanReference(property.initializer, checker).value
-      : checker.getShorthandAssignmentValueSymbol(property)?.valueDeclaration;
-    const literal = scope && ts.isVariableDeclaration(scope) ? scope.initializer : scope;
-    return literal !== undefined && ts.isStringLiteralLike(literal) && literal.text === 'local';
+    const binding = ts.isShorthandPropertyAssignment(property)
+      ? checker.getShorthandAssignmentValueSymbol(property)?.valueDeclaration
+      : undefined;
+    const initializer = ts.isPropertyAssignment(property)
+      ? property.initializer
+      : binding && ts.isVariableDeclaration(binding) ? binding.initializer : undefined;
+    if (!initializer) return false;
+    const { value: literal } = scanReference(initializer, checker);
+    return ts.isStringLiteralLike(literal) && literal.text === 'local';
   });
 }
 
@@ -526,6 +636,8 @@ test.each([
   ['extra beginSignOut', 'host.beginSignOut({});', 'beginSignOut'],
   ['extra finishSignOut', 'host.finishSignOut(ticket);', 'finishSignOut'],
   ['extra local signOut', "client.signOut({ scope: 'local' });", 'signOut'],
+  ['k4 local signOut with shorthand scope', "const scope = 'local'; client.signOut({ scope });", 'signOut'],
+  ['k4 local signOut with aliased scope and options', "const local = 'local'; const scope = local; const options = { scope }; client.signOut(options);", 'signOut'],
 ])('T11 call sites: rejects %s outside signOutRun', (_name, fixture, operation) => {
   const { source, checker } = seatSourceProgram(signOutScanFixtureFile, fixture);
   expect(signOutCallViolations([source], checker)).toEqual([

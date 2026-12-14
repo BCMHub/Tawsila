@@ -379,8 +379,6 @@ it.each([
   const requests: { kind: 'refresh' | 'logout'; status?: number }[] = [];
   let record: ReturnType<typeof readLogoutFixture> | undefined;
   let reloads = 0;
-  let exchanging = false;
-  let clearBeforeExchange = false;
 
   async function inRuntime(fresh: boolean) {
     await jest.isolateModulesAsync(async () => {
@@ -411,6 +409,7 @@ it.each([
           };
         });
       }
+      let exchange: { storageLogLength: number; storageSize: number } | undefined;
       const intercept: typeof fetch = async (input, init) => {
         const request = typeof input === 'object' && 'method' in input ? input : undefined;
         const address = new URL(request?.url ?? String(input));
@@ -424,8 +423,8 @@ it.each([
           return response;
         }
         if (address.searchParams.get('grant_type') === 'refresh_token') requests.push({ kind: 'refresh' });
-        if (exchanging && address.searchParams.get('grant_type') === 'id_token') {
-          clearBeforeExchange = f.map.size === 0;
+        if (mode === 'IT-4' && fresh && address.searchParams.get('grant_type') === 'id_token') {
+          exchange ??= { storageLogLength: f.log.length, storageSize: f.map.size };
           const link = await admin.auth.admin.generateLink({ type: 'magiclink', email: fixture.fixtureEmail });
           check(link.error);
           return network(`${url}/auth/v1/verify`, {
@@ -512,10 +511,21 @@ it.each([
           expect(host.canAdmit()).toBe(true);
           expect(await file.text()).toBe('signed-out-v1');
           if (mode === 'IT-4') {
-            exchanging = true;
+            const attemptStorageStart = f.log.length;
             await ui.act(async () => { await exposed.signIn('google'); });
             await ui.waitFor(() => expect(exposed.state).toBe('ready_to_browse'), { timeout: 6_000 });
-            expect(clearBeforeExchange).toBe(true);
+            expect(exchange?.storageSize).toBe(0);
+            // Exclude startup cleanup and any writes or reads after the exchange began.
+            const beforeExchange = f.log.slice(attemptStorageStart, exchange?.storageLogLength);
+            const deletedAt = beforeExchange.findIndex(op => op.op === 'delete' && op.key === key);
+            expect(deletedAt).toBeGreaterThanOrEqual(0);
+            const flowKey = `${key}-flows-code-verifier`;
+            const lastDelete = beforeExchange.findLastIndex(op => op.op === 'delete' && op.key === flowKey);
+            expect(lastDelete).toBeGreaterThan(deletedAt);
+            expect(beforeExchange.slice(lastDelete + 1)).toEqual(expect.arrayContaining([
+              expect.objectContaining({ op: 'get', key }),
+              expect.objectContaining({ op: 'get', key: flowKey }),
+            ]));
           }
         }
       } finally {

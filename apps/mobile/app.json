@@ -23,7 +23,8 @@
         {
           "iosUrlScheme": "com.googleusercontent.apps.755276460649-cvfhtffb1h6kmon7p6ksmmu81ih560b4"
         }
-      ]
+      ],
+      "./plugins/withRideLinkIntake.cjs"
     ],
     "experiments": {
       "typedRoutes": true,

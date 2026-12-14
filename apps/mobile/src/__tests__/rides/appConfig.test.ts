@@ -13,3 +13,7 @@ test.each(['http://example.invalid', 'not a url', 'https://'])('invalid or non-h
 test.each(shareLinkBaseCases)('adds an associated domain for HTTPS origin input %j only when valid', (value, valid) => {
   expect(load(value).expo.ios.associatedDomains).toEqual(valid ? ['applinks:example.invalid'] : undefined);
 });
+
+test('runs the Android ride-link intake plugin last in the effective Expo config', () => {
+  expect(load('https://example.invalid').expo.plugins.at(-1)).toBe('./plugins/withRideLinkIntake.cjs');
+});

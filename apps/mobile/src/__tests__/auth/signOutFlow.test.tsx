@@ -856,7 +856,7 @@ test.each(['W1', 'busy V1', 'enabled V1'] as const)(
   },
 );
 
-test.each(['ios', 'android'] as const)('[stage:11] T8 %s old runtime declines both initial and warm paths after the tap', platform => {
+test.each(['ios', 'android'] as const)('T8 %s old runtime declines both initial and warm paths after the tap', platform => {
   const fixtures = createSignOutFixtures();
   return withSignOutRuntimes(fixtures, {
     async first(runtime) {
@@ -1420,7 +1420,7 @@ test('8.1 T22 remount and repeated install attach once and host replacement disp
   }, lossOptions());
 });
 
-test.each(lossPaths)('[stage:11] 8.1 T22 %s closes native initial and warm link intake', async path => {
+test.each(lossPaths)('8.1 T22 %s closes native initial and warm link intake', async path => {
   const fixtures = createSignOutFixtures();
   const fixture = lossHostFixture();
   await withSignOutRuntimes(fixtures, {
@@ -2269,4 +2269,737 @@ test('9.1 T14 entry ignores a pending derivation and a retained controller after
       } };
     },
   }));
+});
+
+const rideX = '/r/E4CJREZW';
+const rideY = '/r/CODE1234';
+const requestLink = '/request/0b8e7d6c-5a4f-4e3d-8c2b-1a0f9e8d7c6b';
+const nativeUri = (path: string) => 'tawsila:/' + path;
+const linkPlatforms = ['ios', 'android'] as const;
+type LinkPlatform = typeof linkPlatforms[number];
+
+function deliverLink(fixtures: MatrixFixtures, platform: LinkPlatform, path: string) {
+  const url = nativeUri(path);
+  if (platform === 'android') fixtures.deliverView(url);
+  else fixtures.links.events.emit('onURLReceived', { url });
+}
+
+function deliverRN(fixtures: MatrixFixtures, path: string) {
+  fixtures.links.events.emit('url', { url: nativeUri(path) });
+}
+
+function settleLinks(runtime: MatrixRuntime, work: () => unknown = () => {}) {
+  return runtime.ui.act(async () => {
+    work();
+    await jest.advanceTimersByTimeAsync(0);
+  });
+}
+
+function linkOptions(platform: LinkPlatform) {
+  return {
+    platform,
+    traceLinks: true,
+    providerFactory: ((Provider) => function ProviderWithLinkSignIn(props) {
+      const React = require('react') as typeof import('react');
+      return React.createElement(Provider, {
+        ...props, providers: { google: async () => ({ idToken: 'fresh-fixture-token' }) },
+      });
+    }) satisfies NonNullable<Parameters<typeof withSignOutRuntimes>[2]>['providerFactory'],
+  };
+}
+
+async function browseAfterLink(runtime: MatrixRuntime) {
+  await runtime.ui.act(async () => { await runtime.auth!.signIn('google'); });
+  await runtime.ui.waitFor(() => expect(runtime.auth?.state).toBe('ready_to_browse'));
+  await settleLinks(runtime);
+}
+
+function seedNativeLaunch(fixtures: MatrixFixtures, platform: LinkPlatform, path: string) {
+  if (platform === 'ios') fixtures.links.iosRegistry = nativeUri(path);
+  else {
+    fixtures.links.rnInitialURL = nativeUri(path);
+    fixtures.links.expoCache = nativeUri(path);
+  }
+}
+
+function linkCalls(runtime: MatrixRuntime, path: string) {
+  return runtime.observations.linkSubmissions.filter(call => call.path === path);
+}
+
+function watchAcceptedLinks(runtime: MatrixRuntime) {
+  // The slot observer is introduced by 11b. Keep the behavioral red ahead of
+  // the existence assertion while still requiring direct slot evidence.
+  const { subscribeAcceptedLink } = runtime.pendingRide as typeof runtime.pendingRide & {
+    subscribeAcceptedLink?: (listener: (entry: { href: string } | null) => void) => () => void;
+  };
+  const hrefs: string[] = [];
+  const stop = subscribeAcceptedLink?.(entry => { if (entry) hrefs.push(entry.href); });
+  return { hrefs, subscribeAcceptedLink, stop };
+}
+
+test.each(linkPlatforms)('T21(i) %s warm request waits for the first stack commit, then submits without another event', async platform => {
+  const fixtures = createSignOutFixtures();
+  await withSignOutRuntimes(fixtures, {
+    async first(runtime) {
+      await runtime.seedSignedIn();
+      await runtime.mount();
+      await runtime.ui.waitFor(() => {
+        expect(runtime.auth?.state).toBe('ready_to_browse');
+        expect(runtime.outstandingListeners('rn:url')).toHaveLength(1);
+      });
+      expect(runtime.ui.screen.queryByRole('header', { name: 'Rides' })).toBeNull();
+      await settleLinks(runtime, () => deliverLink(fixtures, platform, requestLink));
+      expect(linkCalls(runtime, requestLink)).toEqual([]);
+      await settleLinks(runtime, runtime.releaseStack);
+      expect(linkCalls(runtime, requestLink)).toEqual([{ path: requestLink, via: 'listener' }]);
+    },
+    async second() {},
+  }, { ...linkOptions(platform), holdStack: true });
+});
+
+test.each(linkPlatforms)('T21(i) %s declines a Welcome request and never replays it on sign-in', async platform => {
+  const fixtures = createSignOutFixtures();
+  scriptLossAttempt(fixtures);
+  await withSignOutRuntimes(fixtures, {
+    async first(runtime) {
+      await mountForAttempt(runtime);
+      const accepted = watchAcceptedLinks(runtime);
+      try {
+        await settleLinks(runtime, () => {
+          deliverLink(fixtures, platform, requestLink);
+          deliverRN(fixtures, requestLink);
+        });
+        const whileSignedOut = [...runtime.observations.linkSubmissions];
+        await browseAfterLink(runtime);
+        expect({ whileSignedOut, afterSignIn: runtime.observations.linkSubmissions }).toEqual({
+          whileSignedOut: [], afterSignIn: [],
+        });
+        expect(accepted.subscribeAcceptedLink).toEqual(expect.any(Function));
+        expect(accepted.hrefs).toEqual([]);
+        expect(runtime.pendingRide.takePendingSharedRide()).toBeNull();
+      } finally {
+        accepted.stop?.();
+      }
+    },
+    async second() {},
+  }, linkOptions(platform));
+});
+
+test.each(['Welcome', 'sign-in'] as const)('T22 Android clears a request receipt held on %s at the browsing boundary', async when => {
+  const fixtures = createSignOutFixtures();
+  scriptLossAttempt(fixtures);
+  let holdTake = true;
+  let blockedTakes = 0;
+  await withSignOutRuntimes(fixtures, {
+    async first(runtime) {
+      await mountForAttempt(runtime);
+      const exchange = runtime.transport.hold('POST', lossTokenEndpoint);
+      const beforeDelivery = blockedTakes;
+      if (when === 'Welcome') await settleLinks(runtime, () => deliverLink(fixtures, 'android', requestLink));
+      let signIn: Promise<void> | undefined;
+      await settleLinks(runtime, () => { signIn = runtime.auth!.signIn('google'); });
+      await exchange.arrived;
+      if (when === 'sign-in') await settleLinks(runtime, () => deliverLink(fixtures, 'android', requestLink));
+      expect(fixtures.links.androidReceipt?.uri).toBe(nativeUri(requestLink));
+      await runtime.ui.act(async () => {
+        exchange.release();
+        await signIn;
+      });
+      await runtime.ui.waitFor(() => expect(runtime.auth?.state).toBe('ready_to_browse'));
+      expect({
+        receipt: fixtures.links.androidReceipt,
+        clears: runtime.observations.nativeLinks.filter(event => event === 'android:clear'),
+        blockedTakes: blockedTakes - beforeDelivery,
+      }).toEqual({ receipt: null, clears: ['android:clear'], blockedTakes: 1 });
+      holdTake = false;
+      await settleLinks(runtime, () => fixtures.links.events.emit('onReceiptAvailable'));
+      expect(linkCalls(runtime, requestLink)).toEqual([]);
+    },
+    async second() {},
+  }, {
+    ...linkOptions('android'),
+    linkIntake: sources => ({
+      ...sources, androidLinking: {
+        ...sources.androidLinking,
+        take() {
+          if (!holdTake) return sources.androidLinking.take();
+          blockedTakes += 1;
+          return null;
+        },
+      },
+    }),
+  });
+});
+
+test.each(linkPlatforms)('T22 %s warm request after the stack settles submits once without another event', async platform => {
+  const fixtures = createSignOutFixtures();
+  await withSignOutRuntimes(fixtures, {
+    async first(runtime) {
+      await startLogoutMatrix(runtime);
+      await settleLinks(runtime, () => deliverLink(fixtures, platform, requestLink));
+      expect(linkCalls(runtime, requestLink)).toEqual([{ path: requestLink, via: 'listener' }]);
+    },
+    async second() {},
+  }, linkOptions(platform));
+});
+
+test.each(linkPlatforms)('T22 %s one shared delivery has exactly one Router submission across the browsing commit (GT10)', async platform => {
+  const fixtures = createSignOutFixtures();
+  scriptLossAttempt(fixtures);
+  await withSignOutRuntimes(fixtures, {
+    async first(runtime) {
+      await mountForAttempt(runtime);
+      await settleLinks(runtime, () => deliverLink(fixtures, platform, rideY));
+      const whileSignedOut = linkCalls(runtime, rideY);
+      await browseAfterLink(runtime);
+      expect({ whileSignedOut, submissions: linkCalls(runtime, rideY) }).toEqual({
+        whileSignedOut: [], submissions: [{ path: rideY, via: 'replace' }],
+      });
+    },
+    async second() {},
+  }, linkOptions(platform));
+});
+
+test.each(['sign-out tap', 'owner loss'] as const)('PG15 accepted request cannot submit after %s', async cutoff => {
+  const fixtures = createSignOutFixtures();
+  scriptLossAttempt(fixtures);
+  await withSignOutRuntimes(fixtures, {
+    async first(runtime) {
+      await runtime.seedSignedIn();
+      await runtime.mount();
+      await runtime.ui.waitFor(() => expect(runtime.auth?.state).toBe('ready_to_browse'));
+      const owner = runtime.host.ownerHandle()!;
+      const accepted = watchAcceptedLinks(runtime);
+      try {
+        await settleLinks(runtime, () => deliverLink(fixtures, 'android', requestLink));
+        const tookReceipt = fixtures.links.androidReceipt === null;
+        if (cutoff === 'owner loss') fixtures.rawStore.delete(signOutSessionKey);
+        await runtime.ui.act(async () => {
+          if (cutoff === 'sign-out tap') expect(tapSignOut(runtime)).toBe('started');
+          else await expect(runtime.host.endSession(owner)).resolves.toBe('ended');
+          runtime.releaseStack();
+        });
+        expect({ tookReceipt, submissions: linkCalls(runtime, requestLink) }).toEqual({
+          tookReceipt: true, submissions: [],
+        });
+        expect(accepted.subscribeAcceptedLink).toEqual(expect.any(Function));
+        expect(accepted.hrefs).toEqual([requestLink]);
+      } finally {
+        accepted.stop?.();
+      }
+    },
+    async second() {},
+  }, { ...linkOptions('android'), holdStack: true });
+});
+
+test('PG15 cut-off invalidates a retained request before navigator readiness returns', async () => {
+  const fixtures = createSignOutFixtures();
+  await withSignOutRuntimes(fixtures, {
+    async first(runtime) {
+      await startLogoutMatrix(runtime);
+      const { navigationRef } = require('expo-router/build/global-state/navigationRef') as
+        typeof import('expo-router/build/global-state/navigationRef');
+      const intake: Partial<typeof runtime.pendingRide> = runtime.pendingRide;
+      const readiness = jest.spyOn(navigationRef, 'isReady').mockReturnValue(false);
+      try {
+        await settleLinks(runtime, () => deliverLink(fixtures, 'ios', requestLink));
+        expect(intake.getLinkDrainSnapshot?.().entry?.href).toBe(requestLink);
+        await settleLinks(runtime, intake.closeSharedRideIntake);
+        expect(intake.getLinkDrainSnapshot?.().entry).toBeNull();
+      } finally {
+        readiness.mockRestore();
+      }
+      // Re-present the retained href at the drain boundary to exercise its own
+      // closed-intake check independently of the slot clear at cut-off.
+      await settleLinks(runtime, () => intake.retainAcceptedLink?.(requestLink));
+      expect(linkCalls(runtime, requestLink)).toEqual([]);
+    },
+    async second() {},
+  }, linkOptions('ios'));
+});
+
+test('GT11 a committed stack retains a warm request while the navigation ref is unready', async () => {
+  const fixtures = createSignOutFixtures();
+  await withSignOutRuntimes(fixtures, {
+    async first(runtime) {
+      await startLogoutMatrix(runtime);
+      const { navigationRef } = require('expo-router/build/global-state/navigationRef') as
+        typeof import('expo-router/build/global-state/navigationRef');
+      const intake: Partial<typeof runtime.pendingRide> = runtime.pendingRide;
+      const readiness = jest.spyOn(navigationRef, 'isReady').mockReturnValue(false);
+      try {
+        await settleLinks(runtime, () => deliverLink(fixtures, 'ios', requestLink));
+        expect({
+          retained: intake.getLinkDrainSnapshot?.().entry?.href,
+          submissions: linkCalls(runtime, requestLink),
+        }).toEqual({ retained: requestLink, submissions: [] });
+      } finally {
+        readiness.mockRestore();
+      }
+    },
+    async second() {},
+  }, linkOptions('ios'));
+});
+
+test('PG33 a VIEW after outgoing clear survives to exactly one take in fresh JS', async () => {
+  const fixtures = createSignOutFixtures();
+  scriptLossAttempt(fixtures);
+  let outgoingTakes = 0;
+  let deliveryId: string | undefined;
+  const taken: string[] = [];
+  await withSignOutRuntimes(fixtures, {
+    async first(runtime) {
+      await startLogoutMatrix(runtime);
+      await settleLinks(runtime, () => tapSignOut(runtime));
+      await runtime.ui.waitFor(() => expect(runtime.observations.reloadReasons).toEqual(['signout']));
+      expect(runtime.observations.nativeLinks.at(-1)).toBe('android:clear');
+      const before = runtime.observations.nativeLinks.length;
+      await settleLinks(runtime, () => { deliveryId = fixtures.deliverView(nativeUri(rideY))?.deliveryId; });
+      outgoingTakes = runtime.observations.nativeLinks.slice(before).filter(event => event === 'android:take').length;
+    },
+    async second(runtime) {
+      await mountForAttempt(runtime);
+      expect({ outgoingTakes, taken, remainingReceipt: fixtures.links.androidReceipt }).toEqual({
+        outgoingTakes: 0, taken: [deliveryId], remainingReceipt: null,
+      });
+      await browseAfterLink(runtime);
+      expect(linkCalls(runtime, rideY)).toEqual([{ path: rideY, via: 'replace' }]);
+    },
+  }, {
+    ...linkOptions('android'),
+    linkIntake: sources => ({
+      ...sources, androidLinking: { ...sources.androidLinking, take() {
+        const receipt = sources.androidLinking.take();
+        if (receipt) taken.push(receipt.deliveryId);
+        return receipt;
+      } },
+    }),
+  });
+});
+
+test('T22 iOS request retained before Router listener registration submits once on registration', async () => {
+  const fixtures = createSignOutFixtures();
+  await withSignOutRuntimes(fixtures, {
+    async first(runtime) {
+      await startLogoutMatrix(runtime);
+      expect(runtime.outstandingListeners('rn:url')).toHaveLength(0);
+      await settleLinks(runtime, () => deliverLink(fixtures, 'ios', requestLink));
+      expect(linkCalls(runtime, requestLink)).toEqual([]);
+      await settleLinks(runtime, runtime.releaseLinkListener);
+      expect(linkCalls(runtime, requestLink)).toEqual([{ path: requestLink, via: 'listener' }]);
+    },
+    async second() {},
+  }, { ...linkOptions('ios'), holdLinkListener: true });
+});
+
+test.each(linkPlatforms.flatMap(platform =>
+  (['normal', 'final rejects', 'final times out then rejects'] as const).map(fault => [platform, fault] as const)))(
+  'T8 %s reload (%s) discards old X and still accepts a fresh warm ride',
+  async (platform, fault) => {
+    const fixtures = createSignOutFixtures();
+    scriptLossAttempt(fixtures);
+    await withSignOutRuntimes(fixtures, {
+      async first(runtime) {
+        await startLogoutMatrix(runtime);
+        seedNativeLaunch(fixtures, platform, rideX);
+        if (platform === 'android') fixtures.deliverView(nativeUri(rideX));
+        if (fault === 'normal') {
+          await settleLinks(runtime, () => tapSignOut(runtime));
+        } else {
+          const sdk = runtime.transport.hold('POST', logoutEndpoint);
+          await settleLinks(runtime, () => tapSignOut(runtime));
+          const final = runtime.markerFile.hold('write');
+          await settleLinks(runtime, () => sdk.release(new Response(null, { status: 500 })));
+          expect(runtime.observations.file.filter(op => op.op === 'write').at(-1)?.value)
+            .toBe('signed-out-unconfirmed-reload-v1');
+          if (fault === 'final times out then rejects') await lossTick(runtime, 2_001);
+          expect(runtime.observations.reloads).toEqual([]);
+          await settleLinks(runtime, () => final.reject('before'));
+        }
+        await runtime.ui.waitFor(() => expect(runtime.observations.reloadReasons).toEqual(['signout']));
+        if (platform === 'android') seedNativeLaunch(fixtures, platform, rideX);
+      },
+      async second(runtime) {
+        await mountForAttempt(runtime);
+        const old = {
+          initial: runtime.observations.initialRoutes,
+          queued: runtime.pendingRide.takePendingSharedRide(),
+          submissions: linkCalls(runtime, rideX),
+        };
+        if (fault !== 'normal') expect(runtime.ui.screen.queryByLabelText(noConfirmation)).toBeTruthy();
+        await settleLinks(runtime, () => deliverLink(fixtures, platform, rideY));
+        await browseAfterLink(runtime);
+        expect({ old, fresh: linkCalls(runtime, rideY) }).toEqual({
+          old: { initial: ['/'], queued: null, submissions: [] },
+          fresh: [{ path: rideY, via: 'replace' }],
+        });
+      },
+    }, linkOptions(platform));
+  },
+);
+
+test.each(['matching twice before commit', 'matching after commit', 'different before matching', 'warm before initial callback'] as const)(
+  'T8 iOS registry and native event provenance: %s',
+  async timing => {
+    const fixtures = createSignOutFixtures();
+    seedNativeLaunch(fixtures, 'ios', rideX);
+    const afterCommit = timing === 'matching after commit';
+    const beforeInitial = timing === 'warm before initial callback';
+    const different = timing === 'different before matching';
+    await withSignOutRuntimes(fixtures, {
+      async first(runtime) {
+        const store = jest.spyOn(runtime.pendingRide, 'storePendingSharedRide');
+        const marker = runtime.markerFile.hold('text');
+        fixtures.markerBytes = new TextEncoder().encode('signed-out-reload-v1');
+        try {
+          await runtime.mount();
+          if (afterCommit) expect(runtime.committedStackRoute()).toMatch(/^\(onboarding\)/);
+          let firstMatch: number | undefined;
+          if (!beforeInitial) {
+            if (different) await settleLinks(runtime, () => deliverLink(fixtures, 'ios', rideY));
+            await settleLinks(runtime, () => deliverLink(fixtures, 'ios', rideX));
+            firstMatch = store.mock.calls.length;
+            if (!afterCommit && !different) await settleLinks(runtime, () => deliverLink(fixtures, 'ios', rideX));
+          }
+          expect({
+            initial: runtime.observations.initialRoutes,
+            firstMatch,
+            queuedCodes: store.mock.calls.map(([code]) => code),
+            pending: runtime.pendingRide.takePendingSharedRide(),
+            submissions: runtime.observations.linkSubmissions,
+          }).toEqual({
+            initial: [beforeInitial ? rideY : rideX],
+            firstMatch: beforeInitial ? undefined : afterCommit || different ? 2 : 1,
+            queuedCodes: beforeInitial ? [rideY.slice(3)] : different ? [rideX.slice(3), rideY.slice(3)] : [rideX.slice(3), rideX.slice(3)],
+            pending: (beforeInitial || different ? rideY : rideX).slice(3),
+            submissions: [],
+          });
+        } finally {
+          marker.release();
+          await settleLinks(runtime, runtime.releaseStack);
+        }
+      },
+      async second() {},
+    }, {
+      ...linkOptions('ios'),
+      holdStack: !afterCommit,
+      beforeInitialRedirect: beforeInitial ? () => deliverLink(fixtures, 'ios', rideY) : undefined,
+    });
+  },
+);
+
+test.each([
+  ['signed-out-reload-v1', rideX, true],
+  ['signed-out-unconfirmed-reload-v1', rideY, true],
+  ['signed-out-reload-v1', rideY, false],
+] as const)('T8 cold launch with %s, ride %s and surviving session=%s', async (suffix, path, session) => {
+  const fixtures = createSignOutFixtures();
+  scriptLossAttempt(fixtures);
+  let oldDelivery: ReturnType<typeof fixtures.deliverView>;
+  const freshTaken: string[] = [];
+  await withSignOutRuntimes(fixtures, {
+    async first(runtime) {
+      if (session) await runtime.seedSignedIn();
+      oldDelivery = fixtures.deliverView(nativeUri(rideX));
+      fixtures.markerBytes = new TextEncoder().encode(suffix);
+    },
+    async second(runtime) {
+      // Process death drops the process-local receipt and both launch URL caches.
+      fixtures.links.androidReceipt = null;
+      fixtures.links.rnInitialURL = null;
+      fixtures.links.expoCache = null;
+      const delivery = fixtures.deliverView(nativeUri(path));
+      expect(delivery?.deliveryId).not.toBe(oldDelivery?.deliveryId);
+      const store = jest.spyOn(runtime.pendingRide, 'storePendingSharedRide');
+      await mountForAttempt(runtime);
+      await browseAfterLink(runtime);
+      expect({
+        initial: runtime.observations.initialRoutes,
+        takes: freshTaken,
+        queued: store.mock.calls.map(([code]) => code),
+        opened: runtime.currentRoute()?.params,
+      }).toEqual({
+        initial: [path], takes: [delivery?.deliveryId], queued: [path.slice(3)],
+        opened: expect.objectContaining({ code: path.slice(3) }),
+      });
+    },
+  }, {
+    ...linkOptions('android'),
+    linkIntake: sources => ({
+      ...sources, androidLinking: { ...sources.androidLinking, take() {
+        const receipt = sources.androidLinking.take();
+        if (receipt) freshTaken.push(receipt.deliveryId);
+        return receipt;
+      } },
+    }),
+  });
+});
+
+test('T8 Android history launch and two identical VIEWs produce two distinct one-use receipts', async () => {
+  const fixtures = createSignOutFixtures();
+  seedNativeLaunch(fixtures, 'android', rideY);
+  fixtures.deliverView(nativeUri(rideY), 'history');
+  const taken: string[] = [];
+  await withSignOutRuntimes(fixtures, {
+    async first(runtime) {
+      await runtime.seedSignedIn();
+      await runtime.mount();
+      await runtime.ui.waitFor(() => expect(runtime.auth?.state).toBe('ready_to_browse'));
+      const restored = {
+        initial: runtime.observations.initialRoutes,
+        receipt: fixtures.links.androidReceipt,
+        taken: [...taken],
+        submissions: linkCalls(runtime, rideY),
+      };
+      const ids: (string | undefined)[] = [];
+      for (let delivery = 0; delivery < 2; delivery += 1) {
+        await settleLinks(runtime, () => { ids.push(fixtures.deliverView(nativeUri(rideY))?.deliveryId); });
+        await settleLinks(runtime, () => fixtures.links.events.emit('onReceiptAvailable'));
+      }
+      expect(new Set(ids).size).toBe(2);
+      expect({ restored, taken, submissions: linkCalls(runtime, rideY) }).toEqual({
+        restored: { initial: ['/'], receipt: null, taken: [], submissions: [] },
+        taken: ids, submissions: [{ path: rideY, via: 'listener' }, { path: rideY, via: 'listener' }],
+      });
+    },
+    async second() {},
+  }, {
+    ...linkOptions('android'),
+    linkIntake: sources => ({
+      ...sources, androidLinking: { ...sources.androidLinking, take() {
+        const receipt = sources.androidLinking.take();
+        if (receipt) taken.push(receipt.deliveryId);
+        return receipt;
+      } },
+    }),
+  });
+});
+
+test.each([
+  ['ios', 'throw'],
+  ['android', 'throw'],
+  ['ios', 'missing method (S2-17)'],
+] as const)('T8 %s old warm callbacks stay inert through clear %s and retry', async (platform, fault) => {
+  const fixtures = createSignOutFixtures();
+  scriptLossAttempt(fixtures);
+  let failClear = false;
+  let restoreClear: (() => void) | undefined;
+  const clear = (work: () => void) => {
+    if (failClear) throw Error('Fixture native clear refused');
+    work();
+  };
+  await withSignOutRuntimes(fixtures, {
+    async first(runtime) {
+      await startLogoutMatrix(runtime);
+      failClear = true;
+      if (fault !== 'throw') {
+        const linking = require('expo-linking') as typeof import('expo-linking');
+        expect(() => linking.clearInitialURL()).not.toThrow();
+      }
+      await settleLinks(runtime, () => tapSignOut(runtime));
+      await lossTick(runtime, 15_000);
+      expect(runtime.observations.reloadReasons).toEqual([]);
+      const retry = runtime.ui.screen.getByRole('button', { name: 'Try again' });
+      expect(retry.props.accessibilityState.disabled).toBe(false);
+      await settleLinks(runtime, () => {
+        deliverLink(fixtures, platform, rideX);
+        deliverRN(fixtures, rideX);
+      });
+      const oldSubmissions = linkCalls(runtime, rideX);
+      failClear = false;
+      restoreClear?.();
+      await runtime.ui.fireEvent.press(retry);
+      await runtime.ui.waitFor(() => expect(runtime.observations.reloadReasons).toEqual(['signout']));
+      expect(oldSubmissions).toEqual([]);
+      expect(runtime.pendingRide.takePendingSharedRide()).toBeNull();
+    },
+    async second(runtime) {
+      await mountForAttempt(runtime);
+      await settleLinks(runtime, () => deliverLink(fixtures, platform, rideY));
+      await browseAfterLink(runtime);
+      expect(linkCalls(runtime, rideY)).toEqual([{ path: rideY, via: 'replace' }]);
+    },
+  }, {
+    ...linkOptions(platform),
+    linkIntake(sources) {
+      const { clearInitialURL, ...methods } = sources.expoLinking;
+      const expoLinking: typeof methods & { clearInitialURL?: () => void } = methods;
+      restoreClear = () => { expoLinking.clearInitialURL = () => clear(clearInitialURL); };
+      if (fault === 'throw') restoreClear();
+      return {
+        ...sources,
+        expoLinking,
+        androidLinking: { ...sources.androidLinking, clear: () => clear(sources.androidLinking.clear) },
+      };
+    },
+  });
+});
+
+test('S2-17 clearNativeRideDelivery throws when ExpoLinking.clearInitialURL is unavailable', async () => {
+  const fixtures = createSignOutFixtures();
+  await withSignOutRuntimes(fixtures, {
+    async first(runtime) {
+      expect(() => runtime.pendingRide.clearNativeRideDelivery())
+        .toThrow('ExpoLinking.clearInitialURL is unavailable');
+    },
+    async second() {},
+  }, {
+    ...linkOptions('ios'),
+    linkIntake({ expoLinking: { clearInitialURL: _clearInitialURL, ...expoLinking }, ...sources }) {
+      return { ...sources, expoLinking };
+    },
+  });
+});
+
+test.each(['root', 'stale RN and Expo X'] as const)('T8 Android selects receipt Y with %s as the raw initial input', async raw => {
+  const fixtures = createSignOutFixtures();
+  scriptLossAttempt(fixtures);
+  if (raw !== 'root') seedNativeLaunch(fixtures, 'android', rideX);
+  fixtures.deliverView(nativeUri(rideY));
+  await withSignOutRuntimes(fixtures, {
+    async first(runtime) {
+      const store = jest.spyOn(runtime.pendingRide, 'storePendingSharedRide');
+      await mountForAttempt(runtime);
+      await settleLinks(runtime, () => deliverRN(fixtures, rideX));
+      const before = {
+        initial: runtime.observations.initialRoutes,
+        queued: store.mock.calls.map(([code]) => code),
+        submissions: [...runtime.observations.linkSubmissions],
+      };
+      await browseAfterLink(runtime);
+      expect({ before, opened: runtime.currentRoute()?.params }).toEqual({
+        before: { initial: [rideY], queued: [rideY.slice(3)], submissions: [] },
+        opened: expect.objectContaining({ code: rideY.slice(3) }),
+      });
+    },
+    async second() {},
+  }, linkOptions('android'));
+});
+
+test('PG13 Android takes across the listener-registration gap and on events, preserving the PG14 unrelated path', async () => {
+  const fixtures = createSignOutFixtures();
+  scriptLossAttempt(fixtures);
+  await withSignOutRuntimes(fixtures, {
+    async first(runtime) {
+      const store = jest.spyOn(runtime.pendingRide, 'storePendingSharedRide');
+      await mountForAttempt(runtime);
+      const beforeRegistration = runtime.observations.nativeLinks.slice();
+      await settleLinks(runtime, () => deliverLink(fixtures, 'android', rideY));
+      await settleLinks(runtime, runtime.releaseLinkListener);
+      const registration = runtime.observations.nativeLinks.slice(beforeRegistration.length);
+      await settleLinks(runtime, () => deliverRN(fixtures, rideX));
+      const gap = store.mock.calls.map(([code]) => code);
+      await browseAfterLink(runtime);
+      await settleLinks(runtime, () => deliverLink(fixtures, 'android', requestLink));
+      await settleLinks(runtime, () => deliverRN(fixtures, '/profile'));
+      expect({
+        initialTakes: beforeRegistration.filter(event => event === 'android:take'),
+        registrationTakes: registration.filter(event => event === 'android:take'),
+        gap, queuedRide: linkCalls(runtime, rideY), warmRequest: linkCalls(runtime, requestLink),
+        unrelated: linkCalls(runtime, '/'),
+      }).toEqual({
+        initialTakes: ['android:take'], registrationTakes: ['android:take'],
+        gap: [rideY.slice(3)], queuedRide: [{ path: rideY, via: 'replace' }],
+        warmRequest: [{ path: requestLink, via: 'listener' }], unrelated: [{ path: '/', via: 'listener' }],
+      });
+    },
+    async second() {},
+  }, { ...linkOptions('android'), holdLinkListener: true });
+});
+
+test('T8 Android validates receipts and expires a queued shared ride before sign-in', async () => {
+  const fixtures = createSignOutFixtures();
+  scriptLossAttempt(fixtures);
+  await withSignOutRuntimes(fixtures, {
+    async first(runtime) {
+      const store = jest.spyOn(runtime.pendingRide, 'storePendingSharedRide');
+      await mountForAttempt(runtime);
+      for (const path of ['/r/short', '/request/not-a-uuid', `${requestLink}?source=native`, rideY]) {
+        await settleLinks(runtime, () => deliverLink(fixtures, 'android', path));
+      }
+      expect({ queued: store.mock.calls.map(([code]) => code), submitted: runtime.observations.linkSubmissions }).toEqual({
+        queued: [rideY.slice(3)], submitted: [],
+      });
+      await lossTick(runtime, 30 * 60_000);
+      await browseAfterLink(runtime);
+      expect(linkCalls(runtime, rideY)).toEqual([]);
+      const ride = '/ride/6f1c2b0e-3d4a-4c8e-9b7a-1e2f3a4b5c6d';
+      for (const path of [requestLink, `${ride}/request`, `${ride}/requests`]) {
+        await settleLinks(runtime, () => deliverLink(fixtures, 'android', path));
+        expect(linkCalls(runtime, path)).toEqual([{ path, via: 'listener' }]);
+      }
+    },
+    async second() {},
+  }, linkOptions('android'));
+});
+
+test.each([rideX, rideY])('T8 Android consumes fresh %s before the marker read and resumes once', async path => {
+  const fixtures = createSignOutFixtures();
+  scriptLossAttempt(fixtures);
+  fixtures.markerBytes = new TextEncoder().encode('signed-out-reload-v1');
+  seedNativeLaunch(fixtures, 'android', rideX);
+  await withSignOutRuntimes(fixtures, {
+    async first(runtime) {
+      const marker = runtime.markerFile.hold('text');
+      const store = jest.spyOn(runtime.pendingRide, 'storePendingSharedRide');
+      try {
+        const transport = globalThis.fetch;
+        try {
+          await runtime.mount();
+        } finally {
+          globalThis.fetch = transport;
+        }
+        await settleLinks(runtime, () => deliverLink(fixtures, 'android', path));
+        await settleLinks(runtime, runtime.releaseLinkListener);
+        await settleLinks(runtime, () => deliverRN(fixtures, rideX));
+        expect({
+          initial: runtime.observations.initialRoutes,
+          remainingReceipt: fixtures.links.androidReceipt,
+          queueWrites: store.mock.calls.map(([code]) => code),
+          submissions: runtime.observations.linkSubmissions,
+        }).toEqual({
+          initial: ['/'], remainingReceipt: null, queueWrites: [path.slice(3)], submissions: [],
+        });
+      } finally {
+        marker.release();
+        await settleLinks(runtime);
+      }
+      await runtime.ui.waitFor(() => expect(runtime.host.canAdmit()).toBe(true));
+      await browseAfterLink(runtime);
+      expect(linkCalls(runtime, path)).toEqual([{ path, via: 'replace' }]);
+    },
+    async second() {},
+  }, { ...linkOptions('android'), holdLinkListener: true });
+});
+
+test.each([
+  ['signed-out-reload-v1', rideX, true],
+  ['signed-out-unconfirmed-reload-v1', rideY, true],
+  ['signed-out-reload-v1', rideY, false],
+] as const)('T8 iOS cold launch with %s, ride %s and surviving session=%s still accepts a new tap', async (suffix, path, session) => {
+  const fixtures = createSignOutFixtures();
+  scriptLossAttempt(fixtures);
+  await withSignOutRuntimes(fixtures, {
+    async first(runtime) {
+      if (session) await runtime.seedSignedIn();
+      seedNativeLaunch(fixtures, 'ios', rideX);
+      fixtures.markerBytes = new TextEncoder().encode(suffix);
+    },
+    async second(runtime) {
+      seedNativeLaunch(fixtures, 'ios', path);
+      const store = jest.spyOn(runtime.pendingRide, 'storePendingSharedRide');
+      await mountForAttempt(runtime);
+      await browseAfterLink(runtime);
+      expect({
+        initial: runtime.observations.initialRoutes,
+        queued: store.mock.calls.map(([code]) => code),
+        opened: runtime.currentRoute()?.params,
+      }).toEqual({
+        initial: [path], queued: [path.slice(3)], opened: expect.objectContaining({ code: path.slice(3) }),
+      });
+      const before = linkCalls(runtime, path).length;
+      await settleLinks(runtime, () => deliverLink(fixtures, 'ios', path));
+      expect(linkCalls(runtime, path).slice(before)).toEqual([{ path, via: 'listener' }]);
+    },
+  }, linkOptions('ios'));
 });

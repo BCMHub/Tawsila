@@ -38,6 +38,8 @@ function createObservations() {
     timers: [] as Timer[],
     listeners: [] as Listener[],
     nativeLinks: [] as string[],
+    initialRoutes: [] as (string | null | undefined)[],
+    linkSubmissions: [] as { path: string; via: 'listener' | 'replace' }[],
     hostCalls: [] as (keyof AuthHost)[],
     navigation: [] as string[],
     reloads: [] as number[],
@@ -50,6 +52,10 @@ function requestKey(method: string, url: string) {
 }
 
 export function createSignOutFixtures() {
+  let deliveryId = 0;
+  const links: NativeLinks = {
+    iosRegistry: null, androidReceipt: null, rnInitialURL: null, expoCache: null, events: new EventEmitter(),
+  };
   const routes = new Map<string, Reply>();
   const json = (body: unknown): Reply => () => Response.json(body);
   const respond = (method: string, url: string, reply: Reply) => { routes.set(requestKey(method, url), reply); };
@@ -68,9 +74,14 @@ export function createSignOutFixtures() {
   return {
     rawStore: new Map<string, string>(),
     markerBytes: null as Uint8Array | null,
-    links: {
-      iosRegistry: null, androidReceipt: null, rnInitialURL: null, expoCache: null, events: new EventEmitter(),
-    } as NativeLinks,
+    links,
+    deliverView(uri: string, launch: 'external' | 'history' = 'external') {
+      if (launch === 'history') return null;
+      const receipt = { deliveryId: String(++deliveryId), uri };
+      links.androidReceipt = receipt;
+      links.events.emit('onReceiptAvailable');
+      return receipt;
+    },
     server: {
       respond,
       fetch(request: Request) {
@@ -354,13 +365,20 @@ function observeHost(host: AuthHost, log: Observations['hostCalls'], added: (sou
 }
 
 type Sources = ReturnType<typeof createSources>;
+type LinkSources = Pick<Sources, 'expoLinking' | 'androidLinking' | 'rnLinking'>;
+const expoLinkingAdapter = resolve(require.resolve('expo-linking/package.json'), '../build/ExpoLinking.js');
 type Options = {
   platform?: 'ios' | 'android';
   appState?: string;
   hostFactory?: (createHost: (deps: AuthHostDeps) => AuthHost, deps: AuthHostDeps) => AuthHost;
   providerFactory?: (Provider: typeof AuthProvider) => typeof AuthProvider;
-  linkIntake?: (sources: Pick<Sources, 'expoLinking' | 'androidLinking' | 'rnLinking'>) =>
-    Pick<Sources, 'expoLinking' | 'androidLinking' | 'rnLinking'>;
+  linkIntake?: (sources: LinkSources) => Omit<LinkSources, 'expoLinking'> & {
+    expoLinking: Omit<LinkSources['expoLinking'], 'clearInitialURL'> & { clearInitialURL?: () => void };
+  };
+  traceLinks?: boolean;
+  holdStack?: boolean;
+  holdLinkListener?: boolean;
+  beforeInitialRedirect?: () => void;
   disposeRun?: () => void | Promise<void>;
   reload?: () => Promise<void>;
 };
@@ -369,6 +387,24 @@ function restoreValue<T extends object, Key extends keyof T>(object: T, key: Key
   const old = object[key];
   object[key] = value;
   return () => { if (old === undefined) delete object[key]; else object[key] = old; };
+}
+
+export function installIOSLinkEvents() {
+  require('expo');
+  const modules = (globalThis as unknown as { expo: { modules: Record<string, unknown> } }).expo.modules;
+  const events = new EventEmitter();
+  const restore = restoreValue(modules, 'ExpoLinking', {
+    getLinkingURL: () => null,
+    clearInitialURL: () => {},
+    addListener(event: 'onURLReceived', listener: (value: { url: string }) => void) {
+      events.on(event, listener);
+      return { remove: () => { events.off(event, listener); } };
+    },
+  });
+  return {
+    deliver: (url: string) => { events.emit('onURLReceived', { url }); },
+    restore,
+  };
 }
 
 function createRuntime(fixtures: Fixtures, observations: Observations, options: Options) {
@@ -394,6 +430,13 @@ function createRuntime(fixtures: Fixtures, observations: Observations, options: 
   let auth: ReturnType<typeof useAuth> | undefined;
   let view: Awaited<ReturnType<typeof ui.render>> | undefined;
   let host: AuthHost | undefined;
+  let showStack = !options.holdStack;
+  let registerLinkListener: (() => void) | undefined;
+  const stackListeners = new Set<() => void>();
+  const subscribeStack = (listener: () => void) => {
+    stackListeners.add(listener);
+    return () => { stackListeners.delete(listener); };
+  };
   let stopNavigation: (() => void) | undefined;
   const reload = async (reason?: string) => {
     observations.reloads.push(Date.now());
@@ -420,6 +463,55 @@ function createRuntime(fixtures: Fixtures, observations: Observations, options: 
   jest.doMock('expo-secure-store', () => io.store);
   jest.doMock('expo-file-system', () => ({ File: io.File, Paths: { document: 'fixture-document' } }));
   jest.doMock('expo', () => ({ ...jest.requireActual<typeof import('expo')>('expo'), reloadAppAsync: reload }));
+  if (options.traceLinks) {
+    const linkingConfig = 'expo-router/build/getLinkingConfig';
+    jest.doMock(linkingConfig, () => {
+      const actual = jest.requireActual<typeof import('expo-router/build/getLinkingConfig')>(linkingConfig);
+      const getLinkingConfig: typeof actual.getLinkingConfig = (...args) => {
+        const config = actual.getLinkingConfig(...args);
+        let observed = false;
+        return {
+          ...config,
+          getInitialURL() {
+            const result = config.getInitialURL?.();
+            if (!observed) {
+              observed = true;
+              void Promise.resolve(result).then(path => observations.initialRoutes.push(path));
+            }
+            return result;
+          },
+          subscribe(listener) {
+            let unsubscribe: void | (() => void);
+            const register = () => {
+              unsubscribe = config.subscribe?.(path => {
+                observations.linkSubmissions.push({ path, via: 'listener' });
+                listener(path);
+              });
+            };
+            if (options.holdLinkListener) registerLinkListener = register;
+            else register();
+            return () => { registerLinkListener = undefined; unsubscribe?.(); };
+          },
+        };
+      };
+      return { ...actual, getLinkingConfig };
+    });
+    jest.doMock('expo-router', () => {
+      const actual = jest.requireActual<typeof import('expo-router')>('expo-router');
+      // The Router bridge rebinds the actual router in place. Delegate to its
+      // current method so the recorder survives both binding and unbinding.
+      const replace: typeof actual.router.replace = (href, options) => {
+        if (typeof href === 'string') observations.linkSubmissions.push({ path: href, via: 'replace' });
+        return actual.router.replace(href, options);
+      };
+      const router: typeof actual.router = Object.create(actual.router, { replace: { value: replace } });
+      function HeldStack(props: React.ComponentProps<typeof actual.Stack>) {
+        const committed = React.useSyncExternalStore(subscribeStack, () => showStack);
+        return committed ? React.createElement(actual.Stack, props) : null;
+      }
+      return { ...actual, router, Stack: Object.assign(HeldStack, actual.Stack) };
+    });
+  }
   jest.doMock('../../features/auth/host', () => {
     const actual = jest.requireActual<typeof import('../../features/auth/host')>('../../features/auth/host');
     return {
@@ -452,6 +544,11 @@ function createRuntime(fixtures: Fixtures, observations: Observations, options: 
   const modules = (globalThis as unknown as { expo: { modules: Record<string, unknown> } }).expo.modules;
   const restoreExpoLink = restoreValue(modules, 'ExpoLinking', native.expoLinking);
   const restoreAndroidLink = restoreValue(modules, 'RideLinkIntake', native.androidLinking);
+  if (options.traceLinks) {
+    // jest-expo's auto-mock for the package returns a constant null registry.
+    // Supply the same native instance to the real expo-linking JS wrapper.
+    jest.doMock(expoLinkingAdapter, () => ({ __esModule: true, default: native.expoLinking }));
+  }
 
   function getRuntimeHost() {
     const { getHost } = require('../../lib/supabase') as typeof import('../../lib/supabase');
@@ -482,6 +579,27 @@ function createRuntime(fixtures: Fixtures, observations: Observations, options: 
     leakedHostSubscriptionsAtRunDispose: () => hostSubscriptionsAtRunDispose,
     leakedOwnershipListenersAtRunDispose: () => ownershipListenersAtRunDispose,
     outstandingListeners,
+    currentRoute() {
+      const { navigationRef } = require('expo-router/build/global-state/navigationRef') as
+        typeof import('expo-router/build/global-state/navigationRef');
+      return navigationRef.getCurrentRoute() as { name: string; params?: object } | undefined;
+    },
+    committedStackRoute() {
+      const { navigationRef } = require('expo-router/build/global-state/navigationRef') as
+        typeof import('expo-router/build/global-state/navigationRef');
+      const root = navigationRef.getRootState();
+      const stack = root?.routes[root.index]?.state;
+      return stack?.routes[stack.index ?? 0]?.name;
+    },
+    releaseLinkListener() {
+      const register = registerLinkListener;
+      registerLinkListener = undefined;
+      register?.();
+    },
+    releaseStack() {
+      showStack = true;
+      stackListeners.forEach(listener => listener());
+    },
     emitAppState: sources.emitAppState,
     reload: () => (require('expo') as typeof import('expo')).reloadAppAsync(),
     async seedSignedIn() {
@@ -499,7 +617,19 @@ function createRuntime(fixtures: Fixtures, observations: Observations, options: 
         typeof import('expo-router/build/global-state/navigationRef');
       const { default: requireContext } = require('expo-router/build/testing-library/require-context-ponyfill') as
         typeof import('expo-router/build/testing-library/require-context-ponyfill');
-      const context = requireContext(appDirectory);
+      const app = requireContext(appDirectory);
+      const context = options.beforeInitialRedirect ? Object.assign((key: string) => {
+        const route = app(key);
+        if (key !== './+native-intent.tsx') return route;
+        const intent = route as typeof import('../../app/+native-intent');
+        return {
+          ...intent,
+          redirectSystemPath(input: Parameters<typeof intent.redirectSystemPath>[0]) {
+            if (input.initial) options.beforeInitialRedirect?.();
+            return intent.redirectSystemPath(input);
+          },
+        };
+      }, { keys: app.keys, resolve: app.resolve, id: app.id }) : app;
       if (!stopNavigation) {
         const removed = sources.added('navigation:state');
         const unsubscribe = navigationRef.addListener('state', () => {
@@ -557,6 +687,11 @@ function createRuntime(fixtures: Fixtures, observations: Observations, options: 
       jest.dontMock('expo-secure-store');
       jest.dontMock('expo-file-system');
       jest.dontMock('expo');
+      if (options.traceLinks) {
+        jest.dontMock(expoLinkingAdapter);
+        jest.dontMock('expo-router');
+        jest.dontMock('expo-router/build/getLinkingConfig');
+      }
       jest.dontMock('../../features/auth/host');
       jest.dontMock('../../features/auth/AuthProvider');
     },

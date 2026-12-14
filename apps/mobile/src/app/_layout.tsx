@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { router, Stack, useRootNavigationState } from 'expo-router';
+import { navigationRef } from 'expo-router/build/global-state/navigationRef';
 import { StatusBar } from 'expo-status-bar';
 import { Platform, Text, View, useColorScheme } from 'react-native';
 import { useTheme, typography, spacing } from '../theme';
@@ -11,11 +12,15 @@ import { createOnboardingApi } from '../features/onboarding/api';
 import { OnboardingApiProvider } from '../features/onboarding/OnboardingApiProvider';
 import { createRidesApi } from '../features/rides/api';
 import { RidesApiProvider } from '../features/rides/RidesApiProvider';
-import { clearPendingSharedRide, takePendingSharedRide } from '../features/rides/pendingSharedRide';
+import {
+  clearPendingSharedRide, getLinkDrainSnapshot, isLinkIntakeOpen, setLinkBrowsingCommitted,
+  subscribeLinkDrain, takeAcceptedLink, takePendingSharedRide,
+} from '../features/rides/pendingSharedRide';
 import { createRequestsApi } from '../features/requests/api';
 import { clearPendingAttempts } from '../features/requests/pendingAttempt';
 import { RequestsApiProvider } from '../features/requests/RequestsApiProvider';
 import { strings } from '../strings';
+import { markLinkStackCommitted } from './+native-intent';
 
 function ResumePendingSharedRide({ ready }: { ready: boolean }) {
   const root = useRootNavigationState();
@@ -45,11 +50,35 @@ function ResumePendingSharedRide({ ready }: { ready: boolean }) {
   return null;
 }
 
+function LinkIntakeDrain() {
+  const root = useRootNavigationState();
+  const stack = root?.routes[root.index]?.state;
+  const focused = stack?.routes[stack.index ?? 0];
+  const drain = useSyncExternalStore(subscribeLinkDrain, getLinkDrainSnapshot, getLinkDrainSnapshot);
+
+  useEffect(() => {
+    if (!root?.key || !stack?.key || !focused || !navigationRef.isReady()) return;
+    markLinkStackCommitted();
+    const { listener } = drain;
+    if (!listener || !isLinkIntakeOpen()) return;
+    const entry = takeAcceptedLink(drain);
+    if (entry) listener(entry.href);
+  }, [root, stack, focused, drain]);
+
+  return null;
+}
+
 export function AuthRoutes() {
   const { state } = useAuth();
   const t = useTheme();
   const ready = state === 'ready_to_browse';
   const hadSession = useRef(false);
+
+  // The provider can commit before the navigator mounts its stack layout.
+  useLayoutEffect(() => {
+    setLinkBrowsingCommitted(ready);
+    return () => setLinkBrowsingCommitted(false);
+  }, [ready]);
 
   useEffect(() => {
     if (state === 'signed_out') clearPendingAttempts();
@@ -63,7 +92,7 @@ export function AuthRoutes() {
   }, [ready, state]);
 
   return <Stack
-    layout={({ children }) => <>{children}<ResumePendingSharedRide ready={ready} /></>}
+    layout={({ children }) => <>{children}<ResumePendingSharedRide ready={ready} /><LinkIntakeDrain /></>}
     screenOptions={{ headerShown: false, contentStyle: { backgroundColor: t['bg/base'] } }}
   >
     <Stack.Protected guard={!ready}><Stack.Screen name="(onboarding)" /></Stack.Protected>

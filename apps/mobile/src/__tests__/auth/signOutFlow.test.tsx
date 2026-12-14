@@ -113,8 +113,8 @@ const requestsDirectory = resolve(__dirname, '../../features/requests');
 const pendingAttemptFile = resolve(requestsDirectory, 'pendingAttempt.ts');
 const attemptSessionFile = resolve(requestsDirectory, 'attemptSession.ts');
 
-function seatSourceProgram(fileName: string, fixture?: string) {
-  const options: ts.CompilerOptions = { noResolve: true, noLib: true, types: [] };
+function seatSourceProgram(fileName: string, fixture?: string, resolveImports = false) {
+  const options: ts.CompilerOptions = { noResolve: !resolveImports, noLib: true, types: [] };
   const host = ts.createCompilerHost(options);
   const getSourceFile = host.getSourceFile.bind(host);
   host.getSourceFile = (name, target, ...args) => name === fileName && fixture !== undefined
@@ -141,13 +141,14 @@ function forbiddenImports(source: ts.SourceFile, module: string, exported: strin
 }
 
 function seatMakerArguments(source: ts.SourceFile, checker: ts.TypeChecker) {
+  const writes = bindingWrites(source, checker);
   return source.statements.flatMap(statement => {
     if (!ts.isFunctionDeclaration(statement) || !statement.body) return [];
     const maker = statement.parameters.find(parameter => parameter.name.getText(source) === 'makeClient');
     if (!maker) return [];
     const makerBinding = checker.getSymbolAtLocation(maker.name);
     const functionName = statement.name?.text;
-    const calls: { functionName: string | undefined; arguments: string[]; usesAttemptOwner: boolean }[] = [];
+    const calls: { functionName: string | undefined; arguments: string[]; usesAttemptOwner: boolean; mutableBindings: string[] }[] = [];
     function visit(node: ts.Node) {
       if (ts.isCallExpression(node) && checker.getSymbolAtLocation(node.expression) === makerBinding) {
         const [argument] = node.arguments;
@@ -161,6 +162,9 @@ function seatMakerArguments(source: ts.SourceFile, checker: ts.TypeChecker) {
           functionName,
           arguments: node.arguments.map(value => value.getText(source)),
           usesAttemptOwner,
+          mutableBindings: mutableBindingSites(argument, checker, writes, node).map(
+            site => scanFinding(site, 'mutable seat owner binding'),
+          ),
         });
       }
       ts.forEachChild(node, visit);
@@ -190,8 +194,8 @@ test('T11 seat code: the scan rejects an aliased createClient import', () => {
 test('T11 seat code: both makers receive the selected attempt owner', () => {
   const { source, checker } = seatSourceProgram(pendingAttemptFile);
   expect(seatMakerArguments(source, checker)).toEqual([
-    { functionName: 'sendPendingAttempt', arguments: ['attempt.owner'], usesAttemptOwner: true },
-    { functionName: 'reconcilePendingAttempt', arguments: ['attempt.owner'], usesAttemptOwner: true },
+    { functionName: 'sendPendingAttempt', arguments: ['attempt.owner'], usesAttemptOwner: true, mutableBindings: [] },
+    { functionName: 'reconcilePendingAttempt', arguments: ['attempt.owner'], usesAttemptOwner: true, mutableBindings: [] },
   ]);
 });
 
@@ -223,43 +227,52 @@ function callsIn(root: ts.Node) {
   return calls;
 }
 
-function seatReaderIsBound(call: ts.CallExpression) {
-  if (!ts.isPropertyAccessExpression(call.expression)) return false;
+function seatReaderOwner(call: ts.CallExpression) {
+  if (!ts.isPropertyAccessExpression(call.expression)) return;
   const factory = call.expression.expression;
-  if (!ts.isCallExpression(factory) || callName(factory.expression) !== 'createRequestsApi') return false;
+  if (!ts.isCallExpression(factory) || callName(factory.expression) !== 'createRequestsApi') return;
   const [adapter] = factory.arguments;
-  if (!adapter || !ts.isCallExpression(adapter) || callName(adapter.expression) !== 'adaptRequestsClient') return false;
+  if (!adapter || !ts.isCallExpression(adapter) || callName(adapter.expression) !== 'adaptRequestsClient') return;
   const [client] = adapter.arguments;
-  return client && ts.isCallExpression(client) && ts.isPropertyAccessExpression(client.expression) &&
+  if (client && ts.isCallExpression(client) && ts.isPropertyAccessExpression(client.expression) &&
     client.expression.name.text === 'dataClient' && client.arguments[0]?.getText() === 'owner' &&
     ts.isCallExpression(client.expression.expression) &&
-    callName(client.expression.expression.expression) === 'getHost';
+    callName(client.expression.expression.expression) === 'getHost') return client.arguments[0];
 }
 
 test('T11 seat code: gate and status calls use host dataClient(owner)', () => {
   const readers = [seatCallerFiles[0], seatCallerFiles[3]].flatMap(file => {
-    const { source } = seatSourceProgram(file);
+    const { source, checker } = seatSourceProgram(file);
+    const writes = bindingWrites(source, checker);
     expect(forbiddenImports(source, '../../lib/supabase', 'getSupabase')).toEqual([]);
-    return callsIn(source).filter(call => ['canRequest', 'getMyRideStatus'].includes(callName(call.expression) ?? ''));
+    return callsIn(source).filter(call => ['canRequest', 'getMyRideStatus'].includes(callName(call.expression) ?? ''))
+      .map(call => ({ call, checker, writes }));
   });
   expect(readers).toHaveLength(3);
-  expect(readers.filter(call => !seatReaderIsBound(call)).map(call => call.getText())).toEqual([]);
+  expect(readers.flatMap(({ call, checker, writes }) => {
+    const owner = seatReaderOwner(call);
+    if (!owner) return [scanFinding(call, 'seat reader without host dataClient(owner)')];
+    return mutableBindingSites(owner, checker, writes, call).map(site => scanFinding(site, 'mutable seat owner binding'));
+  })).toEqual([]);
 });
 
-function isAttemptSession(node: ts.Expression | undefined, checker: ts.TypeChecker): boolean {
+function isAttemptSession(
+  node: ts.Expression | undefined, checker: ts.TypeChecker,
+  bindingIsStable: (expression: ts.Expression) => boolean,
+): boolean {
   if (!node) return false;
-  if (ts.isAwaitExpression(node)) return isAttemptSession(node.expression, checker);
-  if (ts.isCallExpression(node)) {
-    const binding = checker.getSymbolAtLocation(node.expression)?.declarations?.[0];
-    return !!binding && ts.isImportSpecifier(binding) && (binding.propertyName ?? binding.name).text === 'getAttemptSession';
-  }
+  if (ts.isAwaitExpression(node)) return isAttemptSession(node.expression, checker, bindingIsStable);
+  if (ts.isCallExpression(node)) return isCallTo(node.expression, attemptSessionFile, 'getAttemptSession', checker);
   if (!ts.isIdentifier(node)) return false;
   const binding = checker.getSymbolAtLocation(node)?.valueDeclaration;
-  if (binding && ts.isVariableDeclaration(binding)) return isAttemptSession(binding.initializer, checker);
+  if (binding && ts.isVariableDeclaration(binding)) {
+    return isAttemptSession(binding.initializer, checker, bindingIsStable) && bindingIsStable(node);
+  }
   if (!binding || !ts.isParameter(binding) || !ts.isArrowFunction(binding.parent)) return false;
   const continuation = binding.parent.parent;
   return ts.isCallExpression(continuation) && ts.isPropertyAccessExpression(continuation.expression) &&
-    continuation.expression.name.text === 'then' && isAttemptSession(continuation.expression.expression, checker);
+    continuation.expression.name.text === 'then' &&
+    isAttemptSession(continuation.expression.expression, checker, bindingIsStable) && bindingIsStable(node);
 }
 
 test('T11 seat code: store and reader sessions originate at getAttemptSession', () => {
@@ -268,10 +281,13 @@ test('T11 seat code: store and reader sessions originate at getAttemptSession', 
   };
   const unbound = seatCallerFiles.flatMap(file => {
     const { source, checker } = seatSourceProgram(file);
+    const writes = bindingWrites(source, checker);
     return callsIn(source).flatMap(call => {
       const name = callName(call.expression);
       const index = name ? sessionArgument[name] : undefined;
-      return index !== undefined && !isAttemptSession(call.arguments[index], checker) ? [call.getText()] : [];
+      const stable = (node: ts.Expression) => mutableBindingSites(node, checker, writes, node).length === 0;
+      return index !== undefined && !isAttemptSession(call.arguments[index], checker, stable)
+        ? [scanFinding(call, 'seat operation without a stable attempt session')] : [];
     });
   });
   expect(unbound).toEqual([]);
@@ -311,7 +327,8 @@ function isCallTo(expression: ts.Expression, file: string, exported: string, che
 }
 
 function seatOwnerSource(
-  symbol: ts.Symbol | undefined, checker: ts.TypeChecker, visited = new Set<ts.Symbol>(),
+  symbol: ts.Symbol | undefined, checker: ts.TypeChecker,
+  bindingIsStable: (expression: ts.Expression) => boolean, visited = new Set<ts.Symbol>(),
 ): ts.Declaration | undefined {
   const binding = symbol?.valueDeclaration;
   if (!symbol || !binding || visited.has(symbol)) return;
@@ -326,71 +343,156 @@ function seatOwnerSource(
     }
     if (ts.isVariableDeclaration(container) && (ts.isIdentifier(key) || ts.isStringLiteral(key)) &&
         key.text === 'owner' &&
-        isAttemptSession(container.initializer, checker)) return binding;
+        isAttemptSession(container.initializer, checker, bindingIsStable)) return binding;
   }
   if (!ts.isVariableDeclaration(binding) || !binding.initializer ||
       !(binding.parent.flags & ts.NodeFlags.Const)) return;
   const value = unwrapScanExpression(binding.initializer);
-  if (ts.isIdentifier(value)) return seatOwnerSource(checker.getSymbolAtLocation(value), checker, visited);
+  if (ts.isIdentifier(value)) return seatOwnerSource(checker.getSymbolAtLocation(value), checker, bindingIsStable, visited);
   if (ts.isPropertyAccessExpression(value) && value.name.text === 'owner' &&
-      isAttemptSession(value.expression, checker)) return binding;
+      isAttemptSession(value.expression, checker, bindingIsStable)) return binding;
   if (ts.isCallExpression(value) && ts.isPropertyAccessExpression(value.expression) &&
       value.expression.name.text === 'ownerHandle') {
-    const receiver = scanReference(value.expression.expression, checker).value;
-    if (ts.isCallExpression(receiver) && isCallTo(receiver.expression, supabaseFile, 'getHost', checker)) return binding;
+    const input = value.expression.expression;
+    const receiver = scanReference(input, checker).value;
+    if (ts.isCallExpression(receiver) && isCallTo(receiver.expression, supabaseFile, 'getHost', checker) &&
+        (ts.isCallExpression(unwrapScanExpression(input)) || bindingIsStable(input))) return binding;
   }
 }
 
 function isOwnerCheck(
   condition: ts.Expression, operator: ts.SyntaxKind, owner: ts.Declaration, checker: ts.TypeChecker,
+  bindingIsStable: (expression: ts.Expression) => boolean,
 ) {
   if (!ts.isBinaryExpression(condition) || condition.operatorToken.kind !== operator ||
       !ts.isStringLiteral(condition.right) || condition.right.text !== 'ok' ||
       !ts.isCallExpression(condition.left)) return false;
   const { expression, arguments: [handle] } = condition.left;
   return isCallTo(expression, attemptSessionFile, 'checkSeatOwner', checker) &&
-    !!handle && seatOwnerSource(checker.getSymbolAtLocation(unwrapScanExpression(handle)), checker) === owner;
+    !!handle && seatOwnerSource(checker.getSymbolAtLocation(unwrapScanExpression(handle)), checker, bindingIsStable) === owner;
 }
 
-function seatFormHref(argument: ts.Expression | undefined, checker: ts.TypeChecker): boolean {
-  if (!argument) return false;
-  const { value: node } = scanReference(argument, checker);
-  if (ts.isStringLiteralLike(node)) return /^\/ride\/[^/]+\/request(?:[?#]|$)/.test(node.text);
-  if (ts.isTemplateExpression(node)) return node.head.text === '/ride/' && node.templateSpans.length === 1 &&
-    /^\/request(?:[?#]|$)/.test(node.templateSpans[0].literal.text);
-  if (ts.isObjectLiteralExpression(node)) {
-    return node.properties.some(property => ts.isPropertyAssignment(property) &&
-      (ts.isIdentifier(property.name) || ts.isStringLiteral(property.name)) &&
-      property.name.text === 'pathname' && seatFormHref(property.initializer, checker));
+const routerMethods = new Set(['push', 'replace', 'navigate']);
+
+function hasRouterType(node: ts.Node, checker: ts.TypeChecker) {
+  const type = checker.getTypeAtLocation(node).getNonNullableType();
+  return [...routerMethods].some(name => type.getProperty(name)?.declarations?.some(
+    declaration => declaration.getSourceFile().fileName.includes('/node_modules/expo-router/'),
+  ));
+}
+
+function isRouter(expression: ts.Expression, checker: ts.TypeChecker) {
+  if (hasRouterType(expression, checker)) return true;
+  // The small fixture program does not load Expo's declarations.
+  const { value } = scanReference(expression, checker);
+  const target = ts.isCallExpression(value) ? value.expression : value;
+  const imported = checker.getSymbolAtLocation(target)?.declarations?.find(ts.isImportSpecifier);
+  const module = imported?.parent.parent.parent.moduleSpecifier;
+  return !!imported && !!module && ts.isStringLiteral(module) && module.text === 'expo-router' &&
+    (imported.propertyName ?? imported.name).text === (ts.isCallExpression(value) ? 'useRouter' : 'router');
+}
+
+function directRouterCall(node: ts.Node, checker: ts.TypeChecker): string | undefined {
+  if (!ts.isCallExpression(node) || node.questionDotToken || !ts.isPropertyAccessExpression(node.expression)) return;
+  const { expression: receiver, name, questionDotToken } = node.expression;
+  if (!questionDotToken && routerMethods.has(name.text) && isRouter(receiver, checker)) return name.text;
+}
+
+function propertyName(name: ts.Node) {
+  if (ts.isIdentifier(name) || ts.isStringLiteralLike(name) || ts.isNumericLiteral(name)) return name.text;
+}
+
+function routerReference(node: ts.Node, checker: ts.TypeChecker): string | undefined {
+  if (ts.isPropertyAccessExpression(node) && routerMethods.has(node.name.text) &&
+      isRouter(node.expression, checker) && !(ts.isCallExpression(node.parent) && node.parent.expression === node &&
+        directRouterCall(node.parent, checker))) return node.name.text;
+  if (ts.isElementAccessExpression(node) && isRouter(node.expression, checker)) {
+    const key = unwrapScanExpression(node.argumentExpression);
+    if (!ts.isStringLiteralLike(key)) return 'method (computed access)';
+    if (routerMethods.has(key.text)) return key.text;
+  }
+  if (ts.isBindingElement(node) && ts.isObjectBindingPattern(node.parent)) {
+    const container = node.parent.parent;
+    const initializer = ts.isVariableDeclaration(container) || ts.isParameter(container) ? container.initializer : undefined;
+    if (!hasRouterType(node.parent, checker) && !(initializer && isRouter(initializer, checker))) return;
+    const key = propertyName(node.propertyName ?? node.name);
+    if (node.dotDotDotToken || key === undefined) return 'method (destructuring)';
+    if (routerMethods.has(key)) return key;
+  }
+  if (ts.isObjectLiteralExpression(node) && ts.isBinaryExpression(node.parent) &&
+      node.parent.left === node && node.parent.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+      isRouter(node.parent.right, checker)) {
+    for (const property of node.properties) {
+      const key = property.name && propertyName(property.name);
+      if (key === undefined) return 'method (destructuring assignment)';
+      if (routerMethods.has(key)) return key;
+    }
+  }
+  if (ts.isSpreadAssignment(node) && isRouter(node.expression, checker)) return 'method (spread)';
+}
+
+function isSeatFormLiteral(node: ts.Node) {
+  const route = ts.isStringLiteralLike(node) ? node.text : ts.isTemplateExpression(node)
+    ? node.head.text + node.templateSpans.map(span => `x${span.literal.text}`).join('') : '';
+  return /^\/ride\/[^/?#]+\/request(?:[?#]|$)/.test(route);
+}
+
+function seatFormPush(literal: ts.Node, checker: ts.TypeChecker) {
+  const property = literal.parent;
+  const argument = ts.isPropertyAssignment(property) && property.initializer === literal &&
+    propertyName(property.name) === 'pathname' && ts.isObjectLiteralExpression(property.parent)
+    ? property.parent : literal;
+  const call = argument.parent;
+  if (ts.isCallExpression(call) && call.arguments[0] === argument && directRouterCall(call, checker) === 'push') return call;
+}
+
+function hasSeatOwnerGuard(
+  call: ts.CallExpression, checker: ts.TypeChecker, bindingIsStable: (expression: ts.Expression) => boolean,
+) {
+  // Identify the control's owner source independently of the argument in the guard.
+  const origins = new Set(checker.getSymbolsInScope(call, ts.SymbolFlags.Value)
+    .filter(symbol => symbol.valueDeclaration?.getSourceFile() === call.getSourceFile())
+    .map(symbol => seatOwnerSource(symbol, checker, bindingIsStable))
+    .filter(origin => origin !== undefined));
+  const [owner] = origins;
+  if (origins.size !== 1) return false;
+  for (let child: ts.Node = call; child.parent && !ts.isFunctionLike(child.parent); child = child.parent) {
+    const parent = child.parent;
+    if (ts.isIfStatement(parent) && parent.thenStatement === child &&
+        isOwnerCheck(parent.expression, ts.SyntaxKind.EqualsEqualsEqualsToken, owner, checker, bindingIsStable)) return true;
+    if (!ts.isBlock(parent) || !ts.isStatement(child)) continue;
+    const earlier = parent.statements.slice(0, parent.statements.indexOf(child));
+    if (earlier.some(statement => ts.isIfStatement(statement) &&
+        (ts.isReturnStatement(statement.thenStatement) || (ts.isBlock(statement.thenStatement) &&
+          statement.thenStatement.statements.length === 1 && ts.isReturnStatement(statement.thenStatement.statements[0]))) &&
+        isOwnerCheck(statement.expression, ts.SyntaxKind.ExclamationEqualsEqualsToken, owner, checker, bindingIsStable))) return true;
   }
   return false;
 }
 
-function unguardedSeatPushes(source: ts.SourceFile, checker: ts.TypeChecker) {
-  return callsIn(source).filter(call => {
-    if (scanReference(call.expression, checker).name !== 'push') return false;
-    if (!seatFormHref(call.arguments[0], checker)) return false;
-
-    // Identify the control's owner source independently of the argument in the guard.
-    const origins = new Set(checker.getSymbolsInScope(call, ts.SymbolFlags.Value)
-      .filter(symbol => symbol.valueDeclaration?.getSourceFile() === source)
-      .map(symbol => seatOwnerSource(symbol, checker))
-      .filter(origin => origin !== undefined));
-    const [owner] = origins;
-    if (origins.size !== 1) return true;
-    for (let child: ts.Node = call; child.parent && !ts.isFunctionLike(child.parent); child = child.parent) {
-      const parent = child.parent;
-      if (ts.isIfStatement(parent) && parent.thenStatement === child &&
-          isOwnerCheck(parent.expression, ts.SyntaxKind.EqualsEqualsEqualsToken, owner, checker)) return false;
-      if (!ts.isBlock(parent) || !ts.isStatement(child)) continue;
-      const earlier = parent.statements.slice(0, parent.statements.indexOf(child));
-      if (earlier.some(statement => ts.isIfStatement(statement) &&
-          (ts.isReturnStatement(statement.thenStatement) || (ts.isBlock(statement.thenStatement) &&
-            statement.thenStatement.statements.length === 1 && ts.isReturnStatement(statement.thenStatement.statements[0]))) &&
-          isOwnerCheck(statement.expression, ts.SyntaxKind.ExclamationEqualsEqualsToken, owner, checker))) return false;
+function seatRouteViolations(source: ts.SourceFile, checker: ts.TypeChecker) {
+  const findings = new Set<string>();
+  const writes = bindingWrites(source, checker);
+  function bindingIsStable(expression: ts.Expression | undefined, fallback: ts.Node = source) {
+    const sites = mutableBindingSites(expression, checker, writes, fallback);
+    for (const site of sites) findings.add(scanFinding(site, 'mutable seat owner binding'));
+    return sites.length === 0;
+  }
+  function visit(node: ts.Node) {
+    const method = routerReference(node, checker);
+    if (method) findings.add(scanFinding(node, `indirect router.${method} reference`));
+    if (isSeatFormLiteral(node)) {
+      const push = seatFormPush(node, checker);
+      if (!push) findings.add(scanFinding(node, 'seat form route outside direct router.push'));
+      else if (!hasSeatOwnerGuard(push, checker, bindingIsStable)) findings.add(scanFinding(push, 'unguarded seat form push'));
     }
-    return true;
-  }).map(call => scanFinding(call, 'unguarded seat form push'));
+    if (ts.isCallExpression(node) && isCallTo(node.expression, attemptSessionFile, 'checkSeatOwner', checker)) {
+      bindingIsStable(node.arguments[0], node);
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(source);
+  return [...findings];
 }
 
 test('T11 seat code: every seat form push depends on the originating owner check', () => {
@@ -398,7 +500,7 @@ test('T11 seat code: every seat form push depends on the originating owner check
   expect(sources.map(source => source.fileName)).toEqual(expect.arrayContaining([
     ...seatCallerFiles, resolve(mobileDirectory, 'src/app/(tabs)/trips.tsx'),
   ]));
-  expect(sources.flatMap(source => unguardedSeatPushes(source, checker))).toEqual([]);
+  expect(sources.flatMap(source => seatRouteViolations(source, checker))).toEqual([]);
 });
 
 test.each([
@@ -408,13 +510,13 @@ test.each([
 ])('T11 seat code: a direct form push without the owner check fails the scan (%p)', guard => {
   const push = "router.push({ pathname: '/ride/[id]/request', params: { id } })";
   const { source, checker } = seatSourceProgram(seatCallerFiles[0], `
-    import { checkSeatOwner } from './attemptSession';
+    import { router } from 'expo-router'; import { checkSeatOwner } from './attemptSession';
     function enter(id: string, owner: object, otherOwner: object) {
       ${guard}
       ${push};
     }
   `);
-  expect(unguardedSeatPushes(source, checker)).toEqual([
+  expect(seatRouteViolations(source, checker)).toEqual([
     expect.stringContaining('RequestSeatScreen.tsx:5 unguarded seat form push'),
   ]);
 });
@@ -424,7 +526,16 @@ test.each([
   ['k1 renamed destructured push', "const { push: go } = router; go('/ride/x/request');"],
   ['k1b element-access push', "router['push']('/ride/x/request');"],
   ['k2 assigned push', "const go = router.push; go('/ride/x/request');"],
-  ['k3 wrong owner binding', `
+])('T11 seat code: rejects %s', (_name, fixture) => {
+  const { source, checker } = seatSourceProgram(seatCallerFiles[0], `import { router } from 'expo-router'; ${fixture}`);
+  expect(seatRouteViolations(source, checker)).toEqual([
+    expect.stringContaining('RequestSeatScreen.tsx:1 indirect router.push reference'),
+    expect.stringContaining('RequestSeatScreen.tsx:1 seat form route outside direct router.push'),
+  ]);
+});
+
+test('T11 seat code: rejects k3 wrong owner binding', () => {
+  const { source, checker } = seatSourceProgram(seatCallerFiles[0], `import { router } from 'expo-router';
     import { checkSeatOwner } from './attemptSession';
     import { getHost } from '../../lib/supabase';
     const seatOwner = getHost().ownerHandle();
@@ -432,25 +543,53 @@ test.each([
       const owner = unrelated;
       if (checkSeatOwner(owner) === 'ok') router.push('/ride/x/request');
     }
-  `],
-])('T11 seat code: rejects %s', (_name, fixture) => {
-  const { source, checker } = seatSourceProgram(seatCallerFiles[0], fixture);
-  expect(unguardedSeatPushes(source, checker)).toEqual([
+  `);
+  expect(seatRouteViolations(source, checker)).toEqual([
     expect.stringMatching(/RequestSeatScreen\.tsx:\d+ unguarded seat form push$/),
   ]);
 });
 
-test('T11 seat code: accepts a guard on an alias of the originating owner binding', () => {
-  const { source, checker } = seatSourceProgram(seatCallerFiles[0], `
+test.each([
+  ['the originating owner binding', 'seatOwner', "router.push({ pathname: '/ride/[id]/request', params: { id } })"],
+  ['an alias of the originating owner binding', 'savedHandle', "router.push('/ride/x/request')"],
+])('T11 seat code: accepts a guard on %s', (_name, handle, push) => {
+  const { source, checker } = seatSourceProgram(seatCallerFiles[0], `import { router } from 'expo-router';
     import { checkSeatOwner } from './attemptSession';
     import { getHost } from '../../lib/supabase';
     const seatOwner = getHost().ownerHandle();
-    function enter() {
+    function enter(id: string) {
       const savedHandle = seatOwner;
-      if (checkSeatOwner(savedHandle) === 'ok') router.push('/ride/x/request');
+      if (checkSeatOwner(${handle}) === 'ok') ${push};
     }
   `);
-  expect(unguardedSeatPushes(source, checker)).toEqual([]);
+  expect(seatRouteViolations(source, checker)).toEqual([]);
+});
+
+test.each([
+  ['f1 late-assigned push alias', "let go; go = router.push; go('/ride/x/request');", 'indirect router.push reference'],
+  ['f2 pathname binding', "const pathname = '/ride/[id]/request'; router.push({ pathname, params });", 'seat form route outside direct router.push'],
+  ['f5 bound template seat route', "import { checkSeatOwner } from './attemptSession'; import { getHost } from '../../lib/supabase'; const owner = getHost().ownerHandle(); function enter(id: string) { const href = `/ride/${id}/request`; if (checkSeatOwner(owner) === 'ok') router.push(href); }", 'seat form route outside direct router.push'],
+  ['f6 replace alias', "const go = router.replace; go('/');", 'indirect router.replace reference'],
+])('T11 seat code: rejects %s', (_name, fixture, finding) => {
+  const { source, checker } = seatSourceProgram(seatCallerFiles[0],
+    `import { router } from 'expo-router'; ${fixture}`);
+  expect(seatRouteViolations(source, checker)).toEqual(expect.arrayContaining([
+    expect.stringContaining(`RequestSeatScreen.tsx:1 ${finding}`),
+  ]));
+});
+
+test('T11 seat code: rejects f3 owner reassigned before the guard', () => {
+  const { source, checker } = seatSourceProgram(seatCallerFiles[0], `import { router } from 'expo-router';
+    import { checkSeatOwner } from './attemptSession';
+    import { getHost, type AuthHost } from '../../lib/supabase';
+    function enter(owner: ReturnType<AuthHost['ownerHandle']>) {
+      owner = getHost().ownerHandle();
+      if (checkSeatOwner(owner) === 'ok') router.push('/ride/x/request');
+    }
+  `, true);
+  expect(seatRouteViolations(source, checker)).toEqual(expect.arrayContaining([
+    expect.stringContaining('RequestSeatScreen.tsx:5 mutable seat owner binding'),
+  ]));
 });
 
 const mobileDirectory = resolve(__dirname, '../../..');
@@ -527,53 +666,167 @@ function scanReference(input: ts.Expression, checker: ts.TypeChecker, seen = new
   return { name, declaration, value };
 }
 
-function scanFinding(call: ts.CallExpression, operation: string): string {
-  const source = call.getSourceFile();
-  const { line } = source.getLineAndCharacterOfPosition(call.getStart(source));
+function scanFinding(node: ts.Node, operation: string): string {
+  const source = node.getSourceFile();
+  const { line } = source.getLineAndCharacterOfPosition(node.getStart(source));
   return `${relative(mobileDirectory, source.fileName)}:${line + 1} ${operation}`;
 }
 
-function isLocalScope(argument: ts.Expression | undefined, checker: ts.TypeChecker) {
-  if (!argument) return false;
-  const { value } = scanReference(argument, checker);
-  return ts.isObjectLiteralExpression(value) && value.properties.some(property => {
+function bindingContainer(node: ts.Declaration) {
+  while (ts.isBindingElement(node)) node = node.parent.parent;
+  if (ts.isVariableDeclaration(node) || ts.isParameter(node)) return node;
+}
+
+type BindingWrites = Map<ts.Symbol, ts.Node[]>;
+
+function bindingWrites(source: ts.SourceFile, checker: ts.TypeChecker): BindingWrites {
+  const writes: BindingWrites = new Map();
+  function record(target: ts.Expression, site: ts.Node, member = false, seen = new Set<ts.Symbol>()) {
+    target = unwrapScanExpression(target);
+    if (ts.isIdentifier(target)) {
+      const symbol = ts.isShorthandPropertyAssignment(target.parent)
+        ? checker.getShorthandAssignmentValueSymbol(target.parent) : checker.getSymbolAtLocation(target);
+      if (!symbol || seen.has(symbol)) return;
+      seen.add(symbol);
+      const sites = writes.get(symbol) ?? [];
+      sites.push(site);
+      writes.set(symbol, sites);
+      const binding = symbol.valueDeclaration;
+      if (member && binding && ts.isVariableDeclaration(binding) && binding.initializer) {
+        record(binding.initializer, site, true, seen);
+      }
+    } else if (ts.isPropertyAccessExpression(target) || ts.isElementAccessExpression(target)) {
+      record(target.expression, site, true, seen);
+    } else if (ts.isObjectLiteralExpression(target)) {
+      for (const property of target.properties) {
+        if (ts.isPropertyAssignment(property)) record(property.initializer, site);
+        if (ts.isShorthandPropertyAssignment(property)) record(property.name, site);
+        if (ts.isSpreadAssignment(property)) record(property.expression, site);
+      }
+    } else if (ts.isArrayLiteralExpression(target)) {
+      for (const element of target.elements) record(element, site);
+    } else if (ts.isSpreadElement(target)) {
+      record(target.expression, site);
+    } else if (ts.isBinaryExpression(target) && target.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
+      record(target.left, site);
+    }
+  }
+
+  function visit(node: ts.Node) {
+    if (ts.isBinaryExpression(node) && node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
+        node.operatorToken.kind <= ts.SyntaxKind.LastAssignment) record(node.left, node);
+    if ((ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) &&
+        (node.operator === ts.SyntaxKind.PlusPlusToken || node.operator === ts.SyntaxKind.MinusMinusToken)) record(node.operand, node);
+    if (ts.isDeleteExpression(node)) record(node.expression, node);
+    if ((ts.isForOfStatement(node) || ts.isForInStatement(node)) && !ts.isVariableDeclarationList(node.initializer)) {
+      record(node.initializer, node);
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(source);
+  return writes;
+}
+
+function mutableBindingSites(
+  input: ts.Expression | undefined, checker: ts.TypeChecker, writes: BindingWrites, fallback: ts.Node,
+  seen = new Set<ts.Symbol>(),
+): ts.Node[] {
+  if (!input) return [fallback];
+  const value = unwrapScanExpression(input);
+  if (ts.isPropertyAccessExpression(value) || ts.isElementAccessExpression(value)) {
+    return mutableBindingSites(value.expression, checker, writes, fallback, seen);
+  }
+  if (!ts.isIdentifier(value)) return [value];
+  const symbol = checker.getSymbolAtLocation(value);
+  if (!symbol || seen.has(symbol)) return [value];
+  seen.add(symbol);
+  const declaration = symbol.valueDeclaration;
+  const binding = declaration && bindingContainer(declaration);
+  if (!binding) return [value];
+  const sites = [...(writes.get(symbol) ?? [])];
+  if (ts.isVariableDeclaration(binding) && !(binding.parent.flags & ts.NodeFlags.Const)) sites.push(binding);
+  const initializer = binding.initializer && unwrapScanExpression(binding.initializer);
+  if (initializer && (ts.isIdentifier(initializer) || ts.isPropertyAccessExpression(initializer) ||
+      ts.isElementAccessExpression(initializer))) {
+    sites.push(...mutableBindingSites(initializer, checker, writes, fallback, seen));
+  }
+  return sites;
+}
+
+function staticOptionValue(input: ts.Expression, checker: ts.TypeChecker, writes: BindingWrites, seen = new Set<ts.Node>()): ts.Expression | undefined {
+  const value = unwrapScanExpression(input);
+  if (seen.has(value)) return;
+  if (!ts.isIdentifier(value)) return value;
+  const symbol = ts.isShorthandPropertyAssignment(value.parent)
+    ? checker.getShorthandAssignmentValueSymbol(value.parent) : checker.getSymbolAtLocation(value);
+  if (value.text === 'undefined' && !symbol?.valueDeclaration) return value;
+  const binding = symbol?.valueDeclaration;
+  if (!symbol || writes.has(symbol) || !binding || !ts.isVariableDeclaration(binding) ||
+      !(binding.parent.flags & ts.NodeFlags.Const) || !binding.initializer) return;
+  seen.add(value);
+  return staticOptionValue(binding.initializer, checker, writes, seen);
+}
+
+function safeSignOutOptions(input: ts.Expression, checker: ts.TypeChecker, writes: BindingWrites) {
+  const options = staticOptionValue(input, checker, writes);
+  if (!options) return false;
+  if (ts.isIdentifier(options)) return options.text === 'undefined';
+  return ts.isObjectLiteralExpression(options) && options.properties.every(property => {
     if (!ts.isPropertyAssignment(property) && !ts.isShorthandPropertyAssignment(property)) return false;
-    if ((!ts.isIdentifier(property.name) && !ts.isStringLiteral(property.name)) || property.name.text !== 'scope') return false;
-    const binding = ts.isShorthandPropertyAssignment(property)
-      ? checker.getShorthandAssignmentValueSymbol(property)?.valueDeclaration
-      : undefined;
-    const initializer = ts.isPropertyAssignment(property)
-      ? property.initializer
-      : binding && ts.isVariableDeclaration(binding) ? binding.initializer : undefined;
-    if (!initializer) return false;
-    const { value: literal } = scanReference(initializer, checker);
-    return ts.isStringLiteralLike(literal) && literal.text === 'local';
+    const key = propertyName(property.name);
+    if (key === undefined) return false;
+    const value = staticOptionValue(ts.isPropertyAssignment(property) ? property.initializer : property.name, checker, writes);
+    if (!value) return false;
+    if (key === 'scope') {
+      return ts.isStringLiteralLike(value) && (value.text === 'global' || value.text === 'others');
+    }
+    return ts.isStringLiteralLike(value) || ts.isNumericLiteral(value) ||
+      [ts.SyntaxKind.TrueKeyword, ts.SyntaxKind.FalseKeyword, ts.SyntaxKind.NullKeyword].includes(value.kind);
   });
 }
 
+const hostRevocationAllowlist = [
+  { file: 'src/features/auth/host/startup.ts', reason: 'Revokes a retained session during host startup.' },
+  { file: 'src/features/auth/host/attempt.ts', reason: 'Revokes the session from an abandoned sign-in attempt.' },
+];
+
 function signOutCallViolations(sources: ts.SourceFile[], checker: ts.TypeChecker) {
-  const hostRevocations = new Set(['startup.ts', 'attempt.ts'].map(file => resolve(authDirectory, 'host', file)));
+  const hostRevocations = new Map(hostRevocationAllowlist.map(entry => [resolve(mobileDirectory, entry.file), entry]));
+  const matchedHostRevocations: { file: string; reason: string; site: string }[] = [];
   const restricted = new Set(['reloadAppAsync', 'beginSignOut', 'finishSignOut']);
-  return sources.flatMap(source => {
+  const violations = sources.flatMap(source => {
     if (source.fileName === signOutRunFile) return [];
+    let writes: BindingWrites | undefined;
     return callsIn(source).flatMap(call => {
       const { name, value } = scanReference(call.expression, checker);
-      if (!name) return [];
-      if (restricted.has(name)) return [scanFinding(call, name)];
+      if (name && restricted.has(name)) return [scanFinding(call, name)];
       if (name !== 'signOut') return [];
-      if (isLocalScope(call.arguments[0], checker)) return [scanFinding(call, name)];
-      const scope = call.arguments[1];
-      if (!scope || !ts.isStringLiteralLike(scope) || scope.text !== 'local') return [];
+
+      // The app's useAuth().signOut takes a sheet owner. The SDK takes options.
+      const signature = checker.getResolvedSignature(call)?.declaration;
+      if (signature && signature.getSourceFile().fileName === authProviderFile && ts.isMethodSignature(signature) &&
+          ts.findAncestor(signature.parent, ts.isTypeAliasDeclaration)?.name.text === 'Value' &&
+          signature.parameters[0]?.name.getText() === 'sheetOwner') return [];
+
       const owner = ts.findAncestor(call.parent, ts.isFunctionLike);
-      // Each host revoke has one positional admin call. No other host call is exempt.
-      if (owner && ts.isFunctionDeclaration(owner) && owner.name?.text === 'revoke' &&
+      const entry = hostRevocations.get(source.fileName);
+      const [argument, scope] = call.arguments;
+      if (entry && call.arguments.length === 2 && scope && ts.isStringLiteralLike(scope) && scope.text === 'local' &&
+          owner && ts.isFunctionDeclaration(owner) && owner.name?.text === 'revoke' && value === call.expression &&
           ts.isPropertyAccessExpression(value) && ts.isPropertyAccessExpression(value.expression) &&
           value.expression.name.text === 'admin' && ts.isIdentifier(value.expression.expression) &&
-          value.expression.expression.text === 'client' && call.arguments[0]?.getText() === 'token' &&
-          hostRevocations.delete(source.fileName)) return [];
+          value.expression.expression.text === 'client' && argument.getText() === 'token') {
+        hostRevocations.delete(source.fileName);
+        matchedHostRevocations.push({ ...entry, site: scanFinding(call, name) });
+        return [];
+      }
+      if (call.arguments.length === 0) return [];
+      writes ??= bindingWrites(source, checker);
+      if (call.arguments.length === 1 && safeSignOutOptions(argument, checker, writes)) return [];
       return [scanFinding(call, name)];
     });
   });
+  return { violations, matchedHostRevocations };
 }
 
 function markerLinkViolations(sources: ts.SourceFile[], checker: ts.TypeChecker) {
@@ -626,7 +879,15 @@ function markerLinkViolations(sources: ts.SourceFile[], checker: ts.TypeChecker)
 
 test('T11 application source confines sign-out calls and keeps marker reads from clearing links', () => {
   const { sources, checker } = applicationSourceProgram();
-  expect(signOutCallViolations(sources, checker)).toEqual([]);
+  const { violations, matchedHostRevocations } = signOutCallViolations(sources, checker);
+  expect(violations).toEqual([]);
+  expect(hostRevocationAllowlist.map(entry => entry.file).sort()).toEqual([
+    'src/features/auth/host/attempt.ts', 'src/features/auth/host/startup.ts',
+  ]);
+  expect(matchedHostRevocations).toEqual(expect.arrayContaining(hostRevocationAllowlist.map(entry => ({
+    ...entry, site: expect.stringContaining(entry.file),
+  }))));
+  expect(matchedHostRevocations).toHaveLength(hostRevocationAllowlist.length);
   expect(markerLinkViolations(sources, checker)).toEqual([]);
 });
 
@@ -638,9 +899,10 @@ test.each([
   ['extra local signOut', "client.signOut({ scope: 'local' });", 'signOut'],
   ['k4 local signOut with shorthand scope', "const scope = 'local'; client.signOut({ scope });", 'signOut'],
   ['k4 local signOut with aliased scope and options', "const local = 'local'; const scope = local; const options = { scope }; client.signOut(options);", 'signOut'],
+  ['f4 spread local scope', "const options = { scope: 'local' as const }; client.signOut({ ...options });", 'signOut'],
 ])('T11 call sites: rejects %s outside signOutRun', (_name, fixture, operation) => {
   const { source, checker } = seatSourceProgram(signOutScanFixtureFile, fixture);
-  expect(signOutCallViolations([source], checker)).toEqual([
+  expect(signOutCallViolations([source], checker).violations).toEqual([
     expect.stringContaining(`t11Fixture.ts:1 ${operation}`),
   ]);
 });

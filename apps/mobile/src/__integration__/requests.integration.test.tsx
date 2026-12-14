@@ -333,6 +333,7 @@ it('IT-5 refuses a held dispatch after sign-out and recovers the dispatched requ
     let markerValue = 'verified-v1';
     let reloads = 0;
     let redirects = 0;
+    let markerAtHandoff: string | undefined;
 
     const withRuntime = (
       run: (runtime: {
@@ -377,7 +378,7 @@ it('IT-5 refuses a held dispatch after sign-out and recovers the dispatched requ
       }));
       jest.doMock('expo', () => ({
         ...jest.requireActual<typeof import('expo')>('expo'),
-        reloadAppAsync: async () => { reloads += 1; },
+        reloadAppAsync: async () => { reloads += 1; markerAtHandoff ??= markerValue; },
       }));
       let host: ReturnType<typeof import('../lib/supabase').getHost> | undefined;
       let disposeRun: (() => void) | undefined;
@@ -444,6 +445,9 @@ it('IT-5 refuses a held dispatch after sign-out and recovers the dispatched requ
         if (fresh) {
           // Consume the logout marker before establishing the new session.
           await ui.waitFor(() => expect(exposed.state).toBe('signed_out'), { timeout: 6_000 });
+          // B starts from the marker A's production sign-out wrote at handoff.
+          expect(markerAtHandoff).toMatch(/^signed-out/);
+          expect(currentHost.snapshot().startupMarker).toBe(markerAtHandoff);
           await ui.act(async () => { await exposed.signIn('google'); });
         }
         await ui.waitFor(() => expect(exposed.state).toBe('ready_to_browse'), { timeout: 6_000 });

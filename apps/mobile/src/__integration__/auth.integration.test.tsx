@@ -14,7 +14,11 @@ import { randomUUID } from 'node:crypto';
 import { readLogoutFixture, verifyFixturePhone } from './ownerSql';
 
 const network = globalThis.fetch;
-const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
+// Fixture administration uses the saved transport even while app requests are recorded.
+const admin = createClient(url, serviceKey, {
+  auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  global: { fetch: network },
+});
 const ids: string[] = [];
 const cleanups: (() => void)[] = [];
 const budget = 15_000;

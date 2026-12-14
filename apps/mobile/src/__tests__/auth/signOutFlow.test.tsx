@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- Load router and fixtures in the harness isolate. */
 
 import { expect, jest, test } from '@jest/globals';
-import { resolve } from 'node:path';
+import { relative, resolve } from 'node:path';
 import ts from 'typescript';
 import {
   createSignOutFixtures, signOutBaseUrl, signOutSessionKey, signOutUserId, withSignOutRuntimes,
@@ -213,13 +213,13 @@ function callName(expression: ts.Expression) {
   if (ts.isPropertyAccessExpression(expression)) return expression.name.text;
 }
 
-function callsIn(source: ts.SourceFile) {
+function callsIn(root: ts.Node) {
   const calls: ts.CallExpression[] = [];
   function visit(node: ts.Node) {
     if (ts.isCallExpression(node)) calls.push(node);
     ts.forEachChild(node, visit);
   }
-  visit(source);
+  visit(root);
   return calls;
 }
 
@@ -349,6 +349,202 @@ test.each([
     }
   `);
   expect(unguardedSeatPushes(source, checker)).toEqual([push]);
+});
+
+const mobileDirectory = resolve(__dirname, '../../..');
+const authDirectory = resolve(mobileDirectory, 'src/features/auth');
+const signOutRunFile = resolve(authDirectory, 'signOutRun.ts');
+const installGuardFile = resolve(authDirectory, 'installGuard.ts');
+const authProviderFile = resolve(authDirectory, 'AuthProvider.tsx');
+const signOutScanFixtureFile = resolve(authDirectory, 't11Fixture.ts');
+
+function applicationSourceProgram() {
+  const extensions = ['.ts', '.tsx', '.js', '.jsx', '.cjs'];
+  const excludes = ['**/__tests__/**', '**/__integration__/**', '**/*.d.ts'];
+  const files = ['src', 'plugins', 'modules'].flatMap(directory =>
+    ts.sys.readDirectory(resolve(mobileDirectory, directory), extensions, excludes));
+  files.push(resolve(mobileDirectory, 'app.config.ts'));
+  const program = ts.createProgram(files, {
+    allowJs: true, noLib: true, types: [],
+    jsx: ts.JsxEmit.Preserve,
+    module: ts.ModuleKind.ESNext,
+    moduleResolution: ts.ModuleResolutionKind.Bundler,
+    paths: { '@/*': [resolve(mobileDirectory, 'src/*')] },
+  });
+  return {
+    sources: files.map(file => {
+      const source = program.getSourceFile(file);
+      if (!source) throw Error(`Missing scan input ${file}`);
+      return source;
+    }),
+    checker: program.getTypeChecker(),
+  };
+}
+
+function unwrapScanExpression(expression: ts.Expression): ts.Expression {
+  while (ts.isParenthesizedExpression(expression) || ts.isAsExpression(expression) ||
+      ts.isTypeAssertionExpression(expression) || ts.isNonNullExpression(expression) ||
+      ts.isSatisfiesExpression(expression)) {
+    expression = expression.expression;
+  }
+  return expression;
+}
+
+type ScanReference = { name?: string; declaration?: ts.Declaration; value: ts.Expression };
+
+function scanReference(input: ts.Expression, checker: ts.TypeChecker, seen = new Set<ts.Symbol>()): ScanReference {
+  const value = unwrapScanExpression(input);
+  const key = ts.isPropertyAccessExpression(value) ? value.name
+    : ts.isElementAccessExpression(value) ? value.argumentExpression : value;
+  let name = ts.isIdentifier(key) || ts.isStringLiteralLike(key) ? key.text : undefined;
+  const symbol = ts.isElementAccessExpression(value) && ts.isStringLiteralLike(key)
+    ? checker.getTypeAtLocation(value.expression).getNonNullableType().getProperty(key.text)
+    : checker.getSymbolAtLocation(key);
+  if (!symbol || seen.has(symbol)) return { name, value };
+  seen.add(symbol);
+  const target = symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
+  const imported = symbol.declarations?.find(ts.isImportSpecifier);
+  let declaration = target.valueDeclaration ?? target.declarations?.[0];
+  if (target !== symbol && declaration) name = target.getName();
+  else if (imported) name = (imported.propertyName ?? imported.name).text;
+
+  if (declaration && ts.isBindingElement(declaration) && ts.isObjectBindingPattern(declaration.parent)) {
+    const key = declaration.propertyName ?? declaration.name;
+    if (ts.isIdentifier(key) || ts.isStringLiteral(key)) {
+      name = key.text;
+      const member = checker.getTypeAtLocation(declaration.parent).getProperty(name);
+      declaration = member?.valueDeclaration ?? member?.declarations?.[0];
+    }
+  }
+  if (declaration && (ts.isVariableDeclaration(declaration) || ts.isPropertyAssignment(declaration)) &&
+      declaration.initializer) return scanReference(declaration.initializer, checker, seen);
+  return { name, declaration, value };
+}
+
+function scanFinding(call: ts.CallExpression, operation: string): string {
+  const source = call.getSourceFile();
+  const { line } = source.getLineAndCharacterOfPosition(call.getStart(source));
+  return `${relative(mobileDirectory, source.fileName)}:${line + 1} ${operation}`;
+}
+
+function isLocalScope(argument: ts.Expression | undefined, checker: ts.TypeChecker) {
+  if (!argument) return false;
+  const { value } = scanReference(argument, checker);
+  return ts.isObjectLiteralExpression(value) && value.properties.some(property => {
+    if (!ts.isPropertyAssignment(property) && !ts.isShorthandPropertyAssignment(property)) return false;
+    if ((!ts.isIdentifier(property.name) && !ts.isStringLiteral(property.name)) || property.name.text !== 'scope') return false;
+    const scope = ts.isPropertyAssignment(property)
+      ? scanReference(property.initializer, checker).value
+      : checker.getShorthandAssignmentValueSymbol(property)?.valueDeclaration;
+    const literal = scope && ts.isVariableDeclaration(scope) ? scope.initializer : scope;
+    return literal !== undefined && ts.isStringLiteralLike(literal) && literal.text === 'local';
+  });
+}
+
+function signOutCallViolations(sources: ts.SourceFile[], checker: ts.TypeChecker) {
+  const hostRevocations = new Set(['startup.ts', 'attempt.ts'].map(file => resolve(authDirectory, 'host', file)));
+  const restricted = new Set(['reloadAppAsync', 'beginSignOut', 'finishSignOut']);
+  return sources.flatMap(source => {
+    if (source.fileName === signOutRunFile) return [];
+    return callsIn(source).flatMap(call => {
+      const { name, value } = scanReference(call.expression, checker);
+      if (!name) return [];
+      if (restricted.has(name)) return [scanFinding(call, name)];
+      if (name !== 'signOut') return [];
+      if (isLocalScope(call.arguments[0], checker)) return [scanFinding(call, name)];
+      const scope = call.arguments[1];
+      if (!scope || !ts.isStringLiteralLike(scope) || scope.text !== 'local') return [];
+      const owner = ts.findAncestor(call.parent, ts.isFunctionLike);
+      // Each host revoke has one positional admin call. No other host call is exempt.
+      if (owner && ts.isFunctionDeclaration(owner) && owner.name?.text === 'revoke' &&
+          ts.isPropertyAccessExpression(value) && ts.isPropertyAccessExpression(value.expression) &&
+          value.expression.name.text === 'admin' && ts.isIdentifier(value.expression.expression) &&
+          value.expression.expression.text === 'client' && call.arguments[0]?.getText() === 'token' &&
+          hostRevocations.delete(source.fileName)) return [];
+      return [scanFinding(call, name)];
+    });
+  });
+}
+
+function markerLinkViolations(sources: ts.SourceFile[], checker: ts.TypeChecker) {
+  const markerReads = new Set(['readAfterWrites', 'classify', 'known', 'isFreshInstall']);
+  const sourceSet = new Set(sources);
+  const visited = new Set<ts.Node>();
+  const violations = new Set<string>();
+
+  function inspect(root: ts.Node) {
+    if (visited.has(root) || !sourceSet.has(root.getSourceFile())) return;
+    visited.add(root);
+    for (const call of callsIn(root)) {
+      const target = scanReference(call.expression, checker);
+      const { name, declaration } = target;
+      const receiptClear = name === 'clear' && declaration && ts.isMethodSignature(declaration) &&
+        ts.isTypeLiteralNode(declaration.parent) && ts.isTypeAliasDeclaration(declaration.parent.parent) &&
+        declaration.parent.parent.name.text === 'AndroidRideLinkIntake';
+      if (name === 'clearPendingSharedRide' || name === 'clearInitialURL') violations.add(scanFinding(call, name));
+      if (receiptClear) violations.add(scanFinding(call, 'AndroidRideLinkIntake.clear'));
+      for (const reference of [target, ...call.arguments.map(argument => scanReference(argument, checker))]) {
+        if (reference.declaration && ts.isFunctionLike(reference.declaration)) inspect(reference.declaration);
+        else if (ts.isFunctionLike(reference.value)) inspect(reference.value);
+      }
+    }
+  }
+
+  for (const source of sources) {
+    for (const call of callsIn(source)) {
+      const { name } = scanReference(call.expression, checker);
+      if (source.fileName === installGuardFile && name === 'createMarker') inspect(call);
+      if (name && markerReads.has(name)) {
+        // Include the read's surrounding operation, including an inline IIFE's caller.
+        const owner = ts.findAncestor(call.parent, node => ts.isFunctionLike(node) &&
+          !ts.isParenthesizedExpression(node.parent));
+        inspect(owner ?? source);
+      }
+    }
+    if (source.fileName !== installGuardFile && source.fileName !== authProviderFile) continue;
+    function visit(node: ts.Node) {
+      if (source.fileName === installGuardFile && ts.isMethodDeclaration(node) &&
+          (node.name.getText() === 'read' || markerReads.has(node.name.getText()))) inspect(node);
+      if (source.fileName === authProviderFile &&
+          ts.isFunctionDeclaration(node) && node.name?.text === 'startupNotice') inspect(node);
+      ts.forEachChild(node, visit);
+    }
+    visit(source);
+  }
+  return [...violations];
+}
+
+test('T11 application source confines sign-out calls and keeps marker reads from clearing links', () => {
+  const { sources, checker } = applicationSourceProgram();
+  expect(signOutCallViolations(sources, checker)).toEqual([]);
+  expect(markerLinkViolations(sources, checker)).toEqual([]);
+});
+
+test.each([
+  ['reload import alias', "import { reloadAppAsync as r } from 'expo'; r();", 'reloadAppAsync'],
+  ['extra reloadAppAsync', "import { reloadAppAsync } from 'expo'; reloadAppAsync();", 'reloadAppAsync'],
+  ['extra beginSignOut', 'host.beginSignOut({});', 'beginSignOut'],
+  ['extra finishSignOut', 'host.finishSignOut(ticket);', 'finishSignOut'],
+  ['extra local signOut', "client.signOut({ scope: 'local' });", 'signOut'],
+])('T11 call sites: rejects %s outside signOutRun', (_name, fixture, operation) => {
+  const { source, checker } = seatSourceProgram(signOutScanFixtureFile, fixture);
+  expect(signOutCallViolations([source], checker)).toEqual([
+    expect.stringContaining(`t11Fixture.ts:1 ${operation}`),
+  ]);
+});
+
+test('T11 links: rejects a marker read that clears a link through a helper', () => {
+  const { source, checker } = seatSourceProgram(signOutScanFixtureFile, `import { clearPendingSharedRide as clear } from '../rides/pendingSharedRide';
+    function clearLink() { clear(); }
+    async function readMarker(marker: { readAfterWrites(): Promise<string> }) {
+      const value = await marker.readAfterWrites();
+      clearLink();
+      return value;
+    }
+  `);
+  expect(markerLinkViolations([source], checker)).toEqual([
+    expect.stringContaining('t11Fixture.ts:2 clearPendingSharedRide'),
+  ]);
 });
 
 type MatrixRuntime = Parameters<Parameters<typeof withSignOutRuntimes>[1]['first']>[0];

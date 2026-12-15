@@ -23,13 +23,14 @@ import { createContext, useEffect, useState, type PropsWithChildren } from 'reac
 import { Text } from 'react-native';
 import { router, usePathname } from 'expo-router';
 import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
-import { redirectSystemPath } from '../../app/+native-intent';
 import type { AuthState } from '../../features/auth/AuthProvider';
 import type { OnboardingApi } from '../../features/onboarding/api';
 import type { RideProjection } from '../../features/rides/api';
 import { clearPendingSharedRide, takePendingSharedRide } from '../../features/rides/pendingSharedRide';
+import * as pendingRide from '../../features/rides/pendingSharedRide';
 import { clearPendingAttempts, sendPendingAttempt } from '../../features/requests/pendingAttempt';
 import { strings } from '../../strings';
+import { installIOSLinkEvents } from '../auth/signOutHarness';
 
 jest.mock('expo-crypto', () => ({ randomUUID: () => '00000000-0000-4000-8000-000000000002' }));
 jest.mock('../../features/requests/pendingAttempt', () => ({
@@ -110,7 +111,19 @@ const mockRootHost = {
   isOwner: (handle: object) => handle === mockRouteOwner,
   snapshot: () => ({ state: 'signedIn' }),
   sessionStatus: () => 'ok',
-  sessionOf: async () => ({ userId: 'user-1', email: 'rider@example.invalid', accessToken: 'test-token' }),
+  sessionOf: async () => ({ userId: 'user-1' }),
+  dataClient: (owner: object) => {
+    if (owner !== mockRouteOwner) throw Error('Unexpected owner');
+    return { rpc: async (name: string, args?: { p_ride_id: string }) => {
+      switch (name) {
+        case 'can_request': return { data: 'ok', error: null };
+        case 'get_my_ride_status': return { data: await mockRequestsApi.getMyRideStatus(args!.p_ride_id), error: null };
+        case 'get_request_by_client_id': return { data: { request: null }, error: null };
+        case 'request_seat': return { data: { request_id: request.request_id, state: 'pending', replayed: false }, error: null };
+        default: throw Error(`Unexpected seat RPC: ${name}`);
+      }
+    } };
+  },
   subscribe: () => () => {},
   onOwnershipLost: () => () => {},
   onEvent: () => () => {},
@@ -156,7 +169,11 @@ function expectPathname(path: string) {
   expect(screen.getByTestId('request-route-pathname')).toHaveTextContent(path, { exact: true });
 }
 
+let restoreLinks: (() => void) | undefined;
 afterEach(() => {
+  restoreLinks?.();
+  restoreLinks = undefined;
+  jest.restoreAllMocks();
   clearPendingSharedRide();
   clearPendingAttempts();
   jest.clearAllMocks();
@@ -196,12 +213,16 @@ test.each(entries)('P-F16/P-F36, spec 11.3: ready direct entry at $url renders t
 });
 
 test('P-F16/P-F36, spec 13: TAW-29 pending shared link resumes after sign-in with the moved ride route tree', async () => {
+  const links = installIOSLinkEvents();
+  restoreLinks = links.restore;
+  const store = jest.spyOn(pendingRide, 'storePendingSharedRide');
   const app = await openRoute('/(onboarding)', 'signed_out');
   expect(await screen.findByRole('button', { name: 'Continue with Google' })).toBeTruthy();
   expectPathname('/');
   expectConfigured();
 
-  expect(redirectSystemPath({ path: 'tawsila://r/E4CJREZW', initial: false })).toBe('/r/E4CJREZW');
+  await act(async () => links.deliver('tawsila://r/E4CJREZW'));
+  expect(store).toHaveBeenCalledWith('E4CJREZW');
   await app.setAuthState('ready_to_browse');
 
   await waitFor(() => expectPathname('/r/E4CJREZW'));

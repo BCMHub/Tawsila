@@ -1,10 +1,10 @@
 import { SymbolView } from 'expo-symbols';
-import { createContext, Fragment, useCallback, useContext, useEffect, useEffectEvent, useMemo, useState, type PropsWithChildren, type ReactNode } from 'react';
-import { ActivityIndicator, Animated, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { createContext, Fragment, useCallback, useContext, useEffect, useEffectEvent, useMemo, useState, type ComponentRef, type PropsWithChildren, type ReactNode, type Ref } from 'react';
+import { ActivityIndicator, Animated, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { Icon } from '../../components/Icon';
 import { strings } from '../../strings';
-import { dark, radius, spacing, useTheme } from '../../theme';
+import { dark, radius, spacing, typography, useTheme } from '../../theme';
 import { RideSymbol } from '../rides/RidePresentation';
 import { RideCard, RideSegments, RideText } from '../rides/RideScreen';
 
@@ -153,13 +153,15 @@ const nativeDriver = Platform.OS !== 'web';
 const sheetEntrance = { duration: 240, useNativeDriver: nativeDriver };
 const sheetExit = { duration: 200, useNativeDriver: nativeDriver };
 
-export function SheetFrame({ title, subtitle, footer, dismissDisabled, onDismiss, testID, children }:
+export function SheetFrame({ title, subtitle, footer, dismissDisabled, onDismiss, onShown, titleRef, testID, children }:
   PropsWithChildren<{
     title: string;
     subtitle?: string;
     footer: (dismiss: () => void, closing: boolean) => ReactNode;
     dismissDisabled: boolean;
     onDismiss: () => void;
+    onShown?: () => void;
+    titleRef?: Ref<ComponentRef<typeof Text>>;
     testID: string;
   }>) {
   const theme = useTheme();
@@ -177,7 +179,9 @@ export function SheetFrame({ title, subtitle, footer, dismissDisabled, onDismiss
 
   function enter() {
     if (closing) return;
-    Animated.timing(translateY, { ...sheetEntrance, toValue: 0 }).start();
+    Animated.timing(translateY, { ...sheetEntrance, toValue: 0 }).start(({ finished }) => {
+      if (finished) onShown?.();
+    });
     Animated.timing(opacity, { ...sheetEntrance, toValue: scrimOpacity }).start();
   }
 
@@ -237,7 +241,8 @@ export function SheetFrame({ title, subtitle, footer, dismissDisabled, onDismiss
               <View testID={`${testID}-handle`} style={[styles.handle, { backgroundColor: theme['label/quaternary'] }]} />
             </View>
             <View style={styles.header}>
-              <RideText kind="title2" header>{title}</RideText>
+              <Text ref={titleRef} accessibilityRole="header"
+                style={[typography.title2, { color: theme['label/primary'] }]}>{title}</Text>
               {subtitle && <RideText kind="subheadline" muted>{subtitle}</RideText>}
             </View>
           </View>

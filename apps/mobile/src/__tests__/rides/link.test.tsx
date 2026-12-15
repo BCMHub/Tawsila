@@ -7,6 +7,29 @@ import type { MyRideStatus, RequestsApi } from '../../features/requests/api';
 import { RequestsApiProvider } from '../../features/requests/RequestsApiProvider';
 
 const mockPush = jest.fn(); jest.mock('expo-router', () => ({ useFocusEffect: () => {}, useLocalSearchParams: () => ({ code: 'CODE1234' }), router: { push: (href: unknown) => mockPush(href) } }));
+const mockOwner = Object.freeze({});
+let mockReaders: RequestsApi;
+jest.mock('../../lib/supabase', () => ({
+ getHost: () => ({
+  ownerHandle: () => mockOwner,
+  isOwner: (owner: object) => owner === mockOwner,
+  snapshot: () => ({ state: 'signedIn' }),
+  sessionStatus: () => 'ok',
+  sessionOf: async () => ({ userId: 'user-a' }),
+  dataClient: (owner: object) => {
+   if (owner !== mockOwner) throw Error('Unexpected owner');
+   return { rpc: async (name: string, args?: { p_ride_id: string }) => {
+    switch (name) {
+     case 'can_request': return { data: await mockReaders.canRequest(), error: null };
+     case 'get_my_ride_status': return { data: await mockReaders.getMyRideStatus(args!.p_ride_id), error: null };
+     case 'get_request_by_client_id': return { data: { request: null }, error: null };
+     case 'request_seat': return { data: { request_id: 'req-1', state: 'pending', replayed: false }, error: null };
+     default: throw Error(`Unexpected seat RPC: ${name}`);
+    }
+   } };
+  },
+ }),
+}));
 const ride: RideProjection = {
  ride_id: 'ride', state: 'available', direction: 'a_to_b', ride_date: '2026-11-22',
  from_name: 'Maadi', from_area: null, to_name: 'New Cairo', to_area: null, departure_time: '07:30:00',
@@ -28,6 +51,7 @@ const start = async (statusRide?: RideProjection) => {
   }),
   canRequest: jest.fn(async () => 'ok'),
  } as unknown as RequestsApi;
+ mockReaders = requestsApi;
  return render(<RidesApiProvider api={api}>
   <RequestsApiProvider api={requestsApi}><SharedRideRoute /></RequestsApiProvider>
  </RidesApiProvider>);

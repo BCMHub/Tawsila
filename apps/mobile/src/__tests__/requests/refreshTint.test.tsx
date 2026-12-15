@@ -10,7 +10,8 @@ import { DetailScreen } from '../../features/rides/RideDetail';
 import { light } from '../../theme';
 
 jest.mock('expo-router', () => ({ useFocusEffect: () => {} }));
-jest.mock('../../features/requests/attemptSession', () => ({ getAttemptSession: async () => null }));
+jest.mock('../../features/requests/attemptSession', () => ({ checkSeatOwner: () => 'ok',
+  getAttemptSession: async () => null }));
 
 const onRefresh = () => {};
 const api = {

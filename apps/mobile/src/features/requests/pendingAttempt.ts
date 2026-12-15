@@ -1,16 +1,19 @@
-import { createClient } from '@supabase/supabase-js';
+import { getHost, type AuthHost } from '../../lib/supabase';
+import { checkSeatOwner } from './attemptSession';
 import {
   adaptRequestsClient, createRequestsApi, RequestsError,
   type RequestSeatInput, type RequestSeatResult, type RequestsClient,
   type RequestsErrorCode, type RequestsRpcResponse, type RequestView,
 } from './api';
 
-export type AttemptSession = { userId: string; accessToken: string };
+type Owner = NonNullable<ReturnType<AuthHost['ownerHandle']>>;
+
+export type AttemptSession = { userId: string; owner: Owner };
 export type PendingAttemptInput = RequestSeatInput;
 export type PendingAttempt = PendingAttemptInput & AttemptSession;
 export type AttemptRpcResponse = RequestsRpcResponse;
 export type AttemptRpcClient = RequestsClient;
-export type AttemptClientMaker = (token: string) => AttemptRpcClient;
+export type AttemptClientMaker = (owner: Owner) => AttemptRpcClient;
 
 type GateCode = 'phone_unverified' | 'profile_incomplete';
 const settlingRefusals = new Set<RequestsErrorCode>([
@@ -36,23 +39,29 @@ export type ReconcileOutcome =
 
 const attempts = new Map<string, Map<string, PendingAttempt>>();
 // Preserve the outcome if send and lookup both observe the same account mismatch.
-let lastDiscard: { userId: string; rideId: string } | undefined;
+let lastDiscard: (AttemptSession & { rideId: string }) | undefined;
 
 export function savePendingAttempt(input: PendingAttemptInput, session: AttemptSession) {
+  if (checkSeatOwner(session.owner) !== 'ok') return;
   const rides = attempts.get(session.userId) ?? new Map<string, PendingAttempt>();
-  rides.set(input.rideId, { ...input, ...session });
+  rides.set(input.rideId, { ...input, userId: session.userId, owner: session.owner });
   attempts.set(session.userId, rides);
   lastDiscard = undefined;
 }
 
-export function getPendingAttempt(userId: string, rideId: string): PendingAttempt | null {
-  const attempt = attempts.get(userId)?.get(rideId);
-  return attempt ? { ...attempt } : null;
+export function getPendingAttempt(session: AttemptSession, rideId: string): PendingAttempt | null {
+  if (checkSeatOwner(session.owner) !== 'ok') return null;
+  const attempt = attempts.get(session.userId)?.get(rideId);
+  return attempt?.owner === session.owner ? { ...attempt } : null;
 }
 
-export function listPendingAttempts(userId: string): PendingAttempt[] {
-  const rides = attempts.get(userId);
-  return rides ? Array.from(rides.values(), attempt => ({ ...attempt })) : [];
+export function listPendingAttempts(session: AttemptSession): PendingAttempt[] {
+  if (checkSeatOwner(session.owner) !== 'ok') return [];
+  const rides = attempts.get(session.userId);
+  if (!rides) return [];
+  return Array.from(rides.values())
+    .filter(attempt => attempt.owner === session.owner)
+    .map(attempt => ({ ...attempt }));
 }
 
 export function clearPendingAttempts() {
@@ -60,31 +69,20 @@ export function clearPendingAttempts() {
   lastDiscard = undefined;
 }
 
-export function createAttemptClient(url: string, anonKey: string, token: string): AttemptRpcClient {
-  return adaptRequestsClient(createClient(url, anonKey, {
-    global: { headers: { Authorization: 'Bearer ' + token } },
-    auth: { persistSession: false, autoRefreshToken: false },
-  }));
-}
-
-const defaultMakeClient: AttemptClientMaker = token => {
-  const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
-  const key = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-  if (!url || !key) throw new Error('Requests configuration required');
-  return createAttemptClient(url, key, token);
-};
+const defaultMakeClient: AttemptClientMaker = owner => adaptRequestsClient(getHost().dataClient(owner));
 
 function prepareAttempt(rideId: string, session: AttemptSession): MissingAttempt | { kind: 'ready'; attempt: PendingAttempt } {
+  if (checkSeatOwner(session.owner) !== 'ok') return { kind: 'discarded' };
   const attempt = attempts.get(session.userId)?.get(rideId);
   if (attempt) {
-    attempt.accessToken = session.accessToken;
+    if (attempt.owner !== session.owner || checkSeatOwner(attempt.owner) !== 'ok') return { kind: 'discarded' };
     return { kind: 'ready', attempt };
   }
   if (Array.from(attempts.keys()).some(userId => userId !== session.userId)) {
     clearPendingAttempts();
-    lastDiscard = { userId: session.userId, rideId };
+    lastDiscard = { userId: session.userId, owner: session.owner, rideId };
   }
-  if (lastDiscard?.userId === session.userId && lastDiscard.rideId === rideId) {
+  if (lastDiscard?.owner === session.owner && lastDiscard.userId === session.userId && lastDiscard.rideId === rideId) {
     return { kind: 'discarded' };
   }
   return { kind: 'none' };
@@ -92,6 +90,10 @@ function prepareAttempt(rideId: string, session: AttemptSession): MissingAttempt
 
 function isCurrent(attempt: PendingAttempt) {
   return attempts.get(attempt.userId)?.get(attempt.rideId) === attempt;
+}
+
+function canUseResult(attempt: PendingAttempt) {
+  return checkSeatOwner(attempt.owner) === 'ok' && isCurrent(attempt);
 }
 
 function settle(attempt: PendingAttempt) {
@@ -108,12 +110,12 @@ export async function sendPendingAttempt(
   const { attempt } = prepared;
 
   try {
-    const result = await createRequestsApi(makeClient(attempt.accessToken)).requestSeat(attempt);
-    if (!isCurrent(attempt)) return { kind: 'discarded' };
+    const result = await createRequestsApi(makeClient(attempt.owner)).requestSeat(attempt);
+    if (!canUseResult(attempt)) return { kind: 'discarded' };
     settle(attempt);
     return { kind: 'created', ...result };
   } catch (error) {
-    if (!isCurrent(attempt)) return { kind: 'discarded' };
+    if (!canUseResult(attempt)) return { kind: 'discarded' };
     if (error instanceof RequestsError && error.classification === 'rejected') {
       const { code } = error;
       if (settlingRefusals.has(code)) {
@@ -134,12 +136,12 @@ export async function reconcilePendingAttempt(
   const { attempt } = prepared;
 
   try {
-    const request = await createRequestsApi(makeClient(attempt.accessToken)).getRequestByClientId(attempt.clientRequestId);
-    if (!isCurrent(attempt)) return { kind: 'discarded' };
+    const request = await createRequestsApi(makeClient(attempt.owner)).getRequestByClientId(attempt.clientRequestId);
+    if (!canUseResult(attempt)) return { kind: 'discarded' };
     if (!request) return { kind: 'not_found' };
     settle(attempt);
     return { kind: 'found', request };
   } catch {
-    return isCurrent(attempt) ? { kind: 'failed' } : { kind: 'discarded' };
+    return canUseResult(attempt) ? { kind: 'failed' } : { kind: 'discarded' };
   }
 }

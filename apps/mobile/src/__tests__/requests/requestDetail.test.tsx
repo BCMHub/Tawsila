@@ -42,7 +42,7 @@
  *   (11.1 lines 666–667).
  */
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { RidesApiProvider } from '../../features/rides/RidesApiProvider';
 import { RidesError, type RideProjection, type RidesApi } from '../../features/rides/api';
 import { RequestDetailScreen } from '../../features/requests/RequestDetailScreen';
@@ -59,9 +59,13 @@ jest.mock('expo-router', () => ({
   router: { push: (href: unknown) => mockPush(href), replace: (href: unknown) => mockReplace(href), back: () => {}, canGoBack: () => false },
 }));
 
-const mockSession = { userId: 'user-a', accessToken: 'token-a1' };
+const mockOwner = Object.freeze({});
+let mockOwnerStatus = 'ok';
+jest.mock('../../lib/supabase', () => ({ getHost: () => ({ ownerHandle: () => mockOwner }) }));
+const mockSession = { userId: 'user-a', owner: mockOwner };
 // Register the mock in the red phase so Jest can report the missing screen import.
 jest.mock('../../features/requests/attemptSession', () => ({
+  checkSeatOwner: () => mockOwnerStatus,
   getAttemptSession: async () => mockSession,
 }), { virtual: true });
 
@@ -153,6 +157,7 @@ function fixture(view: RequestView | OwnerRequestView = riderRequest()) {
 }
 
 beforeEach(() => {
+  mockOwnerStatus = 'ok';
   mockPush.mockClear();
   mockReplace.mockClear();
 });
@@ -474,4 +479,18 @@ test('5.7 / 6.2 F15 profile_incomplete from the request reader redirects to onbo
   await f.start();
   await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/(onboarding)'));
   expect(f.getSeatRequest).toHaveBeenCalledWith('req-1');
+});
+
+test('T7 retained request-detail seat entry is inert after owner loss', async () => {
+  const f = fixture(declined);
+  f.listRides.mockResolvedValue([{ ...ride, ride_id: 'other-ride' }]);
+  await f.start();
+  const button = await screen.findByRole('button', { name: 'Request seat' });
+  const enter = button.props.onClick ?? button.props.onPress;
+  mockOwnerStatus = 'stale';
+
+  await act(async () => { enter(); });
+
+  expect(mockPush).not.toHaveBeenCalled();
+  expect(f.listRides).toHaveBeenCalledTimes(1);
 });

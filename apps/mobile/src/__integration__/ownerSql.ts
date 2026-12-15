@@ -116,3 +116,24 @@ export function cleanupRequestFixtures(owners: readonly string[], riders: readon
     commit;
   `);
 }
+
+/** Keep auth records in Postgres. The test receives existence and row equality evidence. */
+export function readLogoutFixture(userId: string, sessionIds: readonly string[]) {
+  const user = uuidLiteral(userId);
+  const sessions = sessionIds.map(uuidLiteral);
+  const state = rows<{
+    sessions: boolean[];
+    user_hash: string | null;
+    account_hash: string | null;
+    profile_hash: string | null;
+  }>(`
+    select array[${sessions.map(id => `exists(
+      select 1 from auth.sessions s where s.id = ${id} and s.user_id = ${user}
+    )`).join(', ')}]::boolean[] as sessions,
+      (select md5(row_to_json(u)::text) from auth.users u where u.id = ${user}) as user_hash,
+      (select md5(row_to_json(a)::text) from public.accounts a where a.user_id = ${user}) as account_hash,
+      (select md5(row_to_json(p)::text) from public.profiles p where p.user_id = ${user}) as profile_hash
+  `)[0];
+  if (!state) throw Error('Local logout fixture SQL returned no result (output omitted)');
+  return state;
+}

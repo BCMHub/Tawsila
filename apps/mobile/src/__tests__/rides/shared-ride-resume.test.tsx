@@ -1,13 +1,14 @@
 import { afterEach, expect, jest, test } from '@jest/globals';
-import { render, screen } from '@testing-library/react-native';
+import { act, render, screen } from '@testing-library/react-native';
 import { ExpoRoot, Slot, usePathname } from 'expo-router';
 import { createContext, useEffect } from 'react';
 import { Text } from 'react-native';
 import { AuthRoutes } from '../../app/_layout';
-import { redirectSystemPath } from '../../app/+native-intent';
+import * as nativeIntent from '../../app/+native-intent';
 import RideRoute from '../../app/ride/[id]/index';
 import type { AuthState } from '../../features/auth/AuthProvider';
-import { clearPendingSharedRide } from '../../features/rides/pendingSharedRide';
+import * as pendingRide from '../../features/rides/pendingSharedRide';
+import { installIOSLinkEvents } from '../auth/signOutHarness';
 
 const mockAuthState = createContext<AuthState>('signed_out');
 jest.mock('../../features/auth/AuthProvider', () => ({
@@ -15,7 +16,13 @@ jest.mock('../../features/auth/AuthProvider', () => ({
     state: jest.requireActual<typeof import('react')>('react').useContext(mockAuthState),
   }),
 }));
-afterEach(clearPendingSharedRide);
+let restoreLinks: (() => void) | undefined;
+afterEach(() => {
+  restoreLinks?.();
+  restoreLinks = undefined;
+  pendingRide.clearPendingSharedRide();
+  jest.restoreAllMocks();
+});
 
 test('real router resumes a pending link after the protected route redirects', async () => {
   const visits: string[] = [];
@@ -28,7 +35,8 @@ test('real router resumes a pending link after the protected route redirects', a
     useEffect(() => { visits.push(path); }, [path]);
     return <Text>{path}</Text>;
   }
-  const paths: Record<string, { default: React.ComponentType }> = {
+  const paths: Record<string, { default: React.ComponentType } | typeof nativeIntent> = {
+    './+native-intent.tsx': nativeIntent,
     './_layout.tsx': { default: AuthRoutes },
     './(onboarding)/index.tsx': { default: () => <Text>Welcome</Text> },
     './(tabs)/_layout.tsx': { default: Slot },
@@ -52,9 +60,13 @@ test('real router resumes a pending link after the protected route redirects', a
       <ExpoRoot context={context} location="/(onboarding)" />
     </mockAuthState.Provider>
   );
+  const links = installIOSLinkEvents();
+  restoreLinks = links.restore;
+  const store = jest.spyOn(pendingRide, 'storePendingSharedRide');
   const view = await render(app('signed_out'));
   expect(screen.getByText('Welcome')).toBeTruthy();
-  redirectSystemPath({ path: 'tawsila://r/E4CJREZW', initial: false });
+  await act(async () => links.deliver('tawsila://r/E4CJREZW'));
+  expect(store).toHaveBeenCalledWith('E4CJREZW');
   await view.rerender(app('ready_to_browse'));
   expect(await screen.findByText('/r/E4CJREZW')).toBeTruthy();
   expect(visits).toEqual(['Board', '/r/E4CJREZW']);

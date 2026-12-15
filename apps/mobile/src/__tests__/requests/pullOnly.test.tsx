@@ -13,13 +13,25 @@ import { RidesApiProvider } from '../../features/rides/RidesApiProvider';
 type FocusEffect = () => void | (() => void);
 let mockFocus: FocusEffect;
 jest.mock('expo-router', () => ({
+  useLocalSearchParams: () => ({}),
   useFocusEffect: (effect: FocusEffect) => {
     const { useEffect } = jest.requireActual<typeof import('react')>('react');
     useEffect(() => { mockFocus = effect; }, [effect]);
   },
 }));
+const mockOwner = Object.freeze({});
+let mockReaders: RequestsApi;
+jest.mock('../../lib/supabase', () => ({
+  getHost: () => ({
+    ownerHandle: () => mockOwner,
+    dataClient: () => ({ rpc: async (_name: string, args: { p_ride_id: string }) => ({
+      data: await mockReaders.getMyRideStatus(args.p_ride_id), error: null,
+    }) }),
+  }),
+}));
 jest.mock('../../features/requests/attemptSession', () => ({
-  getAttemptSession: async () => ({ userId: 'user-a', accessToken: 'test-token' }),
+  checkSeatOwner: () => 'ok',
+  getAttemptSession: async () => ({ userId: 'user-a', owner: mockOwner }),
 }));
 
 const driver = { display: 'Sherif E.', initials: 'SE', member_since: 'Oct 2026', phone_verified: true };
@@ -86,6 +98,7 @@ const cases = [
 
 test.each(cases)('$id shows the spinner only while a pull is pending', async ({ id, element, setup }) => {
   const { api, read, initial, focus, pull, failedPull } = setup();
+  mockReaders = api;
   const refreshing = () => screen.getByTestId(id).props.refreshControl.props.refreshing;
   const user = userEvent.setup();
   await render(<RidesApiProvider api={{} as RidesApi}>

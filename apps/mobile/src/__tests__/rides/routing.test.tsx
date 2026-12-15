@@ -1,10 +1,13 @@
 import { afterEach, expect, jest, test } from '@jest/globals';
 import { act, render, screen } from '@testing-library/react-native';
 import type { NavigationState } from 'expo-router';
-import { redirectSystemPath } from '../../app/+native-intent';
+import { subscribe } from 'expo-router/build/link/linking';
+import * as nativeIntent from '../../app/+native-intent';
 import { clearPendingSharedRide, storePendingSharedRide, takePendingSharedRide } from '../../features/rides/pendingSharedRide';
 import { AuthRoutes } from '../../app/_layout';
+import { installIOSLinkEvents } from '../auth/signOutHarness';
 
+const { redirectSystemPath } = nativeIntent;
 let mockState = 'signed_out'; const mockReplace = jest.fn();
 function navigationState(name: string, code?: string): NavigationState {
  const rideState = code ? {
@@ -40,15 +43,23 @@ jest.mock('expo-router', () => {
  Stack.Screen = Screen; Stack.Protected = Protected;
  return { Stack, router: { replace: (href: unknown) => mockReplace(href) }, useRootNavigationState: () => mockNavigation };
 });
-afterEach(() => { clearPendingSharedRide(); mockReplace.mockReset(); mockState = 'signed_out'; mockNavigation = navigationState('(tabs)'); jest.useRealTimers(); });
+let restoreLinks: (() => void) | undefined;
+afterEach(() => {
+ restoreLinks?.();
+ restoreLinks = undefined;
+ clearPendingSharedRide(); mockReplace.mockReset(); mockState = 'signed_out'; mockNavigation = navigationState('(tabs)'); jest.useRealTimers();
+});
 test.each(['https://tawsila.example/r/ABCI23LO', 'tawsila://r/ABCI23LO'])('native intent maps %s and stores its code', path => { expect(redirectSystemPath({ path, initial: true })).toBe('/r/ABCI23LO'); expect(takePendingSharedRide(new Date())).toBe('ABCI23LO'); });
 test('native intent leaves unrelated and malformed paths safe', () => { expect(redirectSystemPath({ path: 'tawsila://profile', initial: true })).toBe('/'); expect(takePendingSharedRide(new Date())).toBeNull(); });
 test.each([['signed_out', '(onboarding)'], ['needs_profile', '(onboarding)'], ['ready_to_browse', '(tabs)']] as const)('route guard for %s exposes only %s', async (authState, visible) => { mockState = authState; await render(<AuthRoutes />); expect(screen.getByText(visible)).toBeTruthy(); if (authState === 'ready_to_browse') for (const route of ['post', 'ride', 'r']) expect(screen.getByText(route)).toBeTruthy(); else for (const route of ['post', 'ride', 'r']) expect(screen.queryByText(route)).toBeNull(); });
 test.each(['signed_out', 'needs_profile'])('pending link resumes once after %s becomes ready', async initial => { mockState = initial; storePendingSharedRide('CODE1234', new Date('2026-11-19T10:00:00Z')); jest.useFakeTimers().setSystemTime(new Date('2026-11-19T10:01:00Z')); const view = await render(<AuthRoutes />); mockState = 'ready_to_browse'; await act(async () => view.rerender(<AuthRoutes />)); expect(mockReplace).toHaveBeenCalledWith('/r/CODE1234'); await act(async () => view.rerender(<AuthRoutes />)); expect(mockReplace).toHaveBeenCalledTimes(1); });
 
 test('pending link waits for the Board after the sign-in guard changes', async () => {
+ const links = installIOSLinkEvents();
+ const unsubscribe = subscribe(nativeIntent, undefined)(mockReplace);
+ restoreLinks = () => { unsubscribe(); links.restore(); };
  mockNavigation = undefined;
- redirectSystemPath({ path: 'tawsila://r/E4CJREZW', initial: false });
+ links.deliver('tawsila://r/E4CJREZW');
  const view = await render(<AuthRoutes />);
 
  for (const state of ['authenticating', 'checking', 'ready_to_browse']) {
